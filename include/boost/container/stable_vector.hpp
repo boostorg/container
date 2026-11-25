@@ -385,6 +385,12 @@ class stable_vector_iterator
    inline stable_vector_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
    {
       node_base_ptr_ptr p(this->m_pn->up);
+      //Iteration loads node->up and then the next node, so it is a dependent chain
+      //that has only one cache miss in flight. Prefetch the node three positions
+      //ahead to overlap the misses. p[3] is always in the index: after the last
+      //element there are three extra pointers (end node, pool first and pool last).
+      //They can be null or point to pool nodes, but a prefetch never faults.
+      BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(p[3]));
       this->m_pn = *(++p);
       return *this;
    }
