@@ -327,6 +327,12 @@ container can throw if the index of the destination must grow, and then neither 
 A range or one element can also be moved inside the same container: this only changes the order of the index
 and cannot throw.
 
+[*List operations]. [classref boost::container::stable_vector stable_vector] also has the `unique`, `merge`,
+`sort` and `reverse` members of `list`. Like `splice`, they only change the order of the index (`merge` also transfers
+the nodes of the other container): no element is copied or moved, and references, pointers and iterators to the elements
+that are kept stay valid. `sort` is stable and does not allocate memory. `merge` can throw if the index must grow,
+and then neither container changes.
+
 [*Exception safety]. (according to [@http://www.boost.org/community/exception_safety.html Abrahams' terminology])
 As [classref boost::container::stable_vector stable_vector] does not internally copy/move elements around, some
 operations provide stronger exception safety guarantees than in vector:
@@ -2975,6 +2981,9 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
   elements between two `stable_vector`s with equal allocators, or inside one `stable_vector`,
   without copying, moving or destroying them
   ([@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]]).
+
+* [classref boost::container::stable_vector stable_vector] has the `unique`, `merge`, `sort` and `reverse` members
+  of `list`. They do not copy or move the elements, so pointers, refernces, and iterators remain valid.
 
 * [*ABI Breaking]: [classref boost::container::slist slist] is now a linear list: the last node points to null instead of the header.
   Move construction, move assignment, swap and the allocator-extended move constructor with equal allocators

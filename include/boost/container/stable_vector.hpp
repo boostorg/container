@@ -45,6 +45,7 @@
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/container/detail/placement_new.hpp>
+#include <boost/container/detail/value_functors.hpp>
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/container/detail/type_traits.hpp>
 // intrusive
@@ -56,6 +57,7 @@
 #include <boost/move/iterator.hpp>
 #include <boost/move/adl_move_swap.hpp>
 #include <boost/move/algo/detail/rotate.hpp>
+#include <boost/move/algo/detail/merge.hpp>
 #include <boost/move/detail/launder.hpp>
 // move/detail
 #include <boost/move/detail/move_helpers.hpp>
@@ -629,6 +631,9 @@ class stable_vector
 
    BOOST_COPYABLE_AND_MOVABLE(stable_vector)
    BOOST_STATIC_CONSTEXPR size_type ExtraPointers = index_traits_type::ExtraPointers;
+
+   typedef value_less<value_type>   value_less_t;
+   typedef value_equal<value_type>  value_equal_t;
 
    class insert_rollback;
    friend class insert_rollback;
@@ -1983,34 +1988,173 @@ class stable_vector
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(this->empty())
          return 0u;
-      const index_iterator ie = this->index.end() - difference_type(ExtraPointers);
-      index_iterator in = this->index.begin();
-      //The elements before the first removed one stay in their position
-      while(in != ie && !pred(node_ptr_traits::static_cast_from(*in)->get_data()))
-         ++in;
-      if(in == ie)
-         return 0u;
+      return this->priv_erase_if(this->index.begin(), index_value_remove_if<Pred>(pred));
+   }
 
-      //Only the index pointers of the kept elements are moved
-      const size_type old_size = this->size();
-      {
-         const index_iterator first_erased(in);
-         index_iterator out(in);
-         multiallocation_chain erased;
-         erase_if_guard guard(*this, first_erased, out, in, erased);
-         do{
-            node_type &n = *node_ptr_traits::static_cast_from(*in);
-            this->priv_destroy_node(n);
-            erased.push_back(node_ptr_traits::pointer_to(n));
-            ++in;
-            while(in != ie && !pred(node_ptr_traits::static_cast_from(*in)->get_data())){
-               *out = *in;
-               ++out;
-               ++in;
-            }
-         } while(in != ie);
+   //! <b>Effects</b>: Removes all but the first element from every group of
+   //!   consecutive elements that compare equal.
+   //!
+   //! <b>Returns</b>: The number of removed elements.
+   //!
+   //! <b>Throws</b>: If comparison throws. The elements that are not compared yet are kept.
+   //!
+   //! <b>Complexity</b>: Linear time. It performs exactly size() - 1 comparisons for
+   //!   equality if the container is not empty.
+   //!
+   //! <b>Note</b>: The elements that are not removed are not moved: their relative order
+   //!   is unchanged and references and iterators to them remain valid.
+   size_type unique()
+   {  return this->unique(value_equal_t());  }
+
+   //! <b>Effects</b>: Removes all but the first element from every group of
+   //!   consecutive elements for which binary_pred(k, e) is true, where k is the
+   //!   last element that is kept and e is the element that is tested.
+   //!
+   //! <b>Returns</b>: The number of removed elements.
+   //!
+   //! <b>Throws</b>: If binary_pred throws. The elements that are not tested yet are kept.
+   //!
+   //! <b>Complexity</b>: Linear time. It performs exactly size() - 1 calls to binary_pred
+   //!   if the container is not empty.
+   //!
+   //! <b>Note</b>: The elements that are not removed are not moved: their relative order
+   //!   is unchanged and references and iterators to them remain valid.
+   template <class BinaryPredicate>
+   size_type unique(BinaryPredicate binary_pred)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      if(this->size() < 2u)
+         return 0u;
+      return this->priv_erase_if( this->index.begin() + 1
+                                , index_value_unique<BinaryPredicate>(binary_pred));
+   }
+
+   //! <b>Requires</b>: *this and x must be sorted according to operator<.
+   //!   The allocator of x must compare equal to the allocator of *this.
+   //!
+   //! <b>Effects</b>: Same as merge(x, less), where less compares the elements with operator<.
+   void merge(stable_vector &x)
+   {  this->merge(x, value_less_t());  }
+
+   //! <b>Effects</b>: Same as merge(x), with x an rvalue.
+   inline void merge(BOOST_RV_REF(stable_vector) x)
+   {  this->merge(static_cast<stable_vector&>(x));  }
+
+   //! <b>Requires</b>: comp must induce a strict weak ordering, and *this and x must be
+   //!   sorted according to that ordering. The allocator of x must compare equal to the
+   //!   allocator of *this.
+   //!
+   //! <b>Effects</b>: If x is *this, there are no effects. Otherwise, transfers all the
+   //!   elements of x to *this, in order. No element is copied, moved or destroyed and
+   //!   x is empty after the call. The merge is stable: if an element of *this is equivalent
+   //!   to an element of x, the element of *this comes first.
+   //!
+   //! <b>Throws</b>: length_error if size() + x.size() > max_size(), or bad_alloc
+   //!   if the index of *this must grow and the allocation fails. In both cases neither
+   //!   *this nor x is changed. If comp throws, the elements that are not merged yet stay
+   //!   in x, the other ones are in *this, and both containers stay sorted.
+   //!
+   //! <b>Complexity</b>: Linear: at most size() + x.size() - 1 calls to comp.
+   //!
+   //! <b>Note</b>: Iterators, pointers and references to the elements of both containers
+   //!   remain valid and refer to the same elements, which are now elements of *this.
+   template <class Compare>
+   void merge(stable_vector &x, Compare comp)
+   {
+      BOOST_ASSERT(this->priv_node_alloc() == x.priv_node_alloc());
+      if(this == &x || x.empty()){
+         return;
       }
-      return size_type(old_size - this->size());
+      else if(this->empty()){
+         this->priv_splice_other(this->cend(), x, x.cbegin(), x.cend());
+      }
+      else{
+         this->priv_merge(x, comp);
+      }
+   }
+
+   //! <b>Effects</b>: Same as merge(x, comp), with x an rvalue.
+   template <class Compare>
+   inline void merge(BOOST_RV_REF(stable_vector) x, Compare comp)
+   {  this->merge(static_cast<stable_vector&>(x), comp);  }
+
+   //! <b>Effects</b>: Sorts the elements according to operator<. The sort is stable:
+   //!   the relative order of equivalent elements is kept.
+   //!
+   //! <b>Throws</b>: If comparison throws. Then the container holds the same elements
+   //!   in an unspecified order.
+   //!
+   //! <b>Complexity</b>: O(N log N) comparisons and O(N log^2 N) moves of internal
+   //!   pointers, where N is size(). No memory is allocated.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   void sort()
+   {  this->sort(value_less_t());  }
+
+   //! <b>Requires</b>: comp must induce a strict weak ordering.
+   //!
+   //! <b>Effects</b>: Sorts the elements according to comp. The sort is stable:
+   //!   the relative order of equivalent elements is kept.
+   //!
+   //! <b>Throws</b>: If comp throws. Then the container holds the same elements
+   //!   in an unspecified order.
+   //!
+   //! <b>Complexity</b>: O(N log N) calls to comp and O(N log^2 N) moves of internal
+   //!   pointers, where N is size(). No memory is allocated.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   template <class Compare>
+   void sort(Compare comp)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      const size_type n = this->size();
+      if(n < 2u)
+         return;
+      const index_iterator ib = this->index.begin();
+      //The node pointers are fixed when the sort ends, also if comp throws
+      fix_up_guard guard(ib, ib + difference_type(n));
+      const index_value_compare<Compare> c(comp);
+      //Bottom-up merge sort. The merges only compare before they move pointers,
+      //so the index is a permutation of the elements when comp throws.
+      for(size_type w = 1u; w < n; w = size_type(w*2u)){
+         for(size_type lo = 0u; lo < n && size_type(n - lo) > w; lo = size_type(lo + 2u*w)){
+            const size_type mid = size_type(lo + w);
+            const size_type hi  = size_type(n - mid) > w ? size_type(mid + w) : n;
+            //Ranges that are already in order are not merged
+            if(c(ib[difference_type(mid)], ib[difference_type(mid - 1u)])){
+               boost::movelib::merge_bufferless_ONlogN
+                  (ib + difference_type(lo), ib + difference_type(mid), ib + difference_type(hi), c);
+            }
+         }
+      }
+   }
+
+   //! <b>Effects</b>: Reverses the order of the elements.
+   //!
+   //! <b>Throws</b>: Nothing.
+   //!
+   //! <b>Complexity</b>: Linear.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   void reverse() BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      const size_type n = this->size();
+      if(n < 2u)
+         return;
+      const index_iterator ib = this->index.begin();
+      const index_iterator il = ib + difference_type(n);
+      index_iterator f = ib, l = il;
+      //A loop with a known trip count is easier to unroll and vectorize
+      for(size_type i = 0, m = n/2u; i != m; ++i){
+         --l;
+         boost::adl_move_swap(*f, *l);
+         ++f;
+      }
+      index_traits_type::fix_up_pointers(ib, il);
    }
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
@@ -2091,33 +2235,100 @@ class stable_vector
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
 
+   //Erases the elements for which tester(out, in) is true, starting from "in".
+   //"out" is the write position and out[-1] is the last kept element.
+   // Only the index pointers of the kept elements are moved.
+   template<class Tester>
+   size_type priv_erase_if(index_iterator in, Tester tester)
+   {
+      const index_iterator ie = this->index.end() - difference_type(ExtraPointers);
+      //The elements before the first removed one stay in their position
+      while(in != ie && !tester(in, in))
+         ++in;
+      if(in == ie)
+         return 0u;
+
+      const size_type old_size = this->size();
+      {
+         index_iterator out(in);
+         multiallocation_chain erased;
+         erase_if_guard guard(*this, out, in, erased);
+         do{
+            node_type &n = *node_ptr_traits::static_cast_from(*in);
+            this->priv_destroy_node(n);
+            erased.push_back(node_ptr_traits::pointer_to(n));
+            ++in;
+            while(in != ie && !tester(out, in)){
+               //Fix the up pointer now: the node is in cache after the call to the tester
+               node_base_ptr &o = *out;
+               o = *in;
+               o->up = index_traits_type::ptr_to_node_base_ptr(o);
+               ++out;
+               ++in;
+            }
+         } while(in != ie);
+      }
+      return size_type(old_size - this->size());
+   }
+
+   //Tester for priv_erase_if: pred(e), where e is the tested element
+   template<class Pred>
+   class index_value_remove_if
+   {
+      public:
+      BOOST_CONTAINER_FORCEINLINE explicit index_value_remove_if(Pred &pred)
+         : m_pred(pred)
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE bool operator()(const index_iterator &, const index_iterator &in) const
+      {  return m_pred(node_ptr_traits::static_cast_from(*in)->get_data());  }
+
+      private:
+      Pred &m_pred;
+   };
+
+   //Tester for priv_erase_if: pred(k, e), where k is the last kept element
+   //and e is the tested element
+   template<class BinaryPredicate>
+   class index_value_unique
+   {
+      public:
+      BOOST_CONTAINER_FORCEINLINE explicit index_value_unique(BinaryPredicate &pred)
+         : m_pred(pred)
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE bool operator()(const index_iterator &out, const index_iterator &in) const
+      {
+         return m_pred( node_ptr_traits::static_cast_from(out[-1])->get_data()
+                      , node_ptr_traits::static_cast_from(*in)->get_data());
+      }
+
+      private:
+      BinaryPredicate &m_pred;
+   };
+
    //Moves the index pointers that are not tested yet after the kept ones, puts the
    //erased nodes in the pool and erases the tail of the index. It also runs if
    //the predicate throws: the elements that are not tested yet are kept.
+   //The kept elements before "out" already have a correct up pointer.
    class erase_if_guard
    {
       public:
-      erase_if_guard( stable_vector &sv, const index_iterator &first_erased
-                    , index_iterator &out, index_iterator &in, multiallocation_chain &erased)
-         : m_sv(sv), m_first_erased(first_erased), m_iwrite(out), m_iread(in), m_erased(erased)
+      erase_if_guard( stable_vector &sv, index_iterator &out, index_iterator &in
+                    , multiallocation_chain &erased)
+         : m_sv(sv), m_iwrite(out), m_iread(in), m_erased(erased)
       {}
 
       ~erase_if_guard()
       {
-         const index_iterator ie = m_sv.index.end() - difference_type(ExtraPointers);
-         while(m_iread != ie){
-            *m_iwrite = *m_iread;
-            ++m_iwrite;
-            ++m_iread;
-         }
          m_sv.priv_put_in_pool(m_erased);
-         m_sv.index.erase(m_iwrite, ie);
-         index_traits_type::fix_up_pointers_from(m_sv.index, m_first_erased);
+         //The gap holds only pointers to nodes that are in the pool now. Erase them
+         m_sv.index.erase(m_iwrite, m_iread);
+         index_traits_type::fix_up_pointers_from(m_sv.index, m_iwrite);
       }
 
       private:
       stable_vector &m_sv;
-      const index_iterator &m_first_erased;
       index_iterator &m_iwrite;
       index_iterator &m_iread;
       multiallocation_chain &m_erased;
@@ -2198,7 +2409,13 @@ class stable_vector
       //The nodes now belong to *this: remove them from the index of x
       const index_iterator e = x.index.erase(x_first, x_last);
       index_traits_type::fix_up_pointers_from(x.index, e);
-      //Move the pool nodes of *this that do not fit to the pool of x. They fit there.
+      this->priv_give_excess_pool_to(x);
+   }
+
+   //Moves the pool nodes of *this that do not fit in the spare capacity of the index
+   //to the pool of x. Called after elements are transferred from x: they fit there.
+   void priv_give_excess_pool_to(stable_vector &x) BOOST_NOEXCEPT_OR_NOTHROW
+   {
       const size_type spare = size_type(this->index.capacity() - this->index.size());
       if(this->internal_data.pool_size > spare){
          multiallocation_chain holder;
@@ -2207,6 +2424,109 @@ class stable_vector
          }
          x.priv_put_in_pool(holder);
          BOOST_ASSERT(x.internal_data.pool_size <= size_type(x.index.capacity() - x.index.size()));
+      }
+   }
+
+   //Compares two index pointers by the values of their nodes
+   template<class Compare>
+   class index_value_compare
+   {
+      public:
+      explicit index_value_compare(Compare &comp)
+         : m_comp(comp)
+      {}
+
+      bool operator()(const node_base_ptr &a, const node_base_ptr &b) const
+      {
+         return m_comp( node_ptr_traits::static_cast_from(a)->get_data()
+                      , node_ptr_traits::static_cast_from(b)->get_data());
+      }
+
+      private:
+      Compare &m_comp;
+   };
+
+   //Fixes the node pointers of [first, last) when it is destroyed
+   class fix_up_guard
+   {
+      public:
+      fix_up_guard(const index_iterator &first, const index_iterator &last)
+         : m_first(first), m_last(last)
+      {}
+
+      ~fix_up_guard()
+      {  index_traits_type::fix_up_pointers(m_first, m_last);  }
+
+      private:
+      const index_iterator m_first;
+      const index_iterator m_last;
+   };
+
+   //The index of the destination holds, in order: [0, ni) the elements that are not merged yet,
+   //[ni, ni + nj) free slots and then the merged elements. The index of the source holds
+   //[0, nj) the elements that are not merged yet and then elements that are already in the
+   //destination. The guard removes the free slots and the moved elements, and fixes the
+   //node pointers. It also runs if the comparison throws.
+   class merge_guard
+   {
+      public:
+      merge_guard( stable_vector &dst, stable_vector &src, const size_type &ni, const size_type &nj
+                 , const bool reallocated)
+         : m_dst(dst), m_src(src), m_ni(ni), m_nj(nj), m_reallocated(reallocated)
+      {}
+
+      ~merge_guard()
+      {
+         const index_iterator dst_ni(m_dst.index.begin() + difference_type(m_ni));
+         m_dst.index.erase(dst_ni, dst_ni + difference_type(m_nj));
+         index_traits_type::fix_up_pointers_from(m_dst.index, m_reallocated ? m_dst.index.begin() : dst_ni);
+         const index_iterator src_nj(m_src.index.begin() + difference_type(m_nj));
+         m_src.index.erase(src_nj, m_src.index.end() - difference_type(ExtraPointers));
+         index_traits_type::fix_up_pointers_from(m_src.index, src_nj);
+         m_dst.priv_give_excess_pool_to(m_src);
+      }
+
+      private:
+      stable_vector &m_dst;
+      stable_vector &m_src;
+      const size_type &m_ni;
+      const size_type &m_nj;
+      const bool m_reallocated;
+   };
+
+   //Precondition: both containers are not empty, x is not *this
+   template<class Compare>
+   void priv_merge(stable_vector &x, Compare &comp)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(x);
+      size_type ni = this->size();
+      size_type nj = x.size();
+      if(nj > size_type(this->max_size() - ni)){
+         throw_length_error("stable_vector::merge max_size() exceeded");
+      }
+      //Room for the elements of x. This can throw: then neither container is changed
+      const node_base_ptr_ptr old_buffer = this->index.data();
+      this->index.insert(this->index.end() - difference_type(ExtraPointers), nj, node_base_ptr());
+      const index_iterator ib(this->index.begin());
+      const index_iterator xb(x.index.begin());
+      merge_guard guard(*this, x, ni, nj, this->index.data() != old_buffer);
+      const index_value_compare<Compare> c(comp);
+      //Merge from the back: a slot is written only after its element was read
+      while(ni && nj){
+         const index_iterator out(ib + difference_type(ni + nj - 1u));
+         if(c(xb[difference_type(nj - 1u)], ib[difference_type(ni - 1u)])){
+            *out = ib[difference_type(ni - 1u)];
+            --ni;
+         }
+         else{
+            *out = xb[difference_type(nj - 1u)];
+            --nj;
+         }
+      }
+      //The rest of x goes to the front
+      for(; nj; --nj){
+         ib[difference_type(nj - 1u)] = xb[difference_type(nj - 1u)];
       }
    }
 
