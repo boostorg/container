@@ -377,15 +377,22 @@ class private_node_pool_impl
 
    void deallocate_nodes(multiallocation_chain &chain)
    {
-      typedef typename multiallocation_chain::iterator iterator;
-      iterator it(chain.begin()), itend(chain.end());
-      while(it != itend){
-         void *pElem = boost::movelib::to_raw_pointer(*it);
-         ++it;
-         this->priv_dealloc_node(pElem);
+      //chain links the nodes with the same next pointer that the free list uses:
+      //so splice all nodes in one operation
+      if(!chain.empty()){
+         typedef typename free_nodes_t::value_traits free_value_traits;
+         const size_type n = chain.size();
+         list_node_t &first = *static_cast<list_node_t*>(boost::movelib::to_raw_pointer(*chain.begin()));
+         list_node_t &last  = *static_cast<list_node_t*>(boost::movelib::to_raw_pointer(*chain.last()));
+         m_freelist.incorporate_after
+            (m_freelist.before_begin(), free_value_traits::to_node_ptr(first), free_value_traits::to_node_ptr(last), n);
+         packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+         const size_type allocated = packer.high2_unpacked();
+         BOOST_ASSERT(allocated >= n);
+         packer.set_high2_unpacked(size_type(allocated - n));
+         //The nodes are freed: leave the chain empty, so that it can be used again
+         chain.clear();
       }
-      //The nodes are freed: leave the chain empty, so that it can be used again
-      chain.clear();
    }
 
    //!Deallocates all the free blocks of memory. Never throws
