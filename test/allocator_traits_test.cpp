@@ -454,8 +454,18 @@ struct constructible_from_any
    bool from_arg;
 };
 
-//default_init_t is not passed to an allocator construct that does not know it
-void test_default_init_unconstrained_construct()
+//A type with an implicit default constructor that is not trivial: 'i' is not
+//initialized by the constructor
+struct implicit_default_ctor
+{
+   int i;
+   copymovable c;
+};
+
+//default_init_t is not passed to an allocator construct that does not know it.
+//With an allocator without construct(p), the object is default-initialized.
+//With an allocator that has construct(p), the allocator constructs the object.
+void test_default_init_construct()
 {
    using namespace boost::container;
    {
@@ -482,6 +492,34 @@ void test_default_init_unconstrained_construct()
       BOOST_TEST_EQ(v.size(), 3u);
       BOOST_TEST(!v[0].from_arg && !v[1].from_arg && !v[2].from_arg);
    }
+   #if defined(__GNUC__)
+   #pragma GCC diagnostic push
+   #pragma GCC diagnostic ignored "-Wuninitialized"
+   #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+   #endif
+   {
+      typedef SimpleAllocator<implicit_default_ctor> SAlloc;
+      typedef boost::container::allocator_traits<SAlloc> SAllocTraits;
+      SAlloc s_alloc;
+      implicit_default_ctor o;
+      o.i = 0;
+      test_volatile_store(o.i, 7);
+      SAllocTraits::destroy(s_alloc, &o);
+      SAllocTraits::construct(s_alloc, &o, boost::container::default_init);
+      BOOST_TEST(test_volatile_load(o.i) == 7);
+   }
+   {
+      typedef ComplexAllocator<implicit_default_ctor> CAlloc;
+      typedef boost::container::allocator_traits<CAlloc> CAllocTraits;
+      CAlloc c_alloc;
+      implicit_default_ctor o;
+      CAllocTraits::destroy(c_alloc, &o);
+      CAllocTraits::construct(c_alloc, &o, boost::container::default_init);
+      BOOST_TEST(c_alloc.construct_called());
+   }
+   #if defined(__GNUC__)
+   #pragma GCC diagnostic pop
+   #endif
 }
 
 struct pointee_class {};
@@ -528,7 +566,6 @@ void test_deallocate_noexcept()
    BOOST_CONTAINER_STATIC_ASSERT(( noexcept(simple_traits::deallocate(declval<SimpleAllocator<int>&>(), declval<int*>(), 1u)) ));
    #endif
 }
-
 
 int main()
 {
@@ -772,7 +809,7 @@ int main()
    test_destroy_dispatch();
    test_destroy_throwing_destructor();
    test_inherited_members();
-   test_default_init_unconstrained_construct();
+   test_default_init_construct();
    test_destroy_pointer_value_type();
    test_deallocate_noexcept();
 

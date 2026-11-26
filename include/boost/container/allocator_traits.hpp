@@ -579,9 +579,10 @@ struct allocator_traits
    inline static void construct(Allocator & a, T* p, const value_init_t &)
    {  allocator_traits::construct(a, p);  }
 
-   //! <b>Effects</b>: default-initializes the object: if T has a trivial default constructor,
-   //! invokes <code>`placement new` (static_cast<void*>(p)) T</code>, otherwise calls
-   //! <code>allocator_traits::construct(a, p)</code>.
+   //! <b>Effects</b>: default-initializes the object: if T has a trivial default constructor
+   //! or <code>a.construct(p)</code> is not well-formed, invokes
+   //! <code>`placement new` (static_cast<void*>(p)) T</code>, otherwise calls
+   //! <code>a.construct(p)</code>.
    //!
    //! <b>Note</b>: Non-standard extension .
    template <class T>
@@ -591,7 +592,15 @@ struct allocator_traits
       //(for example, with an unconstrained variadic construct) would build T(default_init_t).
       //Default and value initialization only differ for objects that are not initialized
       //by a constructor, so only a trivial default constructor is not called through "a".
-      dtl::bool_<dtl::is_trivially_default_constructible<T>::value> flag;
+      //An allocator without construct(p) can not change the construction, so the object
+      //is default-initialized: T() would also zero the members that T's implicit
+      //default constructor does not initialize.
+      BOOST_STATIC_CONSTEXPR bool value = dtl::is_trivially_default_constructible<T>::value ||
+         !::boost::move_detail::and_
+            < dtl::is_not_std_allocator<Allocator>
+            , boost::container::dtl::has_member_function_callable_with_construct<Allocator, T*>
+            >::value;
+      dtl::bool_<value> flag;
       allocator_traits::priv_construct_default_init(flag, a, p);
    }
 
@@ -786,7 +795,7 @@ struct allocator_traits
 
    template<class T>
    inline static void priv_construct_default_init(dtl::false_type, Allocator &a, T *p)
-   {  allocator_traits::construct(a, p);  }
+   {  a.construct(p);  }
 
    inline static bool priv_storage_is_unpropagable(dtl::true_type, const Allocator &a, pointer p)
    {  return a.storage_is_unpropagable(p);  }
