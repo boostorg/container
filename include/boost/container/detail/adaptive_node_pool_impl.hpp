@@ -864,6 +864,80 @@ class private_adaptive_node_pool_impl_common
                              , const size_type num_subblocks, const size_type real_block_alignment
                              , const size_type /*real_node_align*/)
    {
+      typedef bool_<(Flags & (adaptive_pool_flag::size_ordered | adaptive_pool_flag::address_ordered)) != 0> is_tree_t;
+      this->priv_deallocate_nodes_impl(nodes, max_free_blocks, real_num_node, num_subblocks, real_block_alignment, is_tree_t());
+   }
+
+   void priv_deallocate_nodes_impl( multiallocation_chain &nodes
+                                  , const size_type max_free_blocks, const size_type real_num_node
+                                  , const size_type num_subblocks, const size_type real_block_alignment
+                                  , true_)
+   {
+      //Optimized version that does not reinsert a block many times. If the nodes are not
+      //in address order, to reinsert the block each time the block changes costs a tree
+      //erase and insert (several cache misses) for nearly each node.
+      //
+      //Instead, unlinks a block from the tree the first time the chain gives a node of it,
+      //puts all nodes in the free lists of their block and finally inserts each block one time.
+      //
+      //While a block is out of the tree, its hook marks and links the blocks:
+      //a null parent marks the block as out-of-tree and the left pointer links to the next
+      //block. A block with no free nodes is not in the tree and its hook has old values:
+
+      typedef typename block_container_t::node_traits    node_traits;
+      typedef typename block_container_t::value_traits   value_traits;
+      typedef typename node_traits::node_ptr             node_ptr;
+      typedef typename free_nodes_t::iterator            free_nodes_iterator;
+
+      this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
+      if(nodes.empty())
+         return;
+
+      node_ptr unlinked = node_ptr();     //Blocks out of the tree, linked through the left pointer
+      block_info_t *prev_block = 0;       //Block of the previous node
+
+      const free_nodes_iterator ite(nodes.end());
+      for(free_nodes_iterator itf(nodes.begin()); itf != ite; ){
+         void *const pElem = boost::movelib::to_raw_pointer(*itf);
+         block_info_t *const block_info = this->priv_block_from_node(pElem, real_block_alignment);
+         BOOST_ASSERT(block_info->free_nodes.size() < real_num_node);
+         const free_nodes_iterator cur(itf);
+         ++itf;   //push_back writes the next pointer of the node: read it first
+         if(block_info != prev_block){
+            const node_ptr n = value_traits::to_node_ptr(*block_info);
+            const bool was_empty = block_info->free_nodes.empty();
+            if(was_empty || node_traits::get_parent(n)){
+               //First node of this block in the chain, empty blocks are never in the tree
+               if(!was_empty){
+                  m_block_container.erase(block_container_t::s_iterator_to(*block_info));
+               }
+               node_traits::set_parent(n, node_ptr());
+               node_traits::set_left(n, unlinked);
+               unlinked = n;
+            }
+            prev_block = block_info;
+         }
+         block_info->free_nodes.push_back(*cur);
+      }
+      nodes.clear();
+
+      //Insert again the unlinked blocks
+      while(unlinked){
+         block_info_t &block_info = *boost::movelib::to_raw_pointer(value_traits::to_value_ptr(unlinked));
+         unlinked = node_traits::get_left(unlinked);
+         m_totally_free_blocks += static_cast<size_type>(block_info.free_nodes.size() == real_num_node);
+         m_block_container.insert(block_info);
+      }
+      this->priv_deallocate_free_blocks(max_free_blocks, real_num_node, num_subblocks, real_block_alignment);
+      this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
+   }
+
+   //Blocks are in a list: to reinsert a block is cheap.
+   void priv_deallocate_nodes_impl( multiallocation_chain &nodes
+                                  , const size_type max_free_blocks, const size_type real_num_node
+                                  , const size_type num_subblocks, const size_type real_block_alignment
+                                  , false_)
+   {
       this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
       //To take advantage of node locality, wait until two
       //nodes belong to different blocks. Only then reinsert
