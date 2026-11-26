@@ -637,6 +637,8 @@ class stable_vector
 
    BOOST_COPYABLE_AND_MOVABLE(stable_vector)
    BOOST_STATIC_CONSTEXPR size_type ExtraPointers = index_traits_type::ExtraPointers;
+   //Loops that touch every node of an index range prefetch the node this many slots ahead
+   BOOST_STATIC_CONSTEXPR size_type PrefetchDistance = 8u;
 
    typedef value_less<value_type>   value_less_t;
    typedef value_equal<value_type>  value_equal_t;
@@ -1856,13 +1858,18 @@ class stable_vector
          const index_iterator it1(this->index.begin() + difference_type(d1));
          const index_iterator it2(it1 + difference_type(d_dif));
          index_iterator it(it1);
-         while(d_dif){
-            --d_dif;
-            node_base_ptr &nb = *it;
-            ++it;
-            node_type &n = *node_ptr_traits::static_cast_from(nb);
-            this->priv_destroy_node(n);
-            holder.push_back(node_ptr_traits::pointer_to(n));
+         //The nodes can be scattered in memory. Prefetch the node some slots ahead to
+         //overlap the cache misses.
+         const index_iterator ie(this->index.end());
+         const difference_type pd = difference_type(PrefetchDistance);
+         //pe = min(it2, index.end() - PrefetchDistance), but not before it1
+         const index_iterator pe((ie - it2) >= pd ? it2 : (ie - it1) > pd ? ie - pd : it1);
+         for(; it != pe; ++it){
+            BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(it[pd]));
+            this->priv_destroy_node_to_chain(*it, holder);
+         }
+         for(; it != it2; ++it){
+            this->priv_destroy_node_to_chain(*it, holder);
          }
          this->priv_put_in_pool(holder);
          const index_iterator e = this->index.erase(it1, it2);
@@ -2690,7 +2697,6 @@ class stable_vector
    {
       if(this->index.empty())
          return;
-      BOOST_STATIC_CONSTEXPR size_type PrefetchDistance = 8u;
       const index_iterator ib = this->index.begin();
       const index_iterator ie = this->index.end() - difference_type(ExtraPointers);
       const size_type n = size_type(ie - ib);
@@ -2706,6 +2712,13 @@ class stable_vector
          this->priv_destroy_and_deallocate_node(*it);
       }
       this->index.erase(ib, ie);
+   }
+
+   inline void priv_destroy_node_to_chain(const node_base_ptr &p, multiallocation_chain &ch) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      node_type &n = *node_ptr_traits::static_cast_from(p);
+      this->priv_destroy_node(n);
+      ch.push_back(node_ptr_traits::pointer_to(n));
    }
 
    inline void priv_destroy_and_deallocate_node(const node_base_ptr &p) BOOST_NOEXCEPT_OR_NOTHROW
