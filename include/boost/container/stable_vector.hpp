@@ -880,7 +880,7 @@ class stable_vector
    //! <b>Complexity</b>: Linear to the number of elements.
    ~stable_vector()
    {
-      this->clear();
+      this->priv_destroy_all_nodes(alloc_version());
       this->priv_clear_pool();
    }
 
@@ -2678,6 +2678,42 @@ class stable_vector
 
    inline iterator priv_insert(const_iterator p, BOOST_RV_REF(T) x)
    {  return this->emplace(p, boost::move(x));  }
+
+   template<class Version>
+   void priv_destroy_all_nodes(Version) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      //version_2 allocator can directly deallocate the pool chain
+      this->clear();
+   }
+
+   void priv_destroy_all_nodes(version_1) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      if(this->index.empty())
+         return;
+      BOOST_STATIC_CONSTEXPR size_type PrefetchDistance = 8u;
+      const index_iterator ib = this->index.begin();
+      const index_iterator ie = this->index.end() - difference_type(ExtraPointers);
+      const size_type n = size_type(ie - ib);
+      const index_iterator pe = n > PrefetchDistance ? ie - difference_type(PrefetchDistance) : ib;
+      index_iterator it = ib;
+      //Version 1 allocators deallocate one node at a time. Deallocate the nodes in
+      //index order instead of walking the pool chain so that we can prefetch
+      for(; it != pe; ++it){
+         BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(it[difference_type(PrefetchDistance)]));
+         this->priv_destroy_and_deallocate_node(*it);
+      }
+      for(; it != ie; ++it){
+         this->priv_destroy_and_deallocate_node(*it);
+      }
+      this->index.erase(ib, ie);
+   }
+
+   inline void priv_destroy_and_deallocate_node(const node_base_ptr &p) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      node_type &n = *node_ptr_traits::static_cast_from(p);
+      this->priv_destroy_node(n);
+      this->deallocate_one(node_ptr_traits::pointer_to(n));
+   }
 
    void priv_clear_pool()
    {
