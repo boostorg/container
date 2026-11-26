@@ -2555,10 +2555,16 @@ class stable_vector
 
    inline size_type priv_index_of(node_ptr p) const
    {
+      //Test empty() before reading the node: the load does not delay the result then
+      if(BOOST_UNLIKELY(this->index.empty()))
+         return 0u;
+      //index.data() is a raw pointer, but the up pointer can be a fancy pointer
+      const node_base_ptr *const up   = boost::movelib::to_raw_pointer(p->up);
+      const node_base_ptr *const data = boost::movelib::to_raw_pointer(this->index.data());
       //Check range
-      BOOST_ASSERT(this->index.empty() || (this->index.data() <= p->up));
-      BOOST_ASSERT(this->index.empty() || p->up <= (this->index.data() + this->index.size()));
-      return this->index.empty() ? 0u : size_type(p->up - this->index.data());
+      BOOST_ASSERT(data <= up);
+      BOOST_ASSERT(up <= (data + this->index.size()));
+      return size_type(up - data);
    }
 
    class insert_rollback
