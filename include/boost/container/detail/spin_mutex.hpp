@@ -160,12 +160,20 @@
 //variant that locks nothing would be a silent data race rather than an
 //optimization. A compiler with no atomic operation at all cannot build
 //Boost.Container.
-#if defined(__GNUC__) && defined(__ATOMIC_ACQUIRE)
+//__ATOMIC_ACQUIRE is tested without __GNUC__ so that Clang with the MSVC target
+//(clang-cl), which does not define __GNUC__, also uses the __atomic builtins:
+//the MSVC intrinsics make it emit a locked exchange for the unlock.
+#if defined(__ATOMIC_ACQUIRE)
 #  define BOOST_CONTAINER_SPIN_MUTEX_GNU        //__atomic builtins (GCC 4.7+, Clang)
 #elif defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 1))
 #  define BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC   //legacy __sync builtins
 #elif defined(_MSC_VER)
 #  define BOOST_CONTAINER_SPIN_MUTEX_MSVC
+#  if defined(_M_IX86) || (defined(_M_X64) && !defined(_M_ARM64EC))
+      //x86/x64 never reorders a store with the loads and stores that precede
+      //it, so a release store is a plain store that the compiler keeps in place
+#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_X86
+#  endif
 #else
 #  error "Boost.Container: no atomic backend is known for this compiler"
 #endif
@@ -221,6 +229,13 @@ BOOST_CONTAINER_FORCEINLINE void atomic_write32_release(volatile boost::uint32_t
    __atomic_store_n(const_cast<boost::uint32_t*>(mem), val, __ATOMIC_RELEASE);
    #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
    __sync_synchronize();
+   *mem = val;
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_X86)
+   //_ReadWriteBarrier is the compiler-only fence. <intrin.h> marks it
+   //deprecated, so C4996 is disabled around it.
+   __pragma(warning(push)) __pragma(warning(disable:4996))
+   _ReadWriteBarrier();
+   __pragma(warning(pop))
    *mem = val;
    #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
    //A locked exchange is a full barrier, so it is a release store too
