@@ -169,7 +169,15 @@
 #  define BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC   //legacy __sync builtins
 #elif defined(_MSC_VER)
 #  define BOOST_CONTAINER_SPIN_MUTEX_MSVC
-#  if defined(_M_IX86) || (defined(_M_X64) && !defined(_M_ARM64EC))
+#  if defined(_M_ARM64) || defined(_M_ARM64EC)
+      //ARMv8 has a store-release instruction (stlr) and acquire-only
+      //interlocked operations, cheaper than the full barrier ones
+#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64
+#  elif defined(_M_ARM)
+      //ARMv7 has acquire-only interlocked operations, but no store-release
+      //instruction: the release store needs a hardware barrier
+#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM
+#  elif defined(_M_IX86) || defined(_M_X64)
       //x86/x64 never reorders a store with the loads and stores that precede
       //it, so a release store is a plain store that the compiler keeps in place
 #     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_X86
@@ -215,6 +223,9 @@ inline boost::uint32_t atomic_cas32_acquire
    #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
    //__sync_val_compare_and_swap is a full barrier, which subsumes acquire
    return __sync_val_compare_and_swap(const_cast<boost::uint32_t*>(mem), cmp, with);
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
+   return boost::uint32_t(_InterlockedCompareExchange_acq
+      (reinterpret_cast<long volatile*>(mem), long(with), long(cmp)));
    #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
    return boost::uint32_t(_InterlockedCompareExchange
       (reinterpret_cast<long volatile*>(mem), long(with), long(cmp)));
@@ -237,6 +248,11 @@ BOOST_CONTAINER_FORCEINLINE void atomic_write32_release(volatile boost::uint32_t
    _ReadWriteBarrier();
    __pragma(warning(pop))
    *mem = val;
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64)
+   __stlr32(reinterpret_cast<unsigned __int32 volatile*>(mem), (unsigned __int32)val);
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
+   __dmb(_ARM_BARRIER_ISH);
+   __iso_volatile_store32(reinterpret_cast<__int32 volatile*>(mem), (__int32)val);
    #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
    //A locked exchange is a full barrier, so it is a release store too
    (void)_InterlockedExchange(reinterpret_cast<long volatile*>(mem), long(val));
@@ -256,6 +272,9 @@ BOOST_CONTAINER_FORCEINLINE boost::uint32_t atomic_xchg32_acquire
    #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
    //__sync_lock_test_and_set is defined as an acquire barrier
    return __sync_lock_test_and_set(const_cast<boost::uint32_t*>(mem), with);
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
+   return boost::uint32_t(_InterlockedExchange_acq
+      (reinterpret_cast<long volatile*>(mem), long(with)));
    #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
    return boost::uint32_t(_InterlockedExchange
       (reinterpret_cast<long volatile*>(mem), long(with)));
@@ -272,6 +291,9 @@ BOOST_CONTAINER_FORCEINLINE boost::uint32_t atomic_read32_relaxed(const volatile
 {
    #if defined(BOOST_CONTAINER_SPIN_MUTEX_GNU)
    return __atomic_load_n(mem, __ATOMIC_RELAXED);
+   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
+   //A plain load that, unlike a volatile read under /volatile:ms, has no barrier
+   return boost::uint32_t(__iso_volatile_load32(reinterpret_cast<const volatile __int32*>(mem)));
    #else
    return *mem;
    #endif
