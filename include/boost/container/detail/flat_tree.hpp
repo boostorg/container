@@ -157,7 +157,7 @@ inline void flat_tree_container_inplace_merge //is_contiguous_container == true
 }
 
 template<class SequenceContainer, class Compare>
-inline void flat_tree_container_inplace_merge //is_contiguous_container == false
+BOOST_CONTAINER_FORCEINLINE void flat_tree_container_inplace_merge //is_contiguous_container == false
    (SequenceContainer& dest, typename SequenceContainer::iterator it, Compare comp, dtl::false_)
 {
    boost::movelib::adaptive_merge(dest.begin(), it, dest.end(), comp);
@@ -220,7 +220,7 @@ typename SequenceContainer::size_type flat_tree_container_erase_if
 ///////////////////////////////////////
 //Erases the range [old_sz, size()): the new elements that are not merged yet
 template<class SequenceContainer>
-inline void flat_tree_container_erase_ending
+BOOST_CONTAINER_FORCEINLINE void flat_tree_container_erase_ending
    (SequenceContainer& dest, typename SequenceContainer::size_type old_sz)
 {
    typedef typename SequenceContainer::difference_type difference_type;
@@ -252,7 +252,7 @@ inline void flat_tree_container_inplace_sort_ending //is_contiguous_container ==
 }
 
 template<class SequenceContainer, class Compare>
-inline void flat_tree_container_inplace_sort_ending //is_contiguous_container == false
+BOOST_CONTAINER_FORCEINLINE void flat_tree_container_inplace_sort_ending //is_contiguous_container == false
    (SequenceContainer& dest, typename SequenceContainer::iterator it, Compare comp , dtl::false_)
 {
    boost::movelib::adaptive_sort(it, dest.end(), comp);
@@ -264,7 +264,7 @@ inline void flat_tree_container_inplace_sort_ending //is_contiguous_container ==
 //
 ///////////////////////////////////////
 template<class SequenceContainer, class Iterator, class Compare>
-inline void flat_tree_merge_equal
+BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_equal
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
    dest.merge(first, last, comp);
@@ -298,7 +298,7 @@ inline void flat_tree_merge_equal   //has_merge == false
 //
 ///////////////////////////////////////
 template<class SequenceContainer, class Iterator, class Compare>
-inline void flat_tree_merge_unique  //has_merge_unique == true
+BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_unique  //has_merge_unique == true
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
    dest.merge_unique(first, last, comp);
@@ -338,7 +338,7 @@ inline void flat_tree_merge_unique  //has_merge_unique == false
 //
 ///////////////////////////////////////
 template<class SequenceContainer, class Iterator>
-inline typename SequenceContainer::size_type
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type
    flat_tree_index_of   // has_index_of == true
       (SequenceContainer& cont, Iterator p, dtl::true_)
 {
@@ -346,7 +346,7 @@ inline typename SequenceContainer::size_type
 }
 
 template<class SequenceContainer, class Iterator>
-inline typename SequenceContainer::size_type
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type
    flat_tree_index_of   // has_index_of == false
       (SequenceContainer& cont, Iterator p, dtl::false_)
 {
@@ -360,7 +360,7 @@ inline typename SequenceContainer::size_type
 //
 ///////////////////////////////////////
 template<class Iterator, class SequenceContainer>
-inline Iterator
+BOOST_CONTAINER_FORCEINLINE Iterator
    flat_tree_nth  // has_nth == true
       (SequenceContainer& cont, typename SequenceContainer::size_type n, dtl::true_)
 {
@@ -368,7 +368,7 @@ inline Iterator
 }
 
 template<class Iterator, class SequenceContainer>
-inline Iterator
+BOOST_CONTAINER_FORCEINLINE Iterator
    flat_tree_nth  // has_nth == false
       (SequenceContainer& cont, typename SequenceContainer::size_type n, dtl::false_)
 {
@@ -381,7 +381,7 @@ inline Iterator
 //
 ///////////////////////////////////////
 template<class SequenceContainer>
-inline typename SequenceContainer::stored_allocator_type &
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::stored_allocator_type &
    flat_tree_get_stored_allocator   // has_get_stored_allocator == true
       (SequenceContainer& cont, dtl::true_)
 {
@@ -389,7 +389,7 @@ inline typename SequenceContainer::stored_allocator_type &
 }
 
 template<class SequenceContainer>
-inline const typename SequenceContainer::stored_allocator_type &
+BOOST_CONTAINER_FORCEINLINE const typename SequenceContainer::stored_allocator_type &
    flat_tree_get_stored_allocator   // has_get_stored_allocator == true
       (const SequenceContainer& cont, dtl::true_)
 {
@@ -397,7 +397,7 @@ inline const typename SequenceContainer::stored_allocator_type &
 }
 
 template<class SequenceContainer>
-inline typename SequenceContainer::allocator_type
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::allocator_type
    flat_tree_get_stored_allocator   // has_get_stored_allocator == false
       (SequenceContainer& cont, dtl::false_)
 {
@@ -487,14 +487,14 @@ void flat_tree_adopt_sequence_unique// is_contiguous_container == false
 //
 ///////////////////////////////////////
 template<class SequenceContainer>
-inline void // has_reserve == true
+BOOST_CONTAINER_FORCEINLINE void // has_reserve == true
    flat_tree_reserve(SequenceContainer &tseq, typename SequenceContainer::size_type cap, dtl::true_)
 {
    tseq.reserve(cap);
 }
 
 template<class SequenceContainer>
-inline void // has_reserve == false
+BOOST_CONTAINER_FORCEINLINE void // has_reserve == false
    flat_tree_reserve(SequenceContainer &, typename SequenceContainer::size_type, dtl::false_)
 {
 }
@@ -513,7 +513,7 @@ inline typename SequenceContainer::size_type
 }
 
 template<class SequenceContainer>   // has_capacity == false
-inline typename SequenceContainer::size_type
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type
    flat_tree_capacity(const SequenceContainer &tseq, dtl::false_)
 {
    return tseq.size();
@@ -534,11 +534,11 @@ class flat_tree_value_compare
    typedef Value              second_argument_type;
    typedef bool               return_type;
    public:
-   inline flat_tree_value_compare()
+   BOOST_CONTAINER_FORCEINLINE flat_tree_value_compare()
       : base_t()
    {}
 
-   inline flat_tree_value_compare(const Compare &pred)
+   BOOST_CONTAINER_FORCEINLINE flat_tree_value_compare(const Compare &pred)
       : base_t(pred)
    {}
 
@@ -548,10 +548,10 @@ class flat_tree_value_compare
       return this->base_t::get()(key_extract(lhs), key_extract(rhs));
    }
 
-   inline const Compare &get_comp() const
+   BOOST_CONTAINER_FORCEINLINE const Compare &get_comp() const
       {  return this->base_t::get();  }
 
-   inline Compare &get_comp()
+   BOOST_CONTAINER_FORCEINLINE Compare &get_comp()
       {  return this->base_t::get();  }
 };
 
@@ -605,35 +605,35 @@ class flat_tree
       BOOST_COPYABLE_AND_MOVABLE(Data)
 
       public:
-      inline Data()
+      BOOST_CONTAINER_FORCEINLINE Data()
          : value_compare(), m_seq()
       {}
 
-      inline explicit Data(const allocator_t &alloc)
+      BOOST_CONTAINER_FORCEINLINE explicit Data(const allocator_t &alloc)
          : value_compare(), m_seq(alloc)
       {}
 
-      inline explicit Data(const Compare &comp)
+      BOOST_CONTAINER_FORCEINLINE explicit Data(const Compare &comp)
          : value_compare(comp), m_seq()
       {}
 
-      inline Data(const Compare &comp, const allocator_t &alloc)
+      BOOST_CONTAINER_FORCEINLINE Data(const Compare &comp, const allocator_t &alloc)
          : value_compare(comp), m_seq(alloc)
       {}
 
-      inline explicit Data(const Data &d)
+      BOOST_CONTAINER_FORCEINLINE explicit Data(const Data &d)
          : value_compare(static_cast<const value_compare&>(d)), m_seq(d.m_seq)
       {}
 
-      inline Data(BOOST_RV_REF(Data) d)
+      BOOST_CONTAINER_FORCEINLINE Data(BOOST_RV_REF(Data) d)
          : value_compare(static_cast<const value_compare&>(d)), m_seq(boost::move(d.m_seq))
       {}
 
-      inline Data(const Data &d, const allocator_t &a)
+      BOOST_CONTAINER_FORCEINLINE Data(const Data &d, const allocator_t &a)
          : value_compare(static_cast<const value_compare&>(d)), m_seq(d.m_seq, a)
       {}
 
-      inline Data(BOOST_RV_REF(Data) d, const allocator_t &a)
+      BOOST_CONTAINER_FORCEINLINE Data(BOOST_RV_REF(Data) d, const allocator_t &a)
          : value_compare(static_cast<const value_compare&>(d)), m_seq(boost::move(d.m_seq), a)
       {}
 
@@ -737,39 +737,39 @@ class flat_tree
    typedef typename dtl::if_c
       <has_stored_allocator_type, stored_allocator_type &, allocator_type>::type get_stored_allocator_noconst_return_t;
 
-   inline flat_tree()
+   BOOST_CONTAINER_FORCEINLINE flat_tree()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<container_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value)
       : m_data()
    { }
 
-   inline explicit flat_tree(const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree(const Compare& comp)
       : m_data(comp)
    { }
 
-   inline explicit flat_tree(const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree(const allocator_type& a)
       : m_data(a)
    { }
 
-   inline flat_tree(const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_tree(const Compare& comp, const allocator_type& a)
       : m_data(comp, a)
    { }
 
-   inline flat_tree(const flat_tree& x)
+   BOOST_CONTAINER_FORCEINLINE flat_tree(const flat_tree& x)
       :  m_data(x.m_data)
    { }
 
-   inline flat_tree(BOOST_RV_REF(flat_tree) x)
+   BOOST_CONTAINER_FORCEINLINE flat_tree(BOOST_RV_REF(flat_tree) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<Compare>::value &&
                         dtl::is_nothrow_move_constructible<container_type>::value)
       :  m_data(boost::move(x.m_data))
    { }
 
-   inline flat_tree(const flat_tree& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_tree(const flat_tree& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       :  m_data(x.m_data, a)
    { }
 
-   inline flat_tree(BOOST_RV_REF(flat_tree) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_tree(BOOST_RV_REF(flat_tree) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       :  m_data(boost::move(x.m_data), a)
    { }
 
@@ -828,7 +828,7 @@ class flat_tree
    }
 
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_tree( bool unique_insertion, InputIterator first, InputIterator last)
       : m_data()
    {
@@ -836,7 +836,7 @@ class flat_tree
    }
 
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_tree( bool unique_insertion, InputIterator first, InputIterator last
             , const Compare& comp)
       : m_data(comp)
@@ -845,7 +845,7 @@ class flat_tree
    }
 
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_tree( bool unique_insertion, InputIterator first, InputIterator last
             , const allocator_type& a)
       : m_data(a)
@@ -854,7 +854,7 @@ class flat_tree
    }
 
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_tree( bool unique_insertion, InputIterator first, InputIterator last
             , const Compare& comp, const allocator_type& a)
       : m_data(comp, a)
@@ -862,28 +862,28 @@ class flat_tree
       this->priv_range_insertion_construct(unique_insertion, first, last);
    }
 
-   inline ~flat_tree()
+   BOOST_CONTAINER_FORCEINLINE ~flat_tree()
    {
    }
 
-   inline flat_tree&  operator=(BOOST_COPY_ASSIGN_REF(flat_tree) x)
+   BOOST_CONTAINER_FORCEINLINE flat_tree&  operator=(BOOST_COPY_ASSIGN_REF(flat_tree) x)
    {  m_data = x.m_data;   return *this;  }
 
-   inline flat_tree&  operator=(BOOST_RV_REF(flat_tree) x)
+   BOOST_CONTAINER_FORCEINLINE flat_tree&  operator=(BOOST_RV_REF(flat_tree) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_assignable<Compare>::value &&
                         dtl::is_nothrow_move_assignable<container_type>::value)
    {  m_data = boost::move(x.m_data); return *this;  }
 
-   inline const value_compare &priv_value_comp() const
+   BOOST_CONTAINER_FORCEINLINE const value_compare &priv_value_comp() const
    { return static_cast<const value_compare &>(this->m_data); }
 
-   inline value_compare &priv_value_comp()
+   BOOST_CONTAINER_FORCEINLINE value_compare &priv_value_comp()
    { return static_cast<value_compare &>(this->m_data); }
 
-   inline const key_compare &priv_key_comp() const
+   BOOST_CONTAINER_FORCEINLINE const key_compare &priv_key_comp() const
    { return this->priv_value_comp().get_comp(); }
 
-   inline key_compare &priv_key_comp()
+   BOOST_CONTAINER_FORCEINLINE key_compare &priv_key_comp()
    { return this->priv_value_comp().get_comp(); }
 
    struct insert_commit_data
@@ -979,7 +979,7 @@ class flat_tree
       size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW
    { return this->m_data.m_seq.max_size(); }
 
-   inline void swap(flat_tree& other)
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_tree& other)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<container_type>::value
                        && boost::container::dtl::is_nothrow_swappable<Compare>::value )
    {  this->m_data.swap(other.m_data);  }
@@ -1072,14 +1072,14 @@ class flat_tree
    //If the key of v is read without a conversion, search first and construct
    //the value only if the key is new. Else, construct the value first.
    template<class MovableConvertible>
-   inline std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
    {
       return this->priv_insert_unique_convertible(boost::forward<MovableConvertible>(v)
          , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
    }
 
    template<class MovableConvertible>
-   inline iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
+   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
    {
       return this->priv_insert_unique_hint_convertible(hint, boost::forward<MovableConvertible>(v)
          , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
@@ -1087,19 +1087,19 @@ class flat_tree
 
    private:
    template<class MovableConvertible>
-   inline std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, true_)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, true_)
    {  return this->insert_unique(boost::forward<MovableConvertible>(v));  }
 
    template<class MovableConvertible>
-   inline std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
    {  return this->emplace_unique(boost::forward<MovableConvertible>(v));  }
 
    template<class MovableConvertible>
-   inline iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, true_)
+   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, true_)
    {  return this->insert_unique(hint, boost::forward<MovableConvertible>(v));  }
 
    template<class MovableConvertible>
-   inline iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
+   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
    {  return this->emplace_hint_unique(hint, boost::forward<MovableConvertible>(v));  }
 
    public:
@@ -1279,7 +1279,7 @@ class flat_tree
    //try_emplace_t. For other sequences (e.g. std::vector) the value is constructed outside the
    //sequence and moved.
    template <class KeyType, class... Args>
-   inline iterator emplace_key_at(const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_key_at(const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
       return this->priv_emplace_key_at
          ( dtl::bool_<has_stored_allocator_type>(), position
@@ -1288,7 +1288,7 @@ class flat_tree
 
    private:
    template <class KeyType, class... Args>
-   inline iterator priv_emplace_key_at
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
       return this->m_data.m_seq.emplace
@@ -1392,7 +1392,7 @@ class flat_tree
    }\
    \
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
-   inline iterator emplace_key_at(const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_key_at(const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       return this->priv_emplace_key_at\
          ( dtl::bool_<has_stored_allocator_type>(), position\
@@ -1401,7 +1401,7 @@ class flat_tree
    \
    private:\
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
-   inline iterator priv_emplace_key_at\
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at\
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       return this->m_data.m_seq.emplace\
@@ -1516,17 +1516,17 @@ class flat_tree
    //The condition is in the exception specification and not in a static member
    //because the exception specification is instantiated only when needed: a
    //recursive container has an incomplete value_type when flat_tree is instantiated
-   inline iterator erase(const_iterator position)
+   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator position)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>())))
    {  return this->m_data.m_seq.erase(position);  }
 
-   inline iterator erase(const_iterator first, const_iterator last)
+   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
    {  return this->m_data.m_seq.erase(first, last);  }
 
-   inline void clear() BOOST_NOEXCEPT_OR_NOTHROW
+   BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
    {  this->m_data.m_seq.clear();  }
 
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
@@ -1535,7 +1535,7 @@ class flat_tree
    //! <b>Throws</b>: If memory allocation throws, or T's copy constructor throws.
    //!
    //! <b>Complexity</b>: Linear to size().
-   inline void shrink_to_fit()
+   BOOST_CONTAINER_FORCEINLINE void shrink_to_fit()
    {  this->m_data.m_seq.shrink_to_fit();  }
 
    inline iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW
@@ -1841,13 +1841,13 @@ class flat_tree
       const container_type &get_sequence_cref() const
    {  return m_data.m_seq; }
 
-   inline void adopt_sequence_equal(BOOST_RV_REF(container_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_equal(BOOST_RV_REF(container_type) seq)
    {
       (flat_tree_adopt_sequence_equal)( m_data.m_seq, boost::move(seq), this->priv_value_comp()
          , dtl::bool_<is_contiguous_container<container_type>::value>());
    }
 
-   inline void adopt_sequence_unique(BOOST_RV_REF(container_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_unique(BOOST_RV_REF(container_type) seq)
    {
       (flat_tree_adopt_sequence_unique)(m_data.m_seq, boost::move(seq), this->priv_value_comp()
          , dtl::bool_<is_contiguous_container<container_type>::value>());
@@ -1893,7 +1893,7 @@ class flat_tree
       friend bool operator>=(const flat_tree& x, const flat_tree& y)
       {  return !(x < y);  }
 
-   inline friend void swap(flat_tree& x, flat_tree& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(flat_tree& x, flat_tree& y)
           BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
       {  x.swap(y);  }
 
@@ -1914,7 +1914,7 @@ class flat_tree
       }
    }
 
-   inline bool priv_in_range_or_end(const_iterator pos) const
+   BOOST_CONTAINER_FORCEINLINE bool priv_in_range_or_end(const_iterator pos) const
    {
       return (this->begin() <= pos) && (pos <= this->end());
    }
@@ -1959,7 +1959,7 @@ class flat_tree
    }
 
    template<class K>
-   inline bool priv_insert_unique_prepare
+   BOOST_CONTAINER_FORCEINLINE bool priv_insert_unique_prepare
       (const K& k, insert_commit_data &commit_data)
    {  return this->priv_insert_unique_prepare(this->cbegin(), this->cend(), k, commit_data);   }
 
@@ -2008,7 +2008,7 @@ class flat_tree
    }
 
    template<class Convertible>
-   inline iterator priv_insert_commit
+   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_commit
       (insert_commit_data &commit_data, BOOST_FWD_REF(Convertible) convertible)
    {
       return this->m_data.m_seq.emplace

@@ -142,11 +142,11 @@ class insert_equal_end_hint_functor
    Icont &icont_;
 
    public:
-   inline insert_equal_end_hint_functor(Icont &icont)
+   BOOST_CONTAINER_FORCEINLINE insert_equal_end_hint_functor(Icont &icont)
       :  icont_(icont)
    {}
 
-   inline void operator()(Node &n)
+   BOOST_CONTAINER_FORCEINLINE void operator()(Node &n)
    {  this->icont_.insert_equal(this->icont_.cend(), n); }
 };
 
@@ -157,11 +157,11 @@ class push_back_functor
    Icont &icont_;
 
    public:
-   inline push_back_functor(Icont &icont)
+   BOOST_CONTAINER_FORCEINLINE push_back_functor(Icont &icont)
       :  icont_(icont)
    {}
 
-   inline void operator()(Node &n)
+   BOOST_CONTAINER_FORCEINLINE void operator()(Node &n)
    {  this->icont_.push_back(n); }
 };
 
@@ -279,14 +279,14 @@ template< boost::container::tree_type_enum tree_type_value
 struct intrusive_tree_proxy
 {
    template<class Icont>
-   inline static void rebalance(Icont &)   {}
+   BOOST_CONTAINER_FORCEINLINE static void rebalance(Icont &)   {}
 };
 
 template<boost::container::tree_type_enum tree_type_value>
 struct intrusive_tree_proxy<tree_type_value, true>
 {
    template<class Icont>
-   inline static void rebalance(Icont &c)
+   BOOST_CONTAINER_FORCEINLINE static void rebalance(Icont &c)
    {  c.rebalance(); }
 };
 
@@ -310,10 +310,10 @@ class RecyclingCloner
       :  m_holder(holder), m_icont(itree)
    {}
 
-   inline static void do_assign(node_ptr_type p, node_t &other, bool_<true>)
+   BOOST_CONTAINER_FORCEINLINE static void do_assign(node_ptr_type p, node_t &other, bool_<true>)
    {  p->do_move_assign(other.get_real_data());   }
 
-   inline static void do_assign(node_ptr_type p, const node_t &other, bool_<false>)
+   BOOST_CONTAINER_FORCEINLINE static void do_assign(node_ptr_type p, const node_t &other, bool_<false>)
    {  p->do_assign(other.get_real_data());   }
 
    node_ptr_type operator()
@@ -524,19 +524,19 @@ class tree
 
    public:
 
-   inline tree()
+   BOOST_CONTAINER_FORCEINLINE tree()
       : AllocHolder()
    {}
 
-   inline explicit tree(const key_compare& comp)
+   BOOST_CONTAINER_FORCEINLINE explicit tree(const key_compare& comp)
       : AllocHolder(comp)
    {}
 
-   inline explicit tree(const key_compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit tree(const key_compare& comp, const allocator_type& a)
       : AllocHolder(comp, a)
    {}
 
-   inline explicit tree(const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit tree(const allocator_type& a)
       : AllocHolder(a)
    {}
 
@@ -679,19 +679,19 @@ class tree
 
    public:
 
-   inline tree(const tree& x)
+   BOOST_CONTAINER_FORCEINLINE tree(const tree& x)
       :  AllocHolder(x, x.key_comp())
    {
       this->icont().clone_from
          (x.icont(), typename AllocHolder::cloner(*this), Destroyer(this->node_alloc()));
    }
 
-   inline tree(BOOST_RV_REF(tree) x)
+   BOOST_CONTAINER_FORCEINLINE tree(BOOST_RV_REF(tree) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
       :  AllocHolder(BOOST_MOVE_BASE(AllocHolder, x))
    {}
 
-   inline tree(const tree& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE tree(const tree& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       :  AllocHolder(x.key_comp(), a)
    {
       this->icont().clone_from
@@ -715,7 +715,7 @@ class tree
       //AllocHolder clears in case of exception
    }
 
-   inline ~tree()
+   BOOST_CONTAINER_FORCEINLINE ~tree()
    {} //AllocHolder clears the tree
 
    tree& operator=(BOOST_COPY_ASSIGN_REF(tree) x)
@@ -884,7 +884,7 @@ class tree
    }
 
    private:
-   inline void priv_swap(ThisType& x, dtl::true_ /*nothrow_swappable_compare*/)
+   BOOST_CONTAINER_FORCEINLINE void priv_swap(ThisType& x, dtl::true_ /*nothrow_swappable_compare*/)
    {  AllocHolder::swap(x);  }
 
    void priv_swap(ThisType& x, dtl::false_ /*nothrow_swappable_compare*/)
@@ -937,14 +937,14 @@ class tree
    }
 
    template<class MovableConvertible>
-   inline std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
    {
       return this->priv_insert_unique_convertible(boost::forward<MovableConvertible>(v)
          , bool_<key_of_value_is_direct<key_of_value_t, MovableConvertible>::value>());
    }
 
    template<class MovableConvertible>
-   inline iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
+   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
    {
       return this->priv_insert_unique_hint_convertible(hint, boost::forward<MovableConvertible>(v)
          , bool_<key_of_value_is_direct<key_of_value_t, MovableConvertible>::value>());
@@ -953,11 +953,11 @@ class tree
    private:
    //The key of v needs a conversion: create the node and get the key from it
    template<class MovableConvertible>
-   inline std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
    {  return this->emplace_unique(boost::forward<MovableConvertible>(v));  }
 
    template<class MovableConvertible>
-   inline iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
+   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
    {  return this->emplace_hint_unique(hint, boost::forward<MovableConvertible>(v));  }
 
    template<class MovableConvertible>
@@ -1099,11 +1099,11 @@ class tree
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    template <class... Args>
-   inline std::pair<iterator, bool> emplace_unique(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> emplace_unique(BOOST_FWD_REF(Args)... args)
    {  return this->emplace_unique_node(AllocHolder::create_node(boost::forward<Args>(args)...));   }
 
    template <class... Args>
-   inline iterator emplace_hint_unique(const_iterator hint, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint, BOOST_FWD_REF(Args)... args)
    {  return this->emplace_hint_unique_node(hint, AllocHolder::create_node(boost::forward<Args>(args)...));   }
 
    template <class... Args>
@@ -1298,7 +1298,7 @@ class tree
       return iterator(this->icont().erase_and_dispose(position.get(), Destroyer(this->node_alloc())));
    }
 
-   inline size_type erase(const key_type& k)
+   BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& k)
    {  return AllocHolder::erase_key(k, alloc_version()); }
 
    size_type erase_unique(const key_type& k)
@@ -1311,7 +1311,7 @@ class tree
    }
 
    template <class K>
-   inline typename dtl::enable_if_c<
+   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
       dtl::is_transparent<key_compare>::value &&      //transparent
       !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
       !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
@@ -1449,13 +1449,13 @@ class tree
 
    //Boost.Intrusive merge_unique/merge_equal have no effect if &source == this
    template<class C2>
-   inline void merge_unique(tree<T, KeyOfValue, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge_unique(tree<T, KeyOfValue, C2, Allocator, Options>& source)
    {  return this->icont().merge_unique(source.icont()); }
 
    template<class C2>
-   inline void merge_equal(tree<T, KeyOfValue, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge_equal(tree<T, KeyOfValue, C2, Allocator, Options>& source)
    {  return this->icont().merge_equal(source.icont());  }
-   inline void clear() BOOST_NOEXCEPT_OR_NOTHROW
+   BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
    {  AllocHolder::clear(alloc_version());  }
 
    // search operations. Const and non-const overloads even if no iterator is returned
@@ -1615,7 +1615,7 @@ class tree
          (const_iterator(ret.first), const_iterator(ret.second));
    }
 
-   inline void rebalance()
+   BOOST_CONTAINER_FORCEINLINE void rebalance()
    {  intrusive_tree_proxy_t::rebalance(this->icont());   }
 
    BOOST_CONTAINER_NODISCARD inline
@@ -1642,7 +1642,7 @@ class tree
       friend bool operator>=(const tree& x, const tree& y)
    {  return !(x < y);  }
 
-   inline friend void swap(tree& x, tree& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(tree& x, tree& y)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
    {  x.swap(y);  }
 };
