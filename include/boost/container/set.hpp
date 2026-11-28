@@ -616,7 +616,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    std::pair<iterator, bool> insert(const value_type &x)
-   {  return this->base_t::insert_unique_convertible(x); }
+   {  return this->base_t::emplace_unique(x); }
 
    //! <b>Effects</b>: Move constructs a new value from x if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -630,7 +630,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    std::pair<iterator, bool> insert(value_type &&x)
-   {  return this->base_t::insert_unique_convertible(boost::move(x)); }
+   {  return this->base_t::emplace_unique(boost::move(x)); }
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -656,7 +656,7 @@ class set
          BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
        >::type)
       insert(K &&x)
-   {  return this->base_t::insert_unique_convertible(boost::forward<K>(x)); }
+   {  return this->base_t::insert_unique_key_first(boost::forward<K>(x)); }
 
    //! <b>Effects</b>: Inserts a copy of x in the container if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -671,7 +671,7 @@ class set
    //! <b>Complexity</b>: Logarithmic in general, but amortized constant if t
    //!   is inserted right before p.
    iterator insert(const_iterator p, const value_type &x)
-   {  return this->base_t::insert_unique_hint_convertible(p, x); }
+   {  return this->base_t::emplace_hint_unique(p, x); }
 
    //! <b>Effects</b>: Inserts an element move constructed from x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -683,7 +683,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    iterator insert(const_iterator p, value_type &&x)
-   {  return this->base_t::insert_unique_hint_convertible(p, boost::move(x)); }
+   {  return this->base_t::emplace_hint_unique(p, boost::move(x)); }
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -710,17 +710,17 @@ class set
          BOOST_MOVE_I iterator
          >::type)
       insert(const_iterator p, K &&x)
-   {  return this->base_t::insert_unique_hint_convertible(p, boost::forward<K>(x)); }
+   {  return this->base_t::insert_unique_hint_key_first(p, boost::forward<K>(x)); }
 
    #else
    private:
    typedef std::pair<iterator, bool> insert_return_pair;
    public:
    BOOST_MOVE_CONVERSION_AWARE_CATCH
-      (insert, value_type, insert_return_pair, this->base_t::insert_unique_convertible)
+      (insert, value_type, insert_return_pair, this->base_t::emplace_unique)
 
    BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG
-      (insert, value_type, iterator, this->base_t::insert_unique_hint_convertible, const_iterator, const_iterator)
+      (insert, value_type, iterator, this->base_t::emplace_hint_unique, const_iterator, const_iterator)
    #endif
 
    //! <b>Requires</b>: first, last are not iterators into *this.

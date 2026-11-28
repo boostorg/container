@@ -94,16 +94,8 @@ struct select1st
    {  return const_cast<type&>(x.first);   }
 };
 
-//True if KeyOfValue gets the key of a V object without a conversion.
-template<class KeyOfValue, class V>
-struct key_of_value_is_direct
-{
-   BOOST_STATIC_CONSTEXPR bool value = true;
-};
-
-//For maps, a pair whose first member is not the key type needs a conversion.
-//A V that is not a pair (a type convertible to value_type) also needs one:
-//first_type is only read when V is a pair.
+//True if V is a pair whose first member is of type Key (cv-qualifiers are
+//ignored). first_type is only read when V is a pair.
 template<class Key, class V, bool = is_pair<typename boost::move_detail::remove_cvref<V>::type>::value>
 struct select1st_is_direct
 {
@@ -119,11 +111,83 @@ struct select1st_is_direct<Key, V, true>
       >::value;
 };
 
-template<class Key, class V>
-struct key_of_value_is_direct<select1st<Key>, V>
+//True if emplace can get the key from its arguments without a conversion/construction of value
+//
+//  - sets, one argument of the key type
+//  - maps, one pair argument whose first member is of the key type
+//  - maps, two arguments, the first one of the key type
+template<class A>
+struct emplace_arg_type
 {
-   BOOST_STATIC_CONSTEXPR bool value = select1st_is_direct<Key, V>::value;
+   typedef typename boost::move_detail::remove_cvref
+      <typename boost::move_detail::remove_rvalue_reference<A>::type>::type type;
 };
+
+template<class KeyOfValue, class A0>
+struct emplace_key_is_direct1
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class T, class A0>
+struct emplace_key_is_direct1<identity<T>, A0>
+{
+   BOOST_STATIC_CONSTEXPR bool value = boost::move_detail::is_same
+      < typename remove_const<T>::type
+      , typename emplace_arg_type<A0>::type
+      >::value;
+};
+
+template<class Key, class A0>
+struct emplace_key_is_direct1<select1st<Key>, A0>
+{
+   BOOST_STATIC_CONSTEXPR bool value = select1st_is_direct<Key, typename emplace_arg_type<A0>::type>::value;
+};
+
+template<class KeyOfValue, class A0, class A1>
+struct emplace_key_is_direct2
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class Key, class A0, class A1>
+struct emplace_key_is_direct2<select1st<Key>, A0, A1>
+{
+   BOOST_STATIC_CONSTEXPR bool value = boost::move_detail::is_same
+      < typename remove_const<Key>::type
+      , typename emplace_arg_type<A0>::type
+      >::value;
+};
+
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+template<class KeyOfValue, class ...Args>
+struct emplace_key_is_direct
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+#else
+
+//Up to 9 arguments, as the emplace functions
+template<class KeyOfValue, class A0 = void, class A1 = void, class A2 = void, class A3 = void
+        , class A4 = void, class A5 = void, class A6 = void, class A7 = void, class A8 = void>
+struct emplace_key_is_direct
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+#endif
+
+template<class KeyOfValue, class A0>
+struct emplace_key_is_direct<KeyOfValue, A0>
+   : emplace_key_is_direct1<KeyOfValue, A0>
+{};
+
+template<class KeyOfValue, class A0, class A1>
+struct emplace_key_is_direct<KeyOfValue, A0, A1>
+   : emplace_key_is_direct2<KeyOfValue, A0, A1>
+{};
 
 
 template<typename T>

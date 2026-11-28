@@ -99,6 +99,31 @@ int set_test_copyable(boost::container::dtl::true_type)
    if(!CheckEqualContainers(boostset, stdset)) return 1;
    if(!CheckEqualContainers(boostmultiset, stdmultiset)) return 1;
 
+   //emplace with an argument of the key type searches first: when the key
+   //exists, the argument is not moved from. An argument that converts to the
+   //key type constructs the value first.
+   for(int i = 0; i < MaxElem; ++i){
+      IntType k(i);
+      if(boostset.emplace(boost::move(k)).second) return 1;
+      if(!(*boostset.emplace_hint(boostset.end(), boost::move(k)) == i)) return 1;
+      if(!(*boostset.emplace_hint(boostset.begin(), boost::move(k)) == i)) return 1;
+      if(!(k == i)) return 1;
+      if(boostset.emplace(i).second) return 1;
+      if(!(*boostset.emplace_hint(boostset.end(), i) == i)) return 1;
+   }
+   if(!CheckEqualContainers(boostset, stdset)) return 1;
+   for(int i = MaxElem; i < 2*MaxElem; ++i){
+      IntType k(i);
+      switch(i % 4){
+         case 0:  if(!boostset.emplace(boost::move(k)).second) return 1;                    break;
+         case 1:  if(!(*boostset.emplace_hint(boostset.end(), boost::move(k)) == i)) return 1; break;
+         case 2:  if(!boostset.emplace(i).second) return 1;                                 break;
+         default: if(!(*boostset.emplace_hint(boostset.end(), i) == i)) return 1;            break;
+      }
+      stdset.insert(i);
+   }
+   if(!CheckEqualContainers(boostset, stdset)) return 1;
+
    {
       //Now, test copy constructor
       MyBoostSet boostsetcopy(boostset);

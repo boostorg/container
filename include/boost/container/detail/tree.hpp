@@ -598,7 +598,7 @@ class tree
       if(unique_insertion){
          const const_iterator end_it(this->cend());
          for ( ; first != last; ++first){
-            this->insert_unique_hint_convertible(end_it, *first);
+            this->emplace_hint_unique(end_it, *first);
          }
       }
       else{
@@ -926,63 +926,79 @@ class tree
    }
 
    template<class MovableConvertible>
-   iterator insert_unique_commit
+   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_commit
       (BOOST_FWD_REF(MovableConvertible) v, insert_commit_data &data)
-   {
-      NodePtr tmp = AllocHolder::create_node(boost::forward<MovableConvertible>(v));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_unique_commit(*tmp, data));
-      destroy_deallocator.release();
-      return ret;
-   }
+   {  return this->priv_insert_unique_commit_node(AllocHolder::create_node(boost::forward<MovableConvertible>(v)), data);  }
 
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
-   {
-      return this->priv_insert_unique_convertible(boost::forward<MovableConvertible>(v)
-         , bool_<key_of_value_is_direct<key_of_value_t, MovableConvertible>::value>());
-   }
-
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
-   {
-      return this->priv_insert_unique_hint_convertible(hint, boost::forward<MovableConvertible>(v)
-         , bool_<key_of_value_is_direct<key_of_value_t, MovableConvertible>::value>());
-   }
-
-   private:
-   //The key of v needs a conversion: create the node and get the key from it
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
-   {  return this->emplace_unique(boost::forward<MovableConvertible>(v));  }
-
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
-   {  return this->emplace_hint_unique(hint, boost::forward<MovableConvertible>(v));  }
-
-   template<class MovableConvertible>
-   std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, true_)
+   //Searches the key of v first and creates the node only if the key is new.
+   //v is a value or, with a transparent comparator, a key of other type.
+   template<class K>
+   std::pair<iterator,bool> insert_unique_key_first(BOOST_FWD_REF(K) v)
    {
       insert_commit_data data;
-      const typename remove_cvref<MovableConvertible>::type & k = v;  //Support emulated rvalue references
-      std::pair<iterator,bool> ret =
-         this->insert_unique_check(key_of_value_t()(k), data);
+      const typename remove_cvref<K>::type & k = v;  //Support emulated rvalue references
+      std::pair<iterator,bool> ret = this->insert_unique_check(key_of_value_t()(k), data);
       if(ret.second){
-         ret.first = this->insert_unique_commit(boost::forward<MovableConvertible>(v), data);
+         ret.first = this->priv_insert_unique_commit_node(AllocHolder::create_node(boost::forward<K>(v)), data);
       }
       return ret;
    }
 
-   template<class MovableConvertible>
-   iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, true_)
+   template<class K>
+   iterator insert_unique_hint_key_first(const_iterator hint, BOOST_FWD_REF(K) v)
    {
       BOOST_ASSERT((priv_is_linked)(hint));
       insert_commit_data data;
-      std::pair<iterator,bool> ret =
-         this->insert_unique_check(hint, key_of_value_t()(v), data);
+      const typename remove_cvref<K>::type & k = v;  //Support emulated rvalue references
+      std::pair<iterator,bool> ret = this->insert_unique_check(hint, key_of_value_t()(k), data);
       if(!ret.second)
          return ret.first;
-      return this->insert_unique_commit(boost::forward<MovableConvertible>(v), data);
+      return this->priv_insert_unique_commit_node(AllocHolder::create_node(boost::forward<K>(v)), data);
+   }
+
+   private:
+   //The key is read from the arguments: search first, create the node only if the key is new
+   template<class A0>
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_emplace_unique(true_, BOOST_FWD_REF(A0) a0)
+   {  return this->insert_unique_key_first(boost::forward<A0>(a0));  }
+
+   template<class A0>
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(true_, const_iterator hint, BOOST_FWD_REF(A0) a0)
+   {  return this->insert_unique_hint_key_first(hint, boost::forward<A0>(a0));  }
+
+   template<class A0, class A1>
+   std::pair<iterator,bool> priv_emplace_unique(true_, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
+   {
+      insert_commit_data data;
+      const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
+      std::pair<iterator,bool> ret = this->insert_unique_check(k0, data);
+      if(ret.second){
+         ret.first = this->priv_insert_unique_commit_node
+            (AllocHolder::create_node(boost::forward<A0>(a0), boost::forward<A1>(a1)), data);
+      }
+      return ret;
+   }
+
+   template<class A0, class A1>
+   iterator priv_emplace_hint_unique(true_, const_iterator hint, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
+   {
+      BOOST_ASSERT((priv_is_linked)(hint));
+      insert_commit_data data;
+      const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
+      std::pair<iterator,bool> ret = this->insert_unique_check(hint, k0, data);
+      if(!ret.second)
+         return ret.first;
+      return this->priv_insert_unique_commit_node
+         (AllocHolder::create_node(boost::forward<A0>(a0), boost::forward<A1>(a1)), data);
+   }
+
+   //Links a node created after a successful insert_unique_check
+   iterator priv_insert_unique_commit_node(NodePtr tmp, insert_commit_data &data)
+   {
+      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
+      iterator ret(this->icont().insert_unique_commit(*tmp, data));
+      destroy_deallocator.release();
+      return ret;
    }
 
    protected:
@@ -1100,11 +1116,29 @@ class tree
 
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> emplace_unique(BOOST_FWD_REF(Args)... args)
-   {  return this->emplace_unique_node(AllocHolder::create_node(boost::forward<Args>(args)...));   }
+   {
+      return this->priv_emplace_unique
+         (bool_<emplace_key_is_direct<key_of_value_t, Args...>::value>(), boost::forward<Args>(args)...);
+   }
 
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint, BOOST_FWD_REF(Args)... args)
+   {
+      return this->priv_emplace_hint_unique
+         (bool_<emplace_key_is_direct<key_of_value_t, Args...>::value>(), hint, boost::forward<Args>(args)...);
+   }
+
+   private:
+   //The key needs the value: create the node first
+   template <class... Args>
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> priv_emplace_unique(false_, BOOST_FWD_REF(Args)... args)
+   {  return this->emplace_unique_node(AllocHolder::create_node(boost::forward<Args>(args)...));   }
+
+   template <class... Args>
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(false_, const_iterator hint, BOOST_FWD_REF(Args)... args)
    {  return this->emplace_hint_unique_node(hint, AllocHolder::create_node(boost::forward<Args>(args)...));   }
+
+   public:
 
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
@@ -1159,12 +1193,29 @@ class tree
 
    #define BOOST_CONTAINER_TREE_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   std::pair<iterator, bool> emplace_unique(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> emplace_unique(BOOST_MOVE_UREF##N)\
+   {\
+      return this->priv_emplace_unique\
+         (bool_<emplace_key_is_direct<key_of_value_t BOOST_MOVE_I##N BOOST_MOVE_TARG##N>::value>() BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+   }\
+   \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return this->priv_emplace_hint_unique\
+         (bool_<emplace_key_is_direct<key_of_value_t BOOST_MOVE_I##N BOOST_MOVE_TARG##N>::value>(), hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+   }\
+   \
+   private:\
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> priv_emplace_unique(false_ BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->emplace_unique_node(AllocHolder::create_node(BOOST_MOVE_FWD##N));  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   iterator emplace_hint_unique(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(false_, const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->emplace_hint_unique_node(hint, AllocHolder::create_node(BOOST_MOVE_FWD##N)); }\
+   \
+   public:\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
@@ -1220,7 +1271,6 @@ class tree
 
    #endif   // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
-   //BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG(insert_unique, value_type, iterator, this->insert_unique_hint_convertible, const_iterator, const_iterator)
 
    template <class InputIterator>
    void insert_unique_range(InputIterator first, InputIterator last)
@@ -1228,7 +1278,7 @@ class tree
       //Use cend() as hint so a sorted range is inserted in linear time
       const const_iterator end_it(this->cend());
       for( ; first != last; ++first)
-         this->insert_unique_hint_convertible(end_it, *first);
+         this->emplace_hint_unique(end_it, *first);
    }
 
    template<class MovableConvertible>

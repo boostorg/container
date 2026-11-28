@@ -1069,38 +1069,38 @@ class flat_tree
          //: iterator(vector_iterator_get_ptr(data.position));
    }
 
-   //If the key of v is read without a conversion, search first and construct
-   //the value only if the key is new. Else, construct the value first.
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
-   {
-      return this->priv_insert_unique_convertible(boost::forward<MovableConvertible>(v)
-         , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
-   }
-
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
-   {
-      return this->priv_insert_unique_hint_convertible(hint, boost::forward<MovableConvertible>(v)
-         , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
-   }
-
    private:
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, true_)
-   {  return this->insert_unique(boost::forward<MovableConvertible>(v));  }
+   //The key is read from the arguments: search first, construct the value only if the key is new
+   template<class A0>
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_emplace_unique(true_, BOOST_FWD_REF(A0) a0)
+   {  return this->insert_unique(boost::forward<A0>(a0));  }
 
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
-   {  return this->emplace_unique(boost::forward<MovableConvertible>(v));  }
+   template<class A0, class A1>
+   std::pair<iterator,bool> priv_emplace_unique(true_, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
+   {
+      std::pair<iterator,bool> ret;
+      insert_commit_data data;
+      const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
+      ret.second = this->priv_insert_unique_prepare(k0, data);
+      ret.first = ret.second ? this->m_data.m_seq.emplace(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
+                             : this->begin() + (data.position - this->cbegin());
+      return ret;
+   }
 
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, true_)
-   {  return this->insert_unique(hint, boost::forward<MovableConvertible>(v));  }
+   template<class A0>
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(true_, const_iterator hint, BOOST_FWD_REF(A0) a0)
+   {  return this->insert_unique(hint, boost::forward<A0>(a0));  }
 
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
-   {  return this->emplace_hint_unique(hint, boost::forward<MovableConvertible>(v));  }
+   template<class A0, class A1>
+   iterator priv_emplace_hint_unique(true_, const_iterator hint, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
+   {
+      BOOST_ASSERT(this->priv_in_range_or_end(hint));
+      insert_commit_data data;
+      const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
+      return this->priv_insert_unique_prepare(hint, k0, data)
+         ? this->m_data.m_seq.emplace(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
+         : this->begin() + (data.position - this->cbegin());
+   }
 
    public:
 
@@ -1192,7 +1192,23 @@ class flat_tree
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    template <class... Args>
-   std::pair<iterator, bool> emplace_unique(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> emplace_unique(BOOST_FWD_REF(Args)... args)
+   {
+      return this->priv_emplace_unique
+         (bool_<emplace_key_is_direct<KeyOfValue, Args...>::value>(), ::boost::forward<Args>(args)...);
+   }
+
+   template <class... Args>
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint, BOOST_FWD_REF(Args)... args)
+   {
+      return this->priv_emplace_hint_unique
+         (bool_<emplace_key_is_direct<KeyOfValue, Args...>::value>(), hint, ::boost::forward<Args>(args)...);
+   }
+
+   private:
+   //The key needs the value: construct the value first
+   template <class... Args>
+   std::pair<iterator, bool> priv_emplace_unique(false_, BOOST_FWD_REF(Args)... args)
    {
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
@@ -1203,7 +1219,7 @@ class flat_tree
    }
 
    template <class... Args>
-   iterator emplace_hint_unique(const_iterator hint, BOOST_FWD_REF(Args)... args)
+   iterator priv_emplace_hint_unique(false_, const_iterator hint, BOOST_FWD_REF(Args)... args)
    {
       //hint checked in insert_unique
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
@@ -1213,6 +1229,8 @@ class flat_tree
       value_destructor<stored_allocator_type, value_type> d(a, *pval);
       return this->insert_unique(hint, ::boost::move(*pval));
    }
+
+   public:
 
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
@@ -1314,7 +1332,22 @@ class flat_tree
 
    #define BOOST_CONTAINER_FLAT_TREE_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   std::pair<iterator, bool> emplace_unique(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> emplace_unique(BOOST_MOVE_UREF##N)\
+   {\
+      return this->priv_emplace_unique\
+         (bool_<emplace_key_is_direct<KeyOfValue BOOST_MOVE_I##N BOOST_MOVE_TARG##N>::value>() BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+   }\
+   \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return this->priv_emplace_hint_unique\
+         (bool_<emplace_key_is_direct<KeyOfValue BOOST_MOVE_I##N BOOST_MOVE_TARG##N>::value>(), hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+   }\
+   \
+   private:\
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   std::pair<iterator, bool> priv_emplace_unique(false_ BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
@@ -1325,7 +1358,7 @@ class flat_tree
    }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   iterator emplace_hint_unique(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   iterator priv_emplace_hint_unique(false_, const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
@@ -1335,6 +1368,7 @@ class flat_tree
       return this->insert_unique(hint, ::boost::move(*pval));\
    }\
    \
+   public:\
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
    {\
