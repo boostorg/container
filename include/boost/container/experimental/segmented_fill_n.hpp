@@ -54,8 +54,9 @@ segduo<OutIter, std::size_t> fill_n_scan
 {
    //count and the segment length are std::size_t (see segmented_fill_n): no truncation
    const std::size_t len = static_cast<std::size_t>(last - first);
-   #if BOOST_CONTAINER_SEGMENTED_SPLIT_FULL_SEGMENT_LOOP
-   //Two loops: for a full segment of a fixed size len is a compile-time constant
+   //Two loops: for a full segment of a fixed size (e.g. deque) the segment length is a
+   //compile-time constant, which compilers vectorize better than a loop over
+   //min(count, segment length): GCC -O2 does not vectorize that loop at all.
    if (count >= len) {
       count -= len;
       BOOST_CONTAINER_SEGMENTED_UNROLL(4)
@@ -69,16 +70,6 @@ segduo<OutIter, std::size_t> fill_n_scan
          *first = value;
       return segduo<OutIter, std::size_t>(first, std::size_t(0));
    }
-   #else
-   std::size_t n = count < len ? count : len;
-   count -= n;
-
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for (; n > 0; ++first, --n)
-      *first = value;
-
-   return segduo<OutIter, std::size_t>(first, count);
-   #endif
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
