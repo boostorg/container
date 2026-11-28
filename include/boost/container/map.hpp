@@ -854,7 +854,7 @@ class map
                dtl::is_convertible<Pair BOOST_MOVE_I movable_value_type>::value
             BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert(BOOST_FWD_REF(Pair) x)
-   {  return this->base_t::emplace_unique(boost::forward<Pair>(x)); }
+   {  return this->base_t::insert_unique_convertible(boost::forward<Pair>(x)); }
 
    //! <b>Effects</b>: Inserts a copy of x in the container if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -906,7 +906,7 @@ class map
             dtl::is_convertible<Pair BOOST_MOVE_I movable_value_type>::value
             BOOST_MOVE_I iterator >::type)
       insert(const_iterator p, BOOST_FWD_REF(Pair) x)
-   {  return this->base_t::emplace_hint_unique(p, boost::forward<Pair>(x));  }
+   {  return this->base_t::insert_unique_hint_convertible(p, boost::forward<Pair>(x));  }
 
 
    //! <b>Requires</b>: first, last are not iterators into *this.

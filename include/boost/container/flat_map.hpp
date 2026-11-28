@@ -1365,7 +1365,7 @@ class flat_map
       insert(BOOST_FWD_REF(Pair) x)
    {
       return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         m_flat_tree.emplace_unique(boost::forward<Pair>(x)));
+         m_flat_tree.insert_unique_convertible(boost::forward<Pair>(x)));
    }
 
    //! <b>Effects</b>: Inserts a copy of x in the container if and only if there is
@@ -1419,7 +1419,7 @@ class flat_map
       insert(const_iterator p, BOOST_FWD_REF(Pair) x)
    {
       return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.emplace_hint_unique(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<Pair>(x)));
+         m_flat_tree.insert_unique_hint_convertible(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<Pair>(x)));
    }
 
    //! <b>Requires</b>: first, last are not iterators into *this.

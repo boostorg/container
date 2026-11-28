@@ -201,6 +201,73 @@ int map_test_copyable(boost::container::dtl::true_type)
    if(!CheckEqualContainers(boostmap, stdmap)) return 1;
    if(!CheckEqualContainers(boostmultimap, stdmultimap)) return 1;
 
+   //Pairs whose first member is the key type (direct key) and pairs whose
+   //first member converts to the key type (non-direct key). When the key
+   //exists, the insertion fails and a direct key pair is not moved from.
+   {
+      typedef std::pair<IntType, IntType>                direct_pair_t;
+      typedef std::pair<const IntType, IntType>          const_direct_pair_t;
+      typedef std::pair<signed short, signed short>      convertible_pair_t;
+      boostmap.clear();
+      stdmap.clear();
+      boostmultimap.clear();
+      stdmultimap.clear();
+      for(i = 0; i < MaxElem; ++i){
+         //New keys: each pair kind inserts a third of the keys
+         if(i % 3 == 0){
+            IntType i1(i), i2(i), i3(i), i4(i);
+            direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(!boostmap.insert(boost::move(d)).second) return 1;
+            direct_pair_t d2(boost::move(i3), boost::move(i4));
+            boostmultimap.insert(boost::move(d2));
+         }
+         else if(i % 3 == 1){
+            IntType i1(i), i2(i), i3(i), i4(i);
+            const_direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(!boostmap.insert(boost::move(d)).second) return 1;
+            const_direct_pair_t d2(boost::move(i3), boost::move(i4));
+            boostmultimap.insert(boost::move(d2));
+         }
+         else{
+            convertible_pair_t c((signed short)i, (signed short)i);
+            if(!boostmap.insert(c).second) return 1;
+            boostmultimap.insert(c);
+         }
+         stdmap.insert(StdPairType(i, i));
+         stdmultimap.insert(StdPairType(i, i));
+      }
+      if(!CheckEqualContainers(boostmap, stdmap)) return 1;
+      if(!CheckEqualContainers(boostmultimap, stdmultimap)) return 1;
+
+      //Existing keys: insert and hint insert of all pair kinds fail
+      for(i = 0; i < MaxElem; ++i){
+         const int other = i + MaxElem;
+         {
+            IntType i1(i), i2(other);
+            direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(boostmap.insert(boost::move(d)).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), boost::move(d))->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), boost::move(d))->second == i)) return 1;
+            if(!(d.first == i) || !(d.second == other)) return 1;
+         }
+         {
+            IntType i1(i), i2(other);
+            const_direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(boostmap.insert(boost::move(d)).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), boost::move(d))->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), boost::move(d))->second == i)) return 1;
+            if(!(d.first == i) || !(d.second == other)) return 1;
+         }
+         {
+            convertible_pair_t c((signed short)i, (signed short)other);
+            if(boostmap.insert(c).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), c)->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), c)->second == i)) return 1;
+         }
+      }
+      if(!CheckEqualContainers(boostmap, stdmap)) return 1;
+   }
+
    #if !defined BOOST_NO_CXX11_HDR_INITIALIZER_LIST
    boostmap.clear();
    boostmap.clear();

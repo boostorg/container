@@ -23,6 +23,7 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
+#include <boost/container/detail/is_pair.hpp>
 #include <boost/move/detail/type_traits.hpp>
 #include <boost/intrusive/detail/mpl.hpp>
 
@@ -91,6 +92,37 @@ struct select1st
    template<class T>
    BOOST_CONTAINER_FORCEINLINE type& operator()(T& x)
    {  return const_cast<type&>(x.first);   }
+};
+
+//True if KeyOfValue gets the key of a V object without a conversion.
+template<class KeyOfValue, class V>
+struct key_of_value_is_direct
+{
+   BOOST_STATIC_CONSTEXPR bool value = true;
+};
+
+//For maps, a pair whose first member is not the key type needs a conversion.
+//A V that is not a pair (a type convertible to value_type) also needs one:
+//first_type is only read when V is a pair.
+template<class Key, class V, bool = is_pair<typename boost::move_detail::remove_cvref<V>::type>::value>
+struct select1st_is_direct
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class Key, class V>
+struct select1st_is_direct<Key, V, true>
+{
+   BOOST_STATIC_CONSTEXPR bool value = boost::move_detail::is_same
+      < typename remove_const<Key>::type
+      , typename remove_const<typename boost::move_detail::remove_cvref<V>::type::first_type>::type
+      >::value;
+};
+
+template<class Key, class V>
+struct key_of_value_is_direct<select1st<Key>, V>
+{
+   BOOST_STATIC_CONSTEXPR bool value = select1st_is_direct<Key, V>::value;
 };
 
 

@@ -1069,6 +1069,41 @@ class flat_tree
          //: iterator(vector_iterator_get_ptr(data.position));
    }
 
+   //If the key of v is read without a conversion, search first and construct
+   //the value only if the key is new. Else, construct the value first.
+   template<class MovableConvertible>
+   inline std::pair<iterator,bool> insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v)
+   {
+      return this->priv_insert_unique_convertible(boost::forward<MovableConvertible>(v)
+         , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
+   }
+
+   template<class MovableConvertible>
+   inline iterator insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
+   {
+      return this->priv_insert_unique_hint_convertible(hint, boost::forward<MovableConvertible>(v)
+         , bool_<key_of_value_is_direct<KeyOfValue, MovableConvertible>::value>());
+   }
+
+   private:
+   template<class MovableConvertible>
+   inline std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, true_)
+   {  return this->insert_unique(boost::forward<MovableConvertible>(v));  }
+
+   template<class MovableConvertible>
+   inline std::pair<iterator,bool> priv_insert_unique_convertible(BOOST_FWD_REF(MovableConvertible) v, false_)
+   {  return this->emplace_unique(boost::forward<MovableConvertible>(v));  }
+
+   template<class MovableConvertible>
+   inline iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, true_)
+   {  return this->insert_unique(hint, boost::forward<MovableConvertible>(v));  }
+
+   template<class MovableConvertible>
+   inline iterator priv_insert_unique_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v, false_)
+   {  return this->emplace_hint_unique(hint, boost::forward<MovableConvertible>(v));  }
+
+   public:
+
    iterator insert_equal(const_iterator hint, const value_type& val)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(hint));
