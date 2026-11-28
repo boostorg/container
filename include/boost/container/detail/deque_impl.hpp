@@ -1820,14 +1820,14 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       reference operator[](size_type n) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(this->size() > n);
-      return *this->prot_nth(n);
+      return *this->prot_off_to_cur_unchecked(size_type(this->members_.get_start_off() + n));
    }
 
    BOOST_CONTAINER_NODISCARD inline
       const_reference operator[](size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(this->size() > n);
-      return *this->prot_nth(n);
+      return *this->prot_off_to_cur_unchecked(size_type(this->members_.get_start_off() + n));
    }
 
    BOOST_CONTAINER_NODISCARD inline
