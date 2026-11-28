@@ -1242,8 +1242,10 @@ class tree
    template <class InputIterator>
    void insert_unique_range(InputIterator first, InputIterator last)
    {
+      //Use cend() as hint so a sorted range is inserted in linear time
+      const const_iterator end_it(this->cend());
       for( ; first != last; ++first)
-         this->insert_unique_convertible(*first);
+         this->insert_unique_hint_convertible(end_it, *first);
    }
 
    template<class MovableConvertible>
