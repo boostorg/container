@@ -414,6 +414,32 @@ Container make(std::size_t n, double erasure_rate)
    return c;
 }
 
+//As make, but first fills the container and erases every element in random
+//order, so the reused blocks are linked in an order not related to their
+//addresses.
+template<typename Container>
+Container make_shuffled_blocks(std::size_t n, double erasure_rate)
+{
+   std::uint64_t erasure_cut =
+      (std::uint64_t)(erasure_rate * (double)(std::uint64_t)(-1));
+
+   Container                                 c;
+   urbg                                      rng;
+   std::vector<typename Container::iterator> iterators;
+
+   iterators.reserve(n);
+   for(std::size_t i = 0; i < n; ++i) iterators.push_back(insert_one(c, (int)rng()));
+   std::shuffle(iterators.begin(), iterators.end(), rng);
+   for(auto it: iterators) erase_void(c, it);
+   iterators.clear();
+   for(std::size_t i = 0; i < n; ++i) iterators.push_back(insert_one(c, (int)rng()));
+   std::shuffle(iterators.begin(), iterators.end(), rng);
+   for(auto it: iterators) {
+      if(rng() < erasure_cut) erase_void(c, it);
+   }
+   return c;
+}
+
 template<typename Container>
 void fill(Container& c, std::size_t n)
 {
@@ -737,6 +763,29 @@ struct clearing
 };
 
 template<typename Container>
+struct clearing_shuffled
+{
+   unsigned int operator()(std::size_t n, double erasure_rate) const
+   {
+      unsigned int res = 0;
+      {
+         pause_timing();
+         auto c1 = make_shuffled_blocks<Container>(n, erasure_rate);
+         auto c2 = make_shuffled_blocks<Container>(n, erasure_rate);
+         auto c3 = make_shuffled_blocks<Container>(n, erasure_rate);
+         resume_timing();
+         c1.clear();
+         c2.clear();
+         c3.clear();
+         res = (unsigned int)(c1.size() + c2.size() + c3.size());
+         pause_timing();
+      }
+      resume_timing();
+      return res;
+   }
+};
+
+template<typename Container>
 struct prepare
 {
    const Container& get_container(std::size_t n_arg, double erasure_rate_arg)
@@ -953,6 +1002,9 @@ run_summary run_bench()
    t.push_back(benchmark(
       "clear", element_size,
       clearing<num>{}, clearing<den>{}));
+   t.push_back(benchmark(
+      "clear shuffled", element_size,
+      clearing_shuffled<num>{}, clearing_shuffled<den>{}));
    t.push_back(benchmark(
       "creation (make)", element_size,
       creation<num>{}, creation<den>{}));
