@@ -3470,6 +3470,20 @@ class basic_string
    static inline void priv_copy( const CharT* first, const CharT* last, CharT* result)
    {  dtl::string_traits_copy<Traits>(result, first, std::size_t(last - first));  }
 
+   static inline void priv_copy(const cvalue_iterator &first, const cvalue_iterator &last, CharT* result)
+   {
+      //Specialize n copies of one character calling Traits::assign(p, n, c) instead of a loop
+      const std::size_t n = std::size_t(last - first);
+      if (BOOST_UNLIKELY(n))
+         Traits::assign(result, n, *first);
+   }
+
+   static inline size_type priv_uninitialized_copy(const cvalue_iterator &first, const cvalue_iterator &last, CharT* dest)
+   {
+      priv_copy(first, last, dest);
+      return size_type(last - first);
+   }
+
    //True if reading [first, last) can throw or [first, last) is a part of *this.
    //Then the characters must be read before the old characters move.
    template<class ForwardIter>
