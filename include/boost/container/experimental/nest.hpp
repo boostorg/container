@@ -554,13 +554,8 @@ struct block<ValuePointer, true>
    BOOST_CONTAINER_FORCEINLINE static const void*
       prefetch_address(block_base_type& b, std::size_t n) BOOST_NOEXCEPT
    {
-      #if defined(BOOST_HAS_INTPTR_T)
       return reinterpret_cast<const void*>
          (reinterpret_cast<boost::uintptr_t>(&b) + data_offset + n*sizeof(value_type));
-      #else
-      (void)n;
-      return &b;
-      #endif
    }
 
    block()
@@ -1945,8 +1940,6 @@ class nest
    void clear() BOOST_NOEXCEPT
    {
       block_base_pointer const hdr = blist.header();
-#define BOOST_CONTAINER_NEST_CLEAR_BIDIR
-#if defined(BOOST_CONTAINER_NEST_CLEAR_BIDIR)
       // Dual-cursor (bidirectional) traversal. A single cold next-pointer chase
       // is address-serial: the address of block i+1 is produced by the load on
       // block i, so it runs at one full DRAM miss per block and software
@@ -1971,10 +1964,6 @@ class nest
          BOOST_IF_CONSTEXPR(prefetch_enabled) {
             BOOST_CONTAINER_NEST_PREFETCH(fn);
             BOOST_CONTAINER_NEST_PREFETCH(bp);
-            BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(fn);
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(bp);
-            }
          }
 
          block_pointer const pf = static_cast_block_pointer(f);
@@ -1988,22 +1977,6 @@ class nest
          f = fn;
          b = bp;
       }
-#else
-      block_base_pointer pbb = blist.next;
-
-      while(pbb != hdr) {
-         const mask_type m = pbb->mask;   //!= 0 (main-list membership)
-         pbb->mask = 0;
-         block_pointer const pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         BOOST_IF_CONSTEXPR(prefetch_enabled) {
-            BOOST_CONTAINER_NEST_PREFETCH(pbb->next);
-            BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value)
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(pbb);
-         }
-         priv_clear_block(pb, m);
-      }
-#endif
 
       blist.next = blist.prev = hdr;
       size_ = 0;

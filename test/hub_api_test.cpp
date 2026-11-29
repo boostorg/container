@@ -565,6 +565,29 @@ void test(const typename Hub::allocator_type& al = {})
     x.clear();
     BOOST_TEST(x.empty());
   }
+  {
+    /* clear() with full and partially full blocks */
+    Hub x{rng.begin(), rng.end(), al};
+    auto it = x.begin();
+    for(std::size_t i = 0; it != x.end(); ++i) {
+      if(i % 3 == 0) it = x.erase(it);
+      else ++it;
+    }
+    auto const cap = x.capacity();
+    auto const e = x.end();
+    x.clear();
+    BOOST_TEST(x.empty());
+    BOOST_TEST_EQ(x.size(), 0u);
+    BOOST_TEST(x.begin() == x.end());
+    BOOST_TEST(x.end() == e);
+    BOOST_TEST_EQ(x.capacity(), cap);
+    x.insert(rng.begin(), rng.end());
+    BOOST_TEST_EQ(x.capacity(), cap);
+    BOOST_TEST_EQ(x.size(), rng.size());
+    x.clear();
+    BOOST_TEST(x.empty());
+    BOOST_TEST_EQ(x.capacity(), cap);
+  }
 
   /* hive operations */
 

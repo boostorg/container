@@ -1564,7 +1564,28 @@ public:
    //!
    //! <b>Note</b>: Invalidates all references, pointers and iterators to elements. The
    //!   past-the-end iterator stays valid.
-   void clear() noexcept { erase(begin(), end()); }
+   void clear() noexcept
+   {
+      //Walk the main list from both ends. The ->next and ->prev chains are
+      //independent, so two block header misses are in flight at the same time.
+      auto const hdr = blist.header();
+      auto f = blist.next;
+      auto b = blist.prev;
+      while(f != hdr) {
+         auto const fn = f->next;
+         auto const bp = b->prev;
+         BOOST_CONTAINER_HUB_PREFETCH(fn);
+         BOOST_CONTAINER_HUB_PREFETCH(bp);
+         clear_block(static_cast_block_pointer(f));
+         if(f == b) break;          //odd number of blocks: f was the middle one
+         clear_block(static_cast_block_pointer(b));
+         if(fn == b) break;         //even number of blocks: that was the last pair
+         f = fn;
+         b = bp;
+      }
+      blist.next = blist.prev = hdr;
+      size_ = 0;
+   }
 
    //! <b>Effects</b>: Inserts the contents of x into *this, leaving x empty.
    //!   Pointers and references to the moved elements of x now refer to *this;
@@ -1899,6 +1920,21 @@ private:
          block_alloc_traits::destroy(al(), pd + n);
       }
       return (size_type)N;
+   }
+
+   //Destroys the elements of a block of the main list and makes it empty.
+   //Full blocks are not in the available list: add them. The other blocks
+   //are already there.
+   BOOST_CONTAINER_FORCEINLINE void clear_block(block_pointer pb) noexcept
+   {
+      if(pb->mask == full) {
+         destroy_all_in_full_block(pb);
+         blist.link_available_at_back(pb);
+      }
+      else {
+         destroy_all_in_nonempty_block(pb);
+      }
+      pb->mask = 0;
    }
 
    void reset() noexcept
