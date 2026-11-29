@@ -2063,10 +2063,12 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
                BOOST_CONTAINER_RETHROW
             }
             BOOST_CONTAINER_CATCH_END
-            //The new elements are at the front, in reverse order
+            //The new elements are at the front, in reverse order. Rotate with
+            //additional reverses.
             const difference_type n = difference_type(this->size() - old_size);
-            boost::movelib::reverse(this->begin(), this->begin() + n);
-            boost::movelib::rotate_gcd(this->begin(), this->begin() + n, this->begin() + (n + difference_type(n_pos)));
+            const iterator new_pos_end = this->begin() + (n + difference_type(n_pos));
+            boost::movelib::reverse(this->begin() + n, new_pos_end);
+            boost::movelib::reverse(this->begin(), new_pos_end);
             return this->begin() + difference_type(n_pos);
          }
       }

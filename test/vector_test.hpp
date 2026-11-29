@@ -522,6 +522,23 @@ int vector_move_assignable_only(boost::container::dtl::true_type)
          if(boostvector.begin() + difference_type(old_size/2) != insert_it) return 1;
          stdvector.insert(stdvector.begin() + difference_type(old_size/2), aux_vect2, aux_vect2 + 50);
          if(!test::CheckEqualContainers(boostvector, stdvector)) return 1;
+
+         //Input iterators near the front and near the back: containers that
+         //insert at the nearest end use a different path for each side
+         for(int side = 0; side < 2; ++side){
+            for(int i = 0; i < 50; ++i){
+               aux_vect[i] = -i;
+            }
+            old_size = boostvector.size();
+            const difference_type pos = side == 0 ? difference_type(3) : difference_type(old_size - 3u);
+            insert_it = boostvector.insert(boostvector.begin() + pos
+                              ,boost::make_move_iterator(make_input_from_forward_iterator(&aux_vect[0]))
+                              ,boost::make_move_iterator(make_input_from_forward_iterator(aux_vect + 50))
+                           );
+            if(boostvector.begin() + pos != insert_it) return 1;
+            stdvector.insert(stdvector.begin() + pos, aux_vect2, aux_vect2 + 50);
+            if(!test::CheckEqualContainers(boostvector, stdvector)) return 1;
+         }
       }
 
       boostvector.shrink_to_fit();
