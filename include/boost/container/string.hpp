@@ -3474,7 +3474,7 @@ class basic_string
    {
       //Specialize n copies of one character calling Traits::assign(p, n, c) instead of a loop
       const std::size_t n = std::size_t(last - first);
-      if (BOOST_UNLIKELY(n))
+      if (BOOST_LIKELY(n != 0))
          Traits::assign(result, n, *first);
    }
 
