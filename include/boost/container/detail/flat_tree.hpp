@@ -416,13 +416,14 @@ void flat_tree_sort_contiguous_to_adopt // is_contiguous_container == true
    typedef typename SequenceContainer::value_type value_type;
    typedef typename SequenceContainer::size_type  size_type;
 
+   //Clear tseq frist (to be replaced by seq) to that we can use its free capacity
+   tseq.clear();
    size_type tseq_unused_storage_size, seq_unused_storage_size;
    value_type* const tseq_unused_storage_addr =
       unused_storage<SequenceContainer>::get(tseq, tseq_unused_storage_size);
    value_type* const seq_unused_storage_addr  =
       unused_storage<SequenceContainer>::get(seq,  seq_unused_storage_size);
 
-   tseq.clear();
    const bool use_tseq_storage = tseq_unused_storage_size > seq_unused_storage_size;
 
    value_type * const seq_beg = boost::movelib::iterator_to_raw_pointer(seq.data());
