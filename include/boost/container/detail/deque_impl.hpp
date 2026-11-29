@@ -731,7 +731,9 @@ class deque_base
    bool prot_map_is_max() const
    {  return this->members_.m_map_size >= this->prot_max_map_size();  }
 
-   void prot_initialize_map_and_nodes(size_type num_elements)
+   //Called once per container (null map), avoid inlining from the
+   //emplace_back/emplace_front slow paths.
+   BOOST_CONTAINER_NOINLINE void prot_initialize_map_and_nodes(size_type num_elements)
    {
       BOOST_CONSTEXPR_OR_CONST size_type block_size = get_block_size();
       //Even a zero element initialized map+nodes needs at least 1 node (for sentinel finish position)
