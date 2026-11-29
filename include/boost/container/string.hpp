@@ -2145,8 +2145,13 @@ class basic_string
    void pop_back() BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(!this->empty());
-      iterator p = this->end();
-      this->erase(--p);
+      pointer   addr;
+      size_type old_size, storage;
+      //Move the terminating null one step
+      const bool short_repr = this->priv_repr_data(addr, old_size, storage);
+      const size_type new_size = size_type(old_size - 1u);
+      this->priv_construct_null(addr + difference_type(new_size));
+      this->priv_size(short_repr, new_size);
    }
 
    //! <b>Requires</b>: pos <= size()
