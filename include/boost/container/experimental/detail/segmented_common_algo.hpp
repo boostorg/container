@@ -21,6 +21,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/container/detail/memtransfer.hpp>
 #include <boost/container/experimental/segmented_iterator_traits.hpp>
 
 #include <boost/move/utility_core.hpp>
@@ -235,6 +236,38 @@ template <> struct transfer_op<true>
 {
    template <class D, class S>
    BOOST_CONTAINER_FORCEINLINE static void apply(D& d, S& s) { d = boost::move(s); }
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// Transfer helper through iterators: assigns *s to *d, as a copy (Move=false)
+// or a move (Move=true). Unlike transfer_op, *s can be a prvalue in a copy.
+//////////////////////////////////////////////////////////////////////////////
+
+template <bool> struct transfer_it_op;
+template <> struct transfer_it_op<false>
+{
+   template <class DstIt, class SrcIt>
+   BOOST_CONTAINER_FORCEINLINE static void apply(DstIt& d, SrcIt& s) { *d = *s; }
+};
+template <> struct transfer_it_op<true>
+{
+   template <class DstIt, class SrcIt>
+   BOOST_CONTAINER_FORCEINLINE static void apply(DstIt& d, SrcIt& s) { *d = boost::move(*s); }
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// True when the elements of SrcIt can be copied (Move=false) or moved
+// (Move=true) to the elements of DstIt with memmove: both iterators are
+// contiguous and the value type is the same and trivially copy or move
+// assignable.
+//////////////////////////////////////////////////////////////////////////////
+
+template <bool Move, class SrcIt, class DstIt>
+struct seg_is_memtransfer_assignable
+{
+   static const bool value = Move
+      ? dtl::is_memtransfer_move_assignable<SrcIt, DstIt>::value
+      : dtl::is_memtransfer_copy_assignable<SrcIt, DstIt>::value;
 };
 
 //////////////////////////////////////////////////////////////////////////////
