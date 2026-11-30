@@ -1,0 +1,53 @@
+//////////////////////////////////////////////////////////////////////////////
+//
+// (C) Copyright Ion Gaztanaga 2026. Distributed under the Boost
+// Software License, Version 1.0. (See accompanying file
+// LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+//
+// See http://www.boost.org/libs/container for documentation.
+//
+//////////////////////////////////////////////////////////////////////////////
+#ifndef BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_BACKWARD_N_HPP
+#define BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_BACKWARD_N_HPP
+
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+
+#if defined(BOOST_HAS_PRAGMA_ONCE)
+#  pragma once
+#endif
+
+#include <boost/container/detail/config_begin.hpp>
+#include <boost/container/detail/workaround.hpp>
+#include <boost/container/experimental/segmented_copy_backward_n.hpp>
+#include <cstddef>
+
+namespace boost {
+namespace container {
+
+//! Moves the \c count elements that end at \c last to the range that ends at
+//! \c d_last, from the last element to the first one, and returns the
+//! beginning of the destination range. If \c count is not positive, does
+//! nothing and returns \c d_last. The ranges can overlap when \c d_last is
+//! not in <code>(last - count, last]</code>. Exploits segmentation on both
+//! input and output. Trivially movable elements are moved with memmove when
+//! the iterators of both ranges (or of their segments) are contiguous.
+template <class BidirIter, class Size, class BidirOutIter>
+BOOST_CONTAINER_FORCEINLINE
+BidirOutIter segmented_move_backward_n(BidirIter last, Size count, BidirOutIter d_last)
+{
+   typedef segmented_iterator_traits<BidirIter> traits;
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return d_last;
+   //See segmented_copy_backward_n for the conversion to std::size_t
+   return detail_algo::segmented_copy_backward_n_dispatch<true>(last, static_cast<std::size_t>(count), d_last,
+      typename traits::is_segmented_iterator(), typename iterator_traits<BidirIter>::iterator_category());
+}
+
+} // namespace container
+} // namespace boost
+
+#include <boost/container/detail/config_end.hpp>
+
+#endif // BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_BACKWARD_N_HPP

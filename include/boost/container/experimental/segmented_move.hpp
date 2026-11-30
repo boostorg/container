@@ -1,0 +1,47 @@
+//////////////////////////////////////////////////////////////////////////////
+//
+// (C) Copyright Ion Gaztanaga 2026. Distributed under the Boost
+// Software License, Version 1.0. (See accompanying file
+// LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+//
+// See http://www.boost.org/libs/container for documentation.
+//
+//////////////////////////////////////////////////////////////////////////////
+#ifndef BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_HPP
+#define BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_HPP
+
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+
+#if defined(BOOST_HAS_PRAGMA_ONCE)
+#  pragma once
+#endif
+
+#include <boost/container/detail/config_begin.hpp>
+#include <boost/container/detail/workaround.hpp>
+#include <boost/container/experimental/segmented_copy.hpp>
+#include <cstddef>
+
+namespace boost {
+namespace container {
+
+//! Moves the elements of [first, last) to the range beginning at \c result
+//! and returns the end of the destination range. Exploits segmentation on
+//! both input and output. Trivially movable elements are moved with memmove
+//! when the iterators of both ranges (or of their segments) are contiguous.
+template <class InIter, class Sent, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+OutIter segmented_move(InIter first, Sent last, OutIter result)
+{
+   typedef segmented_iterator_traits<InIter> traits;
+   return detail_algo::segmented_copy_dispatch<true>(first, last, result,
+      typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+}
+
+} // namespace container
+} // namespace boost
+
+#include <boost/container/detail/config_end.hpp>
+
+#endif // BOOST_CONTAINER_EXPERIMENTAL_SEGMENTED_MOVE_HPP
