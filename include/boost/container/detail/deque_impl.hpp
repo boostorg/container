@@ -34,6 +34,8 @@
 #include <boost/container/experimental/segmented_copy_n.hpp>
 #include <boost/container/experimental/segmented_move_n.hpp>
 #include <boost/container/experimental/segmented_move_backward_n.hpp>
+#include <boost/container/experimental/segmented_reverse.hpp>
+#include <boost/container/experimental/segmented_rotate.hpp>
 #include <boost/container/experimental/segmented_uninitialized_copy_n.hpp>
 #include <boost/container/experimental/segmented_uninitialized_move_n.hpp>
 #include <boost/container/detail/iterator.hpp>
@@ -47,7 +49,6 @@
 
 // move
 #include <boost/move/adl_move_swap.hpp>
-#include <boost/move/algo/detail/reverse.hpp>
 #include <boost/move/algo/detail/rotate.hpp>
 #include <boost/move/iterator.hpp>
 #include <boost/move/traits.hpp>
@@ -2087,8 +2088,8 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             //additional reverses.
             const difference_type n = difference_type(this->size() - old_size);
             const iterator new_pos_end = this->begin() + (n + difference_type(n_pos));
-            boost::movelib::reverse(this->begin() + n, new_pos_end);
-            boost::movelib::reverse(this->begin(), new_pos_end);
+            (segmented_reverse)(this->begin() + n, new_pos_end);
+            (segmented_reverse)(this->begin(), new_pos_end);
             return this->begin() + difference_type(n_pos);
          }
       }
@@ -2104,7 +2105,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          BOOST_CONTAINER_RETHROW
       }
       BOOST_CONTAINER_CATCH_END
-      boost::movelib::rotate_gcd
+      (void)(segmented_rotate)
          (this->begin() + difference_type(n_pos), this->begin() + difference_type(old_size), this->end());
       return this->begin() + difference_type(n_pos);
    }
