@@ -26,6 +26,8 @@
 // container
 #include <boost/container/container_fwd.hpp>
 #include <boost/container/detail/deque_impl.hpp>
+#include <boost/container/experimental/segmented_remove.hpp>
+#include <boost/container/experimental/segmented_remove_if.hpp>
 #include <boost/container/allocator_traits.hpp>
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -1001,7 +1003,7 @@ template <class T, class A, class O, class U>
 inline typename deque<T, A, O>::size_type erase(deque<T, A, O>& c, const U& v)
 {
    typename deque<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
+   c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
 
@@ -1012,7 +1014,7 @@ template <class T, class A, class O, class Pred>
 inline typename deque<T, A, O>::size_type erase_if(deque<T, A, O>& c, Pred pred)
 {
    typename deque<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
+   c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }
 

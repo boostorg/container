@@ -496,5 +496,8 @@ int main ()
    if(!test::test_segmented_shrink_to_fit<segtor, false>())
       return 1;
 
+   if(!test::test_segmented_erase<segtor, false>())
+      return 1;
+
    return 0;
 }

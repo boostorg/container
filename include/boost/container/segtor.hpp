@@ -22,6 +22,8 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/deque_impl.hpp>
+#include <boost/container/experimental/segmented_remove.hpp>
+#include <boost/container/experimental/segmented_remove_if.hpp>
 
 namespace boost {
 namespace container {
@@ -906,7 +908,7 @@ template <class T, class A, class O, class U>
 inline typename segtor<T, A, O>::size_type erase(segtor<T, A, O>& c, const U& v)
 {
    typename segtor<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
+   c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
 
@@ -917,7 +919,7 @@ template <class T, class A, class O, class Pred>
 inline typename segtor<T, A, O>::size_type erase_if(segtor<T, A, O>& c, Pred pred)
 {
    typename segtor<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
+   c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }
 

@@ -341,6 +341,106 @@ bool test_segmented_shrink_to_fit()
        && segmented_shrink_to_fit_tester<res_t, DoubleEnded, 8u>::run();
 }
 
+
+//erase and erase_if with ranges that cross many blocks
+inline int segmented_erase_value(int v)                { return v; }
+inline int segmented_erase_value(const movable_int &v) { return v.get_int(); }
+
+//True for the multiples of m
+struct segmented_multiple_of
+{
+   int m;
+   explicit segmented_multiple_of(int k) : m(k) {}
+
+   template<class V>
+   bool operator()(const V &v) const
+   {  return segmented_erase_value(v) % m == 0;   }
+};
+
+//Pushes the values i % mod for i in [0, n). For a double-ended container the
+//first values are pushed at the front, so the first block is not full.
+template<class Cont>
+void segmented_erase_fill(Cont &c, int n, int front, int mod, dtl::true_type)
+{
+   typedef typename Cont::value_type value_type;
+   front = front < n ? front : n;
+   for(int i = front; i > 0; --i)
+      c.push_front(value_type((i - 1) % mod));
+   for(int i = front; i < n; ++i)
+      c.push_back(value_type(i % mod));
+}
+
+template<class Cont>
+void segmented_erase_fill(Cont &c, int n, int, int mod, dtl::false_type)
+{
+   typedef typename Cont::value_type value_type;
+   for(int i = 0; i < n; ++i)
+      c.push_back(value_type(i % mod));
+}
+
+//The values i % mod for i in [0, n) that are not multiples of m
+template<class Cont>
+bool segmented_erase_check(const Cont &c, int n, int m, int mod)
+{
+   typename Cont::const_iterator it = c.begin();
+   for(int i = 0; i < n; ++i) {
+      if(i % m == 0)
+         continue;
+      if(it == c.end() || segmented_erase_value(*it) != i % mod)
+         return false;
+      ++it;
+   }
+   return it == c.end();
+}
+
+template<class Cont, bool DoubleEnded>
+bool segmented_erase_test()
+{
+   static const int sizes[]  = {0, 1, 7, 8, 9, 31, 64, 100};
+   static const int fronts[] = {0, 3, 5};
+   static const int mults[]  = {1, 2, 3, 7, 1000};
+   const int no_mod = 1 << 30;
+   for(std::size_t s = 0; s != sizeof(sizes)/sizeof(sizes[0]); ++s) {
+      const int n = sizes[s];
+      for(std::size_t f = 0; f != sizeof(fronts)/sizeof(fronts[0]); ++f) {
+         for(std::size_t k = 0; k != sizeof(mults)/sizeof(mults[0]); ++k) {
+            const int m = mults[k];
+            const std::size_t removed = n ? std::size_t((n - 1)/m + 1) : 0u;
+            {
+               //erase_if: removes the multiples of m
+               Cont c;
+               segmented_erase_fill(c, n, fronts[f], no_mod, dtl::bool_<DoubleEnded>());
+               if(erase_if(c, segmented_multiple_of(m)) != removed)
+                  return false;
+               if(!segmented_erase_check(c, n, m, no_mod))
+                  return false;
+            }
+            {
+               //erase: the values are i % m, so the zeros are the multiples of m
+               Cont c;
+               segmented_erase_fill(c, n, fronts[f], m, dtl::bool_<DoubleEnded>());
+               if(erase(c, 0) != removed)
+                  return false;
+               if(!segmented_erase_check(c, n, m, m))
+                  return false;
+               if(erase(c, 0) != 0u)
+                  return false;
+            }
+         }
+      }
+   }
+   return true;
+}
+
+//DoubleEnded tells if push_front is available.
+template<template<class, class, class> class Segmented, bool DoubleEnded>
+bool test_segmented_erase()
+{
+   typedef typename deque_options< block_size<8u> >::type options_t;
+   return segmented_erase_test<Segmented<int, void, options_t>, DoubleEnded>()
+       && segmented_erase_test<Segmented<movable_int, void, options_t>, DoubleEnded>();
+}
+
 }  //namespace test {
 }  //namespace container {
 }  //namespace boost {
