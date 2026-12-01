@@ -94,6 +94,7 @@
 #define SET_SYMMETRIC_DIFFERENCE 45
 #define SET_UNION 46
 #define PARTITION_COPY 47
+#define ROTATE 48
 
 #if !defined(ALGO)
 #define ALGO 0
@@ -206,6 +207,9 @@
 #if BENCH_IF_ALGO(REVERSE)
 #include <boost/container/experimental/segmented_reverse.hpp>
 #endif
+#if BENCH_IF_ALGO(ROTATE)
+#include <boost/container/experimental/segmented_rotate.hpp>
+#endif
 #if BENCH_IF_ALGO(REVERSE_COPY)
 #include <boost/container/experimental/segmented_reverse_copy.hpp>
 #endif
@@ -249,7 +253,7 @@
 #define BENCH_GROUP17_HAS_ALGO \
    ( BENCH_IF_ALGO(FIND_LAST) || BENCH_IF_ALGO(FIND_LAST_IF) \
    || BENCH_IF_ALGO(FIND_LAST_IF_NOT) || BENCH_IF_ALGO(PARTITION) \
-   || BENCH_IF_ALGO(REVERSE) )
+   || BENCH_IF_ALGO(REVERSE) || BENCH_IF_ALGO(ROTATE) )
 
 #define BENCH_GROUP20_HAS_ALGO \
    ( BENCH_IF_ALGO(EQUAL) || BENCH_IF_ALGO(EQUAL_2R) || BENCH_IF_ALGO(MISMATCH) \
@@ -638,7 +642,6 @@ BOOST_CONTAINER_FORCEINLINE It find_last_if_not(It first, It last, Pred pred)
 //replace_copy_if
 //unique
 //unique_copy
-//rotate
 //rotate_copy
 //max_element
 //min_element
@@ -1490,6 +1493,24 @@ struct seg_reverse {
 };
 #endif
 
+#if BENCH_IF_ALGO(ROTATE)
+// --- rotate ---
+template<class C>
+struct std_rotate {
+   C &c2; std::size_t mid; int &result;
+   std_rotate(C &c_, std::size_t m_, int &r_) : c2(c_), mid(m_), result(r_) {}
+    void operator()()
+   { clobber(); std::rotate(c2.begin(), boost::container::make_iterator_uadvance(c2.begin(), mid), c2.end()); result = int_value(*c2.begin()); escape(&result); }
+};
+template<class C, bool Wrap = false>
+struct seg_rotate {
+   C &c2; std::size_t mid; int &result;
+   seg_rotate(C &c_, std::size_t m_, int &r_) : c2(c_), mid(m_), result(r_) {}
+    void operator()()
+   { clobber(); bc::segmented_rotate(iter_w<Wrap>::wrap(c2.begin()), iter_w<Wrap>::wrap(boost::container::make_iterator_uadvance(c2.begin(), mid)), iter_w<Wrap>::wrap(c2.end())); result = int_value(*c2.begin()); escape(&result); }
+};
+#endif
+
 #if BENCH_IF_ALGO(REVERSE_COPY)
 // --- reverse_copy ---
 template<class C, class OutT>
@@ -2268,6 +2289,20 @@ void bench_reverse(const C &c, std::size_t iters, const char* cname)
 }
 #endif
 
+#if BENCH_IF_ALGO(ROTATE)
+//mid is the size of the first part
+template<class C>
+void bench_rotate(const C &c, std::size_t iters, const char* cname, std::size_t mid, const char* label)
+{
+   C c2(c);
+   int result = 0;
+   compare_batch(iters, c.size(),
+      bench_ops::std_rotate<C>(c2, mid, result),
+      bench_ops::seg_rotate<C>(c2, mid, result),
+      bench_ops::seg_rotate<C, true>(c2, mid, result), label, cname);
+}
+#endif
+
 #if BENCH_IF_ALGO(REVERSE_COPY)
 template<class InC, class OutC>
 void bench_reverse_copy(const InC &c, std::size_t iters, const char* cname, const char* label)
@@ -2722,6 +2757,13 @@ void run_all(const C& c, std::size_t iters, const char* cname)
 
 #if BENCH_IF_ALGO(REVERSE)
    bench_reverse(c, iters, cname);
+#endif
+
+#if BENCH_IF_ALGO(ROTATE)
+   bench_rotate(c, iters, cname, 1u,           "rotate(1)");
+   bench_rotate(c, iters, cname, c.size() / 3, "rotate(n/3)");
+   bench_rotate(c, iters, cname, c.size() / 2, "rotate(n/2)");
+   bench_rotate(c, iters, cname, c.size() - 1, "rotate(n-1)");
 #endif
 
    print_group_geomean(vtname);
