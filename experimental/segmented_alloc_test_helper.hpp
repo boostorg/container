@@ -18,6 +18,7 @@
 #ifndef BOOST_CONTAINER_TEST_SEGMENTED_ALLOC_TEST_HELPER_HPP
 #define BOOST_CONTAINER_TEST_SEGMENTED_ALLOC_TEST_HELPER_HPP
 
+#include <boost/config.hpp>
 #include <boost/move/utility_core.hpp>
 #include <cstddef>
 #include <new>
@@ -39,8 +40,10 @@ inline tracked_counters &tracked_cnt()
 
 inline void tracked_maybe_throw()
 {
+   #ifndef BOOST_NO_EXCEPTIONS
    if(tracked_cnt().throw_at > 0 && --tracked_cnt().throw_at == 0)
       throw int(1);
+   #endif
 }
 
 class tracked
