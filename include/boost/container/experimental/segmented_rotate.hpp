@@ -186,7 +186,7 @@ typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>:
    FwdIt i = middle;
    for(;;) {
       const segduo<FwdIt, FwdIt> r = (segmented_swap_ranges_bounded)
-         (first, middle, i, last, is_seg_t(), cat_t());
+         (first, middle, i, last, is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
       first = r.first;
       i = r.second;
       if(i == last)
@@ -198,7 +198,7 @@ typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>:
    i = middle;
    while(first != middle) {
       const segduo<FwdIt, FwdIt> r = (segmented_swap_ranges_bounded)
-         (first, middle, i, last, is_seg_t(), cat_t());
+         (first, middle, i, last, is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
       first = r.first;
       i = r.second;
       if(i == last)

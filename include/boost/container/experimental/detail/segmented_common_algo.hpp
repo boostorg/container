@@ -305,6 +305,53 @@ struct seg_is_ra_iterator
       , std::random_access_iterator_tag >::value;
 };
 
+//Bound of a segmented destination range: dst_last, an iterator of the range, or
+//unreachable_sentinel_t (no bound). With no bound there is no last segment
+//(unreachable_sentinel_t compares unequal to all segments) and each local
+//range ends at the end of its segment.
+template <class Traits, class DstSent>
+struct seg_dst_bound
+{
+   typedef typename Traits::segment_iterator segment_type;
+
+   BOOST_CONTAINER_FORCEINLINE static segment_type last_segment(DstSent dst_last)
+   {  return Traits::segment(dst_last);  }
+
+   BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end
+      (typename Traits::segment_iterator s, bool last_seg, DstSent dst_last)
+   {  return last_seg ? Traits::local(dst_last) : Traits::end(s);  }
+};
+
+template <class Traits>
+struct seg_dst_bound<Traits, unreachable_sentinel_t>
+{
+   typedef unreachable_sentinel_t segment_type;
+
+   BOOST_CONTAINER_FORCEINLINE static segment_type last_segment(unreachable_sentinel_t)
+   {  return segment_type();  }
+
+   BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end
+      (typename Traits::segment_iterator s, bool, unreachable_sentinel_t)
+   {  return Traits::end(s);  }
+};
+
+//Number of elements that a random-access leaf processes: the length of the
+//shorter range, or of the first range when the destination has no bound
+template <class RASrcIter, class RADstIter>
+BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
+   (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last)
+{
+   typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
+   const difference_type src_n = last - first;
+   const difference_type dst_n = difference_type(dst_last - dst_first);
+   return src_n < dst_n ? src_n : dst_n;
+}
+
+template <class RASrcIter, class RADstIter>
+BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
+   (RASrcIter first, RASrcIter last, RADstIter, unreachable_sentinel_t)
+{  return last - first;  }
+
 } // namespace detail_algo
 
 //! Detects whether \c Sent is a true sentinel for \c Iter.

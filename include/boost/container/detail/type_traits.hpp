@@ -53,6 +53,7 @@ using ::boost::move_detail::is_trivially_copy_constructible;
 using ::boost::move_detail::is_trivially_move_constructible;
 using ::boost::move_detail::is_trivially_copy_assignable;
 using ::boost::move_detail::is_trivially_move_assignable;
+using ::boost::move_detail::is_adl_swappable;
 using ::boost::move_detail::is_nothrow_default_constructible;
 using ::boost::move_detail::is_nothrow_copy_constructible;
 using ::boost::move_detail::is_nothrow_move_constructible;
