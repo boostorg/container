@@ -542,5 +542,8 @@ int main ()
    if(!test::test_segmented_erase<deque, true>())
       return 1;
 
+   if(!test::test_segmented_assign_input<deque, true>())
+      return 1;
+
    return 0;
 }

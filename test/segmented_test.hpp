@@ -17,6 +17,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/options.hpp>
+#include <boost/container/vector.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/move/utility_core.hpp>
 #include "check_equal_containers.hpp"
@@ -430,6 +431,48 @@ bool segmented_erase_test()
       }
    }
    return true;
+}
+
+//assign(It, It) with single-pass iterators: the new range is shorter, as long
+//as, or longer than the old one, and both cross several blocks
+template<class Cont, bool DoubleEnded>
+bool segmented_assign_input_test()
+{
+   typedef typename Cont::value_type value_type;
+   static const int sizes[]  = {0, 1, 7, 8, 9, 31, 64, 100};
+   static const int fronts[] = {0, 3, 5};
+   const std::size_t ns = sizeof(sizes)/sizeof(sizes[0]);
+   for(std::size_t s = 0; s != ns; ++s) {
+      for(std::size_t f = 0; f != sizeof(fronts)/sizeof(fronts[0]); ++f) {
+         for(std::size_t t = 0; t != ns; ++t) {
+            const int n = sizes[t];
+            Cont c;
+            segmented_erase_fill(c, sizes[s], fronts[f], 1 << 30, dtl::bool_<DoubleEnded>());
+            boost::container::vector<value_type> src;
+            for(int i = 0; i < n; ++i)
+               src.push_back(value_type(5000 + i));
+            c.assign( boost::make_move_iterator(make_input_from_forward_iterator(src.begin()))
+                    , boost::make_move_iterator(make_input_from_forward_iterator(src.end())));
+            if(c.size() != std::size_t(n))
+               return false;
+            typename Cont::const_iterator it = c.begin();
+            for(int i = 0; i < n; ++i, ++it) {
+               if(segmented_erase_value(*it) != 5000 + i)
+                  return false;
+            }
+         }
+      }
+   }
+   return true;
+}
+
+//DoubleEnded tells if push_front is available.
+template<template<class, class, class> class Segmented, bool DoubleEnded>
+bool test_segmented_assign_input()
+{
+   typedef typename deque_options< block_size<8u> >::type options_t;
+   return segmented_assign_input_test<Segmented<int, void, options_t>, DoubleEnded>()
+       && segmented_assign_input_test<Segmented<movable_int, void, options_t>, DoubleEnded>();
 }
 
 //DoubleEnded tells if push_front is available.

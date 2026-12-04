@@ -30,6 +30,7 @@
 #include <boost/container/detail/advanced_insert_int.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
 #include <boost/container/detail/copy_move_algo.hpp>
+#include <boost/container/experimental/segmented_copy.hpp>
 #include <boost/container/experimental/segmented_copy_n.hpp>
 #include <boost/container/experimental/segmented_equal.hpp>
 #include <boost/container/experimental/segmented_lexicographical_compare.hpp>
@@ -1599,15 +1600,14 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       #endif
       )
    {
-      iterator cur = this->begin();
-      for ( ; first != last && cur != end(); ++cur, ++first){
-         *cur = *first;
-      }
-      if (first == last){
-         this->erase(cur, this->cend());
+      //Assign over the existing elements block by block, then erase the
+      //remaining elements or insert the remaining input
+      const std::pair<InIt, iterator> r = (segmented_copy)(first, last, this->begin(), this->end());
+      if (r.first == last){
+         this->erase(r.second, this->cend());
       }
       else{
-         this->insert(this->cend(), first, last);
+         this->insert(this->cend(), r.first, last);
       }
    }
 

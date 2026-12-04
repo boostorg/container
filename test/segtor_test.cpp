@@ -499,5 +499,8 @@ int main ()
    if(!test::test_segmented_erase<segtor, false>())
       return 1;
 
+   if(!test::test_segmented_assign_input<segtor, false>())
+      return 1;
+
    return 0;
 }

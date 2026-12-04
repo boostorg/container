@@ -22,12 +22,16 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <utility>
 
 namespace boost {
 namespace container {
 
 template <class InIter, class Sent, class OutIter>
 OutIter segmented_copy(InIter first, Sent last, OutIter result);
+
+template <class InIter, class Sent, class OutIter>
+std::pair<InIter, OutIter> segmented_copy(InIter first, Sent last, OutIter dst_first, OutIter dst_last);
 
 namespace detail_algo {
 
@@ -225,6 +229,64 @@ OutIter segmented_copy_dispatch(SegIter first, SegIter last, OutIter result, seg
    }
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// Bounded copy: copies [first, last) to [dst_first, dst_last) until one of
+// the ranges ends and returns the end positions in both ranges. Seg and Cat
+// are the segmentation tag and the category of the source (Seg is
+// non_segmented_iterator_tag when last is a sentinel).
+//////////////////////////////////////////////////////////////////////////////
+
+//Non-segmented source: the destination layer walks the destination segments
+template <bool Move, class SrcIter, class Sent, class DstIter, class Cat>
+BOOST_CONTAINER_FORCEINLINE segduo<SrcIter, DstIter> segmented_copy_bounded
+   (SrcIter first, Sent last, DstIter dst_first, DstIter dst_last, non_segmented_iterator_tag, Cat)
+{
+   return (segmented_copy_dst_bounded<Move>)
+      (first, last, dst_first, dst_last
+      , typename segmented_iterator_traits<DstIter>::is_segmented_iterator(), Cat());
+}
+
+//Segmented source: each local range is copied until the destination ends
+template <bool Move, class SegIter, class DstIter, class Cat>
+segduo<SegIter, DstIter> segmented_copy_bounded
+   (SegIter first, SegIter last, DstIter dst_first, DstIter dst_last, segmented_iterator_tag, Cat)
+{
+   typedef segmented_iterator_traits<SegIter>     src_traits;
+   typedef typename src_traits::local_iterator    src_local_iterator;
+   typedef typename src_traits::segment_iterator  src_segment_iterator;
+   typedef typename segmented_iterator_traits<src_local_iterator>::is_segmented_iterator src_is_local_seg_t;
+   typedef typename iterator_traits<src_local_iterator>::iterator_category src_local_cat_t;
+   typedef segduo<src_local_iterator, DstIter>    local_result_t;
+
+   src_segment_iterator       sfirst = src_traits::segment(first);
+   const src_segment_iterator slast  = src_traits::segment(last);
+   src_local_iterator         lb     = src_traits::local(first);
+
+   //A local range is consumed unless the destination ends
+   for(;;) {
+      const bool last_seg = sfirst == slast;
+      const src_local_iterator le = last_seg ? src_traits::local(last) : src_traits::end(sfirst);
+      {
+         const local_result_t r = (segmented_copy_bounded<Move>)
+            (lb, le, dst_first, dst_last, src_is_local_seg_t(), src_local_cat_t());
+         dst_first = r.second;
+         if(last_seg || dst_first == dst_last)
+            return segduo<SegIter, DstIter>(src_traits::compose(sfirst, r.first), dst_first);
+      }
+
+      for(++sfirst; sfirst != slast; ++sfirst) {
+         const local_result_t r = (segmented_copy_bounded<Move>)
+            (src_traits::begin(sfirst), src_traits::end(sfirst), dst_first, dst_last
+            , src_is_local_seg_t(), src_local_cat_t());
+         dst_first = r.second;
+         if(dst_first == dst_last)
+            return segduo<SegIter, DstIter>(src_traits::compose(sfirst, r.first), dst_first);
+      }
+
+      lb = src_traits::begin(sfirst);
+   }
+}
+
 } // namespace detail_algo
 
 //! Copies elements from [first, last) to the range beginning at \c result.
@@ -238,6 +300,25 @@ OutIter segmented_copy(InIter first, Sent last, OutIter result)
    typedef segmented_iterator_traits<InIter> traits;
    return detail_algo::segmented_copy_dispatch<false>(first, last, result,
       typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+}
+
+//! Copies the elements of [first, last) to [dst_first, dst_last) until one
+//! of the ranges ends: min(distance(first, last), distance(dst_first, dst_last))
+//! elements are copied. Returns the positions after the last copied element
+//! in both ranges.
+//! Segmentation is exploited on both ranges, and contiguous ranges use the
+//! same memmove as the overload with no bound.
+//!
+//! Note: \c dst_last must have the type of \c dst_first: the end of a
+//! segmented destination gives the last segment.
+template <class InIter, class Sent, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, OutIter> segmented_copy(InIter first, Sent last, OutIter dst_first, OutIter dst_last)
+{
+   typedef detail_algo::sent_filter<InIter, Sent> filter_t;
+   const segduo<InIter, OutIter> r = detail_algo::segmented_copy_bounded<false>
+      (first, last, dst_first, dst_last, typename filter_t::seg_t(), typename filter_t::cat_t());
+   return std::pair<InIter, OutIter>(r.first, r.second);
 }
 
 } // namespace container

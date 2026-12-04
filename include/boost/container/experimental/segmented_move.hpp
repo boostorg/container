@@ -39,6 +39,25 @@ OutIter segmented_move(InIter first, Sent last, OutIter result)
       typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
 }
 
+//! Moves the elements of [first, last) to [dst_first, dst_last) until one
+//! of the ranges ends: min(distance(first, last), distance(dst_first, dst_last))
+//! elements are moved. Returns the positions after the last moved element
+//! in both ranges.
+//! Segmentation is exploited on both ranges, and contiguous ranges use the
+//! same memmove as the overload with no bound.
+//!
+//! Note: \c dst_last must have the type of \c dst_first: the end of a
+//! segmented destination gives the last segment.
+template <class InIter, class Sent, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, OutIter> segmented_move(InIter first, Sent last, OutIter dst_first, OutIter dst_last)
+{
+   typedef detail_algo::sent_filter<InIter, Sent> filter_t;
+   const segduo<InIter, OutIter> r = detail_algo::segmented_copy_bounded<true>
+      (first, last, dst_first, dst_last, typename filter_t::seg_t(), typename filter_t::cat_t());
+   return std::pair<InIter, OutIter>(r.first, r.second);
+}
+
 } // namespace container
 } // namespace boost
 
