@@ -160,12 +160,13 @@ namespace detail_algo {
 
 //! Default less-than function object used by segmented algorithms when the
 //! user does not provide an explicit comparator.  Centralised here to avoid
-//! duplicating the same struct across every algorithm header.
+//! duplicating the same struct across every algorithm header.  The two
+//! operands can have different types.
 struct segmented_default_less
 {
-   template <class T>
+   template <class T, class U>
    BOOST_CONTAINER_FORCEINLINE
-   bool operator()(const T& a, const T& b) const { return a < b; }
+   bool operator()(const T& a, const U& b) const { return a < b; }
 };
 
 //! Default equality function object used by segmented algorithms when the

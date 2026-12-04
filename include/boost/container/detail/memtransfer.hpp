@@ -188,6 +188,32 @@ struct is_memtransfer_copy_constructible
          >::type
 {};
 
+//True when the values of T have the same order as their bytes compared with
+//memcmp (as unsigned char): one-byte unsigned integral types and bool. Wider
+//integral types are excluded (e.g. they can be little-endian which breaks the order).
+template <class T, bool = dtl::is_integral<T>::value>
+struct is_memcmp_ordered
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template <class T>
+struct is_memcmp_ordered<T, true>
+{
+   BOOST_STATIC_CONSTEXPR bool value = sizeof(T) == 1u && (static_cast<T>(-1) > static_cast<T>(0));
+};
+
+//True when [I, I + n) and [O, O + n) can be compared lexicographically with
+//memcmp and the default operator<: both iterators are contiguous, the value
+//type is the same and it is ordered as its bytes.
+template <typename I, typename O>
+struct is_memcmp_lexicographically_comparable
+   : boost::move_detail::and_
+      < are_contiguous_and_same<I, O>
+      , is_memcmp_ordered< typename remove_const< typename ::boost::container::iter_value<I>::type >::type >
+      >
+{};
+
 template <typename I, typename O, typename R>
 struct enable_if_memtransfer_copy_constructible
    : enable_if<dtl::is_memtransfer_copy_constructible<I, O>, R>
@@ -227,6 +253,23 @@ template <typename I, typename O, typename R>
 struct disable_if_memtransfer_move_assignable
    : disable_if<dtl::is_memtransfer_move_assignable<I, O>, R>
 {};
+
+//Compares [f1, f1 + n) and [f2, f2 + n) with memcmp. Returns a negative
+//value, zero or a positive value, as memcmp.
+template <typename I1, typename I2>
+inline int memcmp_n(I1 f1, I2 f2, std::size_t n) BOOST_NOEXCEPT_OR_NOTHROW
+{
+   typedef typename boost::container::iter_value<I1>::type value_type;
+   //Don't convert past-the-end iterators to raw pointers: iterators with
+   //debug checks (e.g. std::vector's) assert in operator->
+   if(BOOST_LIKELY(n != 0)){
+      const void *const p1 = boost::movelib::iterator_to_raw_pointer(f1);
+      const void *const p2 = boost::movelib::iterator_to_raw_pointer(f2);
+      BOOST_ASSERT(p1 && p2);
+      return std::memcmp(p1, p2, sizeof(value_type)*n);
+   }
+   return 0;
+}
 
 template
    <typename I, // I models InputIterator
