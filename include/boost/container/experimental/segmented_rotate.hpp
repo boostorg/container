@@ -142,23 +142,33 @@ typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::ty
 {
    typedef typename iterator_traits<RAIt>::value_type      value_type;
    typedef typename iterator_traits<RAIt>::difference_type difference_type;
+   typedef segmented_iterator_traits<RAIt>                 traits;
+   typedef typename traits::is_segmented_iterator          is_seg_t;
+   typedef typename iterator_traits<RAIt>::iterator_category cat_t;
    const std::size_t buf_n = segmented_rotate_buffer_size<value_type>::value;
 
    difference_type a = middle - first;
    difference_type b = last - middle;
    const RAIt ret = first + b;
+
+   //Rotation needs only moves, so it can use a more efficient block swaps than plain
+   //swap_ranges for trivially copy/movable types (seg_move_swap_t).
    while(a && b) {
       if((segmented_rotate_buffered<buf_n>)(first, a, b, dtl::bool_<buf_n != 0u>()))
          break;
       if(a <= b) {
          //[first, first + a) goes after the next a elements
-         (void)(segmented_swap_ranges)(first, first + a, first + a);
+         (void)(segmented_swap_ranges_bounded)
+            ( first, first + a, first + a, unreachable_sentinel_t()
+            , is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
          first += a;
          b -= a;
       }
       else {
          //The b elements at first + a go to first
-         (void)(segmented_swap_ranges)(first, first + b, first + a);
+         (void)(segmented_swap_ranges_bounded)
+            ( first, first + b, first + a, unreachable_sentinel_t()
+            , is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
          first += b;
          a -= b;
       }
@@ -216,10 +226,13 @@ typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>:
 //! <code>first + (last - middle)</code>.
 //!
 //! With random-access iterators the elements are swapped in blocks (Gries-Mills)
-//! and each block swap exploits segmentation on both ranges. When the shorter
-//! part fits in a stack buffer of 128 pointers (512 bytes or 1 KB), it is
-//! moved there, the longer part is moved with one segmented move (memmove for
-//! trivially copyable elements) and the saved part is moved back. With other
+//! and each block swap exploits segmentation on both ranges. When the
+//! iterators of the segments are contiguous, the block swaps of elements with
+//! trivial move operations and a trivial destructor use a loop on raw pointers
+//! that the compiler can vectorize. When the shorter part fits in a stack
+//! buffer of 128 pointers (512 bytes or 1 KB), it is moved there, the longer
+//! part is moved with one segmented move (memmove for trivially copyable
+//! elements) and the saved part is moved back. With other
 //! iterators the forward rotate swaps the elements in steps that exploit
 //! segmentation on both ranges.
 //!

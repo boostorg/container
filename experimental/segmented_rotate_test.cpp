@@ -12,14 +12,25 @@
 #include "../test/lightweight_test.hpp"
 #include "segmented_test_helper.hpp"
 #include <boost/container/vector.hpp>
-#include <boost/container/list.hpp>
-#include <boost/container/deque.hpp>
-#include <boost/container/options.hpp>
 #include <boost/move/core.hpp>
 #include <cstddef>
 
 using namespace boost::container;
 using test_detail::movable_int;
+
+//Segmented ranges with random-access iterators at every level
+typedef test_detail::seg_random_access_tag segmented_random_access_tag;
+
+//Fills c with n elements of values 0, 1, ... in segments of block elements
+template<class T>
+void make_blocks(test_detail::seg_vector<T, segmented_random_access_tag> &c, std::size_t n, std::size_t block)
+{
+   boost::container::vector<int> vals(n);
+   for(std::size_t i = 0; i != n; ++i)
+      vals[i] = int(i);
+   for(std::size_t i = 0; i < n; i += block)
+      c.add_segment_from_ints(&vals[i], &vals[0] + (i + block < n ? i + block : n));
+}
 
 void test_rotate_seg()
 {
@@ -67,48 +78,30 @@ void test_rotate_non_segmented()
       BOOST_TEST_EQ(v[i], expected[i]);
 }
 
-//Bidirectional iterators: element by element swaps
-void test_rotate_list()
+//Segmented random-access iterators: block swaps across the ends of the
+//segments, for all the positions of middle
+template<class T>
+void test_rotate_segmented_random_access_impl(std::size_t block)
 {
-   boost::container::list<movable_int> l;
-   for(int i = 0; i != 7; ++i)
-      l.push_back(movable_int(i));
-   boost::container::list<movable_int>::iterator mid = l.begin();
-   ++mid; ++mid; ++mid; ++mid; ++mid;
-   boost::container::list<movable_int>::iterator r = segmented_rotate(l.begin(), mid, l.end());
-   const int expected[] = {5, 6, 0, 1, 2, 3, 4};
-   std::size_t i = 0;
-   for(boost::container::list<movable_int>::iterator it = l.begin(); it != l.end(); ++it, ++i) {
-      BOOST_TEST_EQ(it->value(), expected[i]);
-      if(i == 2u)
-         BOOST_TEST(r == it);
-   }
-   BOOST_TEST_EQ(i, 7u);
-}
-
-//deque iterators (random access): block swaps across block ends, for all
-//the positions of middle
-template<class Deque>
-void test_rotate_deque_impl()
-{
-   typedef typename Deque::value_type value_type;
+   typedef test_detail::seg_vector<T, segmented_random_access_tag> cont_t;
+   typedef typename cont_t::iterator iter_t;
    static const std::size_t sizes[] = {1, 2, 3, 7, 8, 9, 31, 64, 100};
    for(std::size_t off = 0; off < 10; off += 3) {
       for(std::size_t s = 0; s != sizeof(sizes)/sizeof(sizes[0]); ++s) {
          const std::size_t n = sizes[s];
          for(std::size_t mid = 0; mid <= n; ++mid) {
-            Deque d;
-            for(std::size_t i = 0; i != off + n + 2; ++i)
-               d.push_back(value_type(int(i)));
-            typename Deque::iterator first = d.begin() + std::ptrdiff_t(off);
-            typename Deque::iterator r = segmented_rotate
+            cont_t c;
+            make_blocks(c, off + n + 2, block);
+            const iter_t first = c.begin() + std::ptrdiff_t(off);
+            const iter_t r = segmented_rotate
                (first, first + std::ptrdiff_t(mid), first + std::ptrdiff_t(n));
             BOOST_TEST(r == first + std::ptrdiff_t(n - mid));
-            for(std::size_t i = 0; i != d.size(); ++i) {
+            iter_t it = c.begin();
+            for(std::size_t i = 0; i != off + n + 2; ++i, ++it) {
                const int expected = (i >= off && i < off + n)
                   ? int(off + (i - off + mid) % n) : int(i);
-               if(test_detail::seg_value_of(d[i]) != expected) {
-                  BOOST_TEST_EQ(test_detail::seg_value_of(d[i]), expected);
+               if(test_detail::seg_value_of(*it) != expected) {
+                  BOOST_TEST_EQ(test_detail::seg_value_of(*it), expected);
                   return;
                }
             }
@@ -119,8 +112,10 @@ void test_rotate_deque_impl()
 
 //Parts longer than the stack buffer (256 ints with 64-bit pointers, 128 with
 //32-bit pointers), so the block swaps run before the buffered step
-void test_rotate_deque_large()
+void test_rotate_segmented_random_access_large()
 {
+   typedef test_detail::seg_vector<int, segmented_random_access_tag> cont_t;
+   typedef cont_t::iterator iter_t;
    static const std::size_t sizes[] = {600, 1100};
    for(std::size_t s = 0; s != sizeof(sizes)/sizeof(sizes[0]); ++s) {
       const std::size_t n = sizes[s];
@@ -129,17 +124,17 @@ void test_rotate_deque_large()
          , n - 300, n - 257, n - 256, n - 255, n - 129, n - 128, n - 127, n - 1};
       for(std::size_t k = 0; k != sizeof(mids)/sizeof(mids[0]); ++k) {
          const std::size_t mid = mids[k];
-         deque<int> d;
-         for(std::size_t i = 0; i != n + 5; ++i)
-            d.push_back(int(i));
-         deque<int>::iterator first = d.begin() + 3;
-         deque<int>::iterator r = segmented_rotate
+         cont_t c;
+         make_blocks(c, n + 5, 128u);
+         const iter_t first = c.begin() + 3;
+         const iter_t r = segmented_rotate
             (first, first + std::ptrdiff_t(mid), first + std::ptrdiff_t(n));
          BOOST_TEST(r == first + std::ptrdiff_t(n - mid));
-         for(std::size_t i = 0; i != d.size(); ++i) {
+         iter_t it = c.begin();
+         for(std::size_t i = 0; i != n + 5; ++i, ++it) {
             const int expected = (i >= 3 && i < 3 + n) ? int(3 + (i - 3 + mid) % n) : int(i);
-            if(d[i] != expected) {
-               BOOST_TEST_EQ(d[i], expected);
+            if(*it != expected) {
+               BOOST_TEST_EQ(*it, expected);
                return;
             }
          }
@@ -147,12 +142,11 @@ void test_rotate_deque_large()
    }
 }
 
-void test_rotate_deque()
+void test_rotate_segmented_random_access()
 {
-   typedef deque_options< block_size<4u> >::type small_blocks_t;
-   test_rotate_deque_impl< deque<int> >();
-   test_rotate_deque_impl< deque<int, void, small_blocks_t> >();
-   test_rotate_deque_impl< deque<movable_int, void, small_blocks_t> >();
+   test_rotate_segmented_random_access_impl<int>(4u);
+   test_rotate_segmented_random_access_impl<int>(128u);
+   test_rotate_segmented_random_access_impl<movable_int>(4u);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -210,6 +204,10 @@ void test_rotate_shape_matrix()
             (shape_vals, n, shape_filler, rotate_shape_check(mid));
          test_detail::for_each_shape_all_fwd_and_better<movable_int>
             (shape_vals, n, shape_filler, rotate_shape_check(mid));
+         test_detail::for_each_shape_all_cat<int, segmented_random_access_tag>
+            (shape_vals, n, shape_filler, rotate_shape_check(mid));
+         test_detail::for_each_shape_all_cat<movable_int, segmented_random_access_tag>
+            (shape_vals, n, shape_filler, rotate_shape_check(mid));
       }
    }
 }
@@ -233,23 +231,22 @@ template<std::size_t N>
 void test_rotate_fat_values_impl()
 {
    typedef fat_value<N> value_t;
-   typedef deque_options< block_size<3u> >::type small_blocks_t;
-   typedef deque<value_t, void, small_blocks_t> deque_t;
+   typedef test_detail::seg_vector<value_t, segmented_random_access_tag> cont_t;
+   typedef typename cont_t::iterator iter_t;
    for(std::size_t n = 1; n != 12; ++n) {
       for(std::size_t mid = 0; mid <= n; ++mid) {
-         deque_t d;
-         for(std::size_t i = 0; i != n + 1; ++i)
-            d.push_back(value_t(int(i)));
-         typename deque_t::iterator r = segmented_rotate
-            (d.begin(), d.begin() + std::ptrdiff_t(mid), d.begin() + std::ptrdiff_t(n));
-         BOOST_TEST(r == d.begin() + std::ptrdiff_t(n - mid));
+         cont_t c;
+         make_blocks(c, n + 1, 3u);
+         const iter_t d = c.begin();
+         const iter_t r = segmented_rotate(d, d + std::ptrdiff_t(mid), d + std::ptrdiff_t(n));
+         BOOST_TEST(r == d + std::ptrdiff_t(n - mid));
          for(std::size_t i = 0; i != n; ++i) {
             const int expected = int((i + mid) % n);
-            BOOST_TEST_EQ(d[i].v, expected);
-            BOOST_TEST_EQ(d[i].pad[0], expected);
-            BOOST_TEST_EQ(d[i].pad[N - 1], expected);
+            BOOST_TEST_EQ(d[std::ptrdiff_t(i)].v, expected);
+            BOOST_TEST_EQ(d[std::ptrdiff_t(i)].pad[0], expected);
+            BOOST_TEST_EQ(d[std::ptrdiff_t(i)].pad[N - 1], expected);
          }
-         BOOST_TEST_EQ(d[n].v, int(n));
+         BOOST_TEST_EQ(d[std::ptrdiff_t(n)].v, int(n));
       }
    }
 }
@@ -317,21 +314,25 @@ int throwing_move_value::alive = 0;
 unsigned throwing_move_value::moves = 0;
 unsigned throwing_move_value::throw_at = 0;
 
-typedef deque_options< block_size<4u> >::type throwing_blocks_t;
-typedef deque<throwing_move_value, void, throwing_blocks_t> throwing_deque_t;
+typedef test_detail::seg_vector<throwing_move_value, segmented_random_access_tag> throwing_cont_t;
 
-//Fills d with n + 2 elements and rotates [0, n) at mid. The move number
-//throw_at throws (0: none). Returns true if a move threw.
-bool rotate_throwing_deque(throwing_deque_t &d, std::size_t n, std::size_t mid, unsigned throw_at)
+//Number of objects alive in c: its elements and the element of the sentinel
+//segment
+std::size_t alive_in(const throwing_cont_t &c)
+{  return c.total_size() + 1u;  }
+
+//Fills c with n + 2 elements in segments of 4 elements and rotates [0, n) at
+//mid. The move number throw_at throws (0: none). Returns true if a move threw.
+bool rotate_throwing(throwing_cont_t &c, std::size_t n, std::size_t mid, unsigned throw_at)
 {
    throwing_move_value::throw_at = 0;
-   for(std::size_t i = 0; i != n + 2; ++i)
-      d.emplace_back(int(i));
+   make_blocks(c, n + 2, 4u);
    throwing_move_value::moves = 0;
    throwing_move_value::throw_at = throw_at;
    bool thrown = false;
    try {
-      segmented_rotate(d.begin(), d.begin() + std::ptrdiff_t(mid), d.begin() + std::ptrdiff_t(n));
+      const throwing_cont_t::iterator d = c.begin();
+      segmented_rotate(d, d + std::ptrdiff_t(mid), d + std::ptrdiff_t(n));
    }
    catch(int) {
       thrown = true;
@@ -355,11 +356,12 @@ void test_rotate_exceptions()
          //Number of moves of the rotation
          unsigned total;
          {
-            throwing_deque_t d;
-            BOOST_TEST(!rotate_throwing_deque(d, n, mid, 0u));
+            throwing_cont_t c;
+            BOOST_TEST(!rotate_throwing(c, n, mid, 0u));
             total = throwing_move_value::moves;
+            const throwing_cont_t::iterator d = c.begin();
             for(std::size_t i = 0; i != n; ++i)
-               BOOST_TEST_EQ(d[i].value(), int((i + mid) % n));
+               BOOST_TEST_EQ(d[std::ptrdiff_t(i)].value(), int((i + mid) % n));
          }
          BOOST_TEST(total > 0u);
          BOOST_TEST_EQ(throwing_move_value::alive, 0);
@@ -368,12 +370,13 @@ void test_rotate_exceptions()
          const unsigned step = total > 64u ? total/64u : 1u;
          for(unsigned t = 1; t <= total; t += step) {
             {
-               throwing_deque_t d;
-               BOOST_TEST(rotate_throwing_deque(d, n, mid, t));
-               BOOST_TEST_EQ(std::size_t(throwing_move_value::alive), d.size());
+               throwing_cont_t c;
+               BOOST_TEST(rotate_throwing(c, n, mid, t));
+               BOOST_TEST_EQ(std::size_t(throwing_move_value::alive), alive_in(c));
+               const throwing_cont_t::iterator d = c.begin();
                boost::container::vector<bool> seen(n + 2, false);
-               for(std::size_t i = 0; i != d.size(); ++i) {
-                  const int v = d[i].value();
+               for(std::size_t i = 0; i != c.total_size(); ++i) {
+                  const int v = d[std::ptrdiff_t(i)].value();
                   if(v == -1)
                      continue;
                   if(v < 0 || std::size_t(v) >= n + 2 || seen[std::size_t(v)]) {
@@ -383,8 +386,8 @@ void test_rotate_exceptions()
                   seen[std::size_t(v)] = true;
                }
                //The elements after the range are not touched
-               BOOST_TEST_EQ(d[n].value(), int(n));
-               BOOST_TEST_EQ(d[n + 1].value(), int(n + 1));
+               BOOST_TEST_EQ(d[std::ptrdiff_t(n)].value(), int(n));
+               BOOST_TEST_EQ(d[std::ptrdiff_t(n + 1)].value(), int(n + 1));
             }
             BOOST_TEST_EQ(throwing_move_value::alive, 0);
          }
@@ -398,16 +401,63 @@ void test_rotate_exceptions() {}
 
 #endif   //BOOST_NO_EXCEPTIONS
 
+//////////////////////////////////////////////////////////////////////////////
+// The rotation needs only moves: the block swaps use the restrict loop for a
+// trivially copyable type also if it has a swap function of its own.
+// rotate(600, 300) does one block swap of 300 elements (1200 bytes, more than
+// the stack buffer).
+//////////////////////////////////////////////////////////////////////////////
+
+struct rotate_adl_swapped
+{
+   rotate_adl_swapped() : v(0) {}
+   explicit rotate_adl_swapped(int i) : v(i) {}
+
+   int v;
+   static unsigned swaps;
+
+   friend void swap(rotate_adl_swapped &x, rotate_adl_swapped &y)
+   {
+      ++swaps;
+      const int t = x.v;
+      x.v = y.v;
+      y.v = t;
+   }
+};
+
+unsigned rotate_adl_swapped::swaps = 0;
+
+void test_rotate_restrict_swap()
+{
+   typedef test_detail::seg_vector<rotate_adl_swapped, segmented_random_access_tag> cont_t;
+   static const std::size_t mids[] = {1, 299, 300, 301, 599};
+   const std::size_t n = 600;
+   for(std::size_t k = 0; k != sizeof(mids)/sizeof(mids[0]); ++k) {
+      const std::size_t mid = mids[k];
+      cont_t c;
+      make_blocks(c, n + 1, 7u);
+      rotate_adl_swapped::swaps = 0;
+      const cont_t::iterator d = c.begin();
+      const cont_t::iterator r = segmented_rotate
+         (d, d + std::ptrdiff_t(mid), d + std::ptrdiff_t(n));
+      BOOST_TEST(r == d + std::ptrdiff_t(n - mid));
+      BOOST_TEST_EQ(rotate_adl_swapped::swaps, 0u);
+      for(std::size_t i = 0; i != n; ++i)
+         BOOST_TEST_EQ(d[std::ptrdiff_t(i)].v, int((i + mid) % n));
+      BOOST_TEST_EQ(d[std::ptrdiff_t(n)].v, int(n));
+   }
+}
+
 int main()
 {
    test_rotate_seg();
    test_rotate_empty_parts();
    test_rotate_non_segmented();
-   test_rotate_list();
-   test_rotate_deque();
-   test_rotate_deque_large();
+   test_rotate_segmented_random_access();
+   test_rotate_segmented_random_access_large();
    test_rotate_shape_matrix();
    test_rotate_fat_values();
    test_rotate_exceptions();
+   test_rotate_restrict_swap();
    return boost::report_errors();
 }

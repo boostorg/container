@@ -147,6 +147,15 @@ public:
 // iterators of an outer level) have the same category, except for random
 // access: then they are bidirectional (seg_outer_cat).
 //
+// seg_random_access_tag gives random-access iterators at every level: the
+// segmented iterators are random access too.  Their random-access operations
+// walk the segments, so they take time proportional to the number of
+// segments.  Use it to test the random-access paths of the algorithms on
+// segmented ranges.
+//
+// The iterators that walk the elements are contiguous for random access and
+// for seg_random_access_tag.
+//
 // An iterator with a category weaker than random access is a wrapped_iterator,
 // which does not compile an operation that its category does not offer.  An
 // algorithm that uses such an operation fails to compile in the test.
@@ -177,11 +186,133 @@ struct is_bidirectional_cat
       <const Cat*, const std::bidirectional_iterator_tag*>::value;
 };
 
+//! Cat for ranges with random-access iterators at every level.
+struct seg_random_access_tag
+   : std::random_access_iterator_tag
+{};
+
+template<>
+struct seg_outer_cat<seg_random_access_tag>
+{  typedef std::random_access_iterator_tag type;  };
+
+template<class It>
+struct cat_iterator<It, seg_random_access_tag>
+{  typedef It type;  };
+
+template<class Cat>
+struct is_seg_random_access_cat
+{
+   static const bool value = boost::container::dtl::is_same<Cat, seg_random_access_tag>::value;
+};
+
+//! Random-access operations of the segmented iterators.  SegIt has the members
+//! seg_ and local_ and the static functions seg_begin and seg_end.  Each
+//! position is normalized: local_ never is the end of a non-sentinel segment.
+template<class SegIt>
+struct seg_ra_ops
+{
+   typedef typename SegIt::difference_type difference_type;
+
+   static void advance(SegIt &it, difference_type n)
+   {
+      if(n >= 0) {
+         //Empty segments have no elements: they are skipped
+         for(;;) {
+            const difference_type rem = SegIt::seg_end(it.seg_) - it.local_;
+            if(n < rem) {
+               it.local_ += n;
+               return;
+            }
+            n -= rem;
+            ++it.seg_;
+            it.local_ = SegIt::seg_begin(it.seg_);
+         }
+      }
+      else {
+         n = -n;
+         for(;;) {
+            const difference_type before = it.local_ - SegIt::seg_begin(it.seg_);
+            if(n <= before) {
+               it.local_ -= n;
+               return;
+            }
+            n -= before;
+            --it.seg_;
+            it.local_ = SegIt::seg_end(it.seg_);
+         }
+      }
+   }
+
+   static difference_type distance(const SegIt &from, const SegIt &to)
+   {
+      if(from.seg_ == to.seg_)
+         return to.local_ - from.local_;
+      if(to.seg_ < from.seg_)
+         return -distance(to, from);
+      difference_type d = SegIt::seg_end(from.seg_) - from.local_;
+      for(typename SegIt::seg_iter_t s = from.seg_ + 1; s != to.seg_; ++s)
+         d += SegIt::seg_end(s) - SegIt::seg_begin(s);
+      return d + (to.local_ - SegIt::seg_begin(to.seg_));
+   }
+
+   static bool less(const SegIt &a, const SegIt &b)
+   {  return a.seg_ < b.seg_ || (a.seg_ == b.seg_ && a.local_ < b.local_);  }
+};
+
+//! Base of the segmented iterators: the random-access operations, which
+//! compile only for seg_random_access_tag.
+template<class Derived, class Cat, class Difference, class Reference>
+class seg_ra_iterator_ops
+{
+   Derived &derived()             {  return static_cast<Derived&>(*this);  }
+   const Derived &derived() const {  return static_cast<const Derived&>(*this);  }
+
+   public:
+   Derived& operator+=(Difference n)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      seg_ra_ops<Derived>::advance(derived(), n);
+      return derived();
+   }
+
+   Derived& operator-=(Difference n)
+   {  return *this += -n;  }
+
+   Derived operator+(Difference n) const
+   {  Derived tmp(derived()); tmp += n; return tmp;  }
+
+   Derived operator-(Difference n) const
+   {  Derived tmp(derived()); tmp -= n; return tmp;  }
+
+   Reference operator[](Difference n) const
+   {  return *(derived() + n);  }
+
+   friend Derived operator+(Difference n, const Derived& x)
+   {  return x + n;  }
+
+   friend Difference operator-(const Derived& a, const Derived& b)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      return seg_ra_ops<Derived>::distance(b, a);
+   }
+
+   friend bool operator<(const Derived& a, const Derived& b)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      return seg_ra_ops<Derived>::less(a, b);
+   }
+
+   friend bool operator>(const Derived& a, const Derived& b)  {  return b < a;  }
+   friend bool operator<=(const Derived& a, const Derived& b) {  return !(b < a);  }
+   friend bool operator>=(const Derived& a, const Derived& b) {  return !(a < b);  }
+};
+
 // Cat selects the iterator categories, see above.  Algorithms such as
 // segmented_find_last have distinct segmented implementations for forward and
 // for bidirectional iterators, so both have to be instantiable from a test.
 template<class T, class Cat = std::random_access_iterator_tag>
 class seg_vector_iterator
+   : public seg_ra_iterator_ops<seg_vector_iterator<T, Cat>, Cat, std::ptrdiff_t, T&>
 {
 public:
    typedef T                                          value_type;
@@ -368,6 +499,7 @@ sentinel_wrapper<Iter> make_sentinel(Iter it) { return sentinel_wrapper<Iter>(it
 
 template<class T, class Cat = std::random_access_iterator_tag>
 class seg2_vector_iterator
+   : public seg_ra_iterator_ops<seg2_vector_iterator<T, Cat>, Cat, std::ptrdiff_t, T&>
 {
 public:
    typedef T                                     value_type;
@@ -390,6 +522,9 @@ public:
    seg2_vector_iterator(seg_iter_t s, local_iter_t l)
       : seg_(s), local_(l)
    {}
+
+   static local_iter_t seg_begin(seg_iter_t s) { return s->begin(); }
+   static local_iter_t seg_end(seg_iter_t s)   { return s->end(); }
 
    reference operator*()  const { return *local_; }
    pointer   operator->() const { return &*local_; }
@@ -612,7 +747,8 @@ public:
 // live behind a pointer or reference.
 //   for_each_shape_all_cat<T, Cat>(vals, n, filler, f)
 //      f(c, n, spec) once per feasible spec, depth 0, then 1, then 2, with
-//      iterators of category Cat (see "Iterator categories").
+//      iterators of category Cat (see "Iterator categories").  With
+//      seg_random_access_tag the segmented iterators are random access.
 // 
 //   for_each_shape_all_bidir_and_better<T>(vals, n, filler, f)
 //      the same for random-access and for bidirectional iterators, for
