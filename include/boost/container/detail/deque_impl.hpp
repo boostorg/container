@@ -32,6 +32,7 @@
 #include <boost/container/detail/algorithm.hpp> //algo_equal(), algo_lexicographical_compare
 #include <boost/container/detail/copy_move_algo.hpp>
 #include <boost/container/experimental/segmented_copy_n.hpp>
+#include <boost/container/experimental/segmented_equal.hpp>
 #include <boost/container/experimental/segmented_move_n.hpp>
 #include <boost/container/experimental/segmented_move_backward_n.hpp>
 #include <boost/container/experimental/segmented_reverse.hpp>
@@ -2265,7 +2266,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator==(const deque_impl& x, const deque_impl& y)
-   {  return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());  }
+   {  return x.size() == y.size() && ::boost::container::segmented_equal(x.begin(), x.end(), y.begin());  }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator!=(const deque_impl& x, const deque_impl& y)
