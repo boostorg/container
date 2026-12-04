@@ -178,6 +178,11 @@ struct segmented_default_equal_to
    BOOST_CONTAINER_FORCEINLINE bool operator()(const T& a, const U& b) const { return a == b; }
 };
 
+//! Default equality of segmented_equal. It only needs to know if the ranges are equal
+struct segmented_memcmp_equal_to
+   : segmented_default_equal_to
+{};
+
 //! Proxy-safe "equal to *it" predicate.  Holds the iterator by value and
 //! re-dereferences on every invocation, so a prvalue proxy returned by
 //! operator*() only lives for the full expression of the comparison and
@@ -515,10 +520,48 @@ segmented_iter2_bounded
 }
 
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
+
+//True when the random-access leaf can compare with memcmp
+template <class It1, class It2, class BinaryPred>
+struct seg_use_memcmp_equal
+{
+   static const bool value = dtl::is_same<BinaryPred, segmented_memcmp_equal_to>::value
+      && dtl::is_memcmp_equality_comparable<It1, It2>::value;
+};
+
+//Random-access leaf, memcmp version (segmented_equal only). The ranges are
+//compared with one memcmp call. When they differ, the returned positions are
+//first1 and first2: the caller only tests that first1 is not last1.
+//last2 is an iterator or unreachable_sentinel_t.
+template <class RASrcIter, class RAIter2, class Iter2Sent, class BinaryPred>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c
+   < seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
+   , segtrio<RASrcIter, RAIter2, bool> >::type
+segmented_iter2_bounded
+   (RASrcIter first1, RASrcIter last1, RAIter2 first2, Iter2Sent last2, BinaryPred,
+    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+{
+   typedef segtrio<RASrcIter, RAIter2, bool> result_t;
+   typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
+   typedef typename iterator_traits<RAIter2>::difference_type difference_type2;
+
+   const difference_type n = (seg_ra_count)(first1, last1, first2, last2);
+   if(dtl::memcmp_n(first1, first2, std::size_t(n)) != 0)
+      return result_t(first1, first2, true);
+   first1 += n;
+   first2 += difference_type2(n);
+   return result_t(first1, first2, first1 == last1);
+}
+
 template <class RASrcIter, class RAIter2, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
 typename iterator_enable_if_tag
-   <RAIter2, std::random_access_iterator_tag, segtrio<RASrcIter, RAIter2, bool> >::type
+   < RAIter2, std::random_access_iterator_tag
+   , typename algo_enable_if_c
+      < !seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
+      , segtrio<RASrcIter, RAIter2, bool> >::type
+   >::type
 segmented_iter2_bounded
    (RASrcIter first1, RASrcIter last1, RAIter2 first2, RAIter2 last2, BinaryPred pred,
     const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)

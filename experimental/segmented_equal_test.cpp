@@ -13,6 +13,7 @@
 #include "segmented_test_helper.hpp"
 #include <boost/container/vector.hpp>
 #include <boost/container/deque.hpp>
+#include <limits>
 
 using namespace boost::container;
 
@@ -1049,6 +1050,86 @@ void test_equal4_predicate_count_walked()
    }
 }
 
+
+//////////////////////////////////////////////////////////////////////////////
+// memcmp leaf. With the default predicate, contiguous ranges of integral or
+// pointer elements are compared with memcmp. deque adds block boundaries at
+// different positions in the two ranges. double must not use memcmp: 0.0 and
+// -0.0 are equal, and NaN is not equal to NaN.
+//////////////////////////////////////////////////////////////////////////////
+
+template<class T> T memcmp_val(std::size_t i)     { return T(i % 100u + 1u); }
+template<> bool memcmp_val<bool>(std::size_t i)  { return (i % 3u) != 0u; }
+template<> int* memcmp_val<int*>(std::size_t i)
+{
+   static int arr[100];
+   return arr + i % 100u;
+}
+template<class T> T memcmp_other(T v)            { return T(v + 1); }
+template<> bool memcmp_other<bool>(bool v)       { return !v; }
+template<> int* memcmp_other<int*>(int* v)       { return v + 1; }
+
+template<class T, class C1, class C2>
+void test_equal_memcmp_containers()
+{
+   const std::size_t sizes[] = { 0u, 1u, 2u, 100u, 1000u, 3000u };
+   for(std::size_t s = 0; s != sizeof(sizes)/sizeof(sizes[0]); ++s) {
+      const std::size_t n = sizes[s];
+      C1 a;
+      C2 b;
+      for(std::size_t i = 0; i != n; ++i) {
+         a.push_back(memcmp_val<T>(i));
+         b.push_back(memcmp_val<T>(i));
+      }
+      BOOST_TEST(segmented_equal(a.begin(), a.end(), b.begin()));
+      BOOST_TEST(segmented_equal(a.begin(), a.end(), b.begin(), b.end()));
+
+      const std::size_t positions[] = { 0u, 1u, n/2u, n - 2u, n - 1u };
+      for(std::size_t p = 0; p != sizeof(positions)/sizeof(positions[0]); ++p) {
+         const std::size_t pos = positions[p];
+         if(pos >= n)
+            continue;
+         b[pos] = memcmp_other(b[pos]);
+         BOOST_TEST(!segmented_equal(a.begin(), a.end(), b.begin()));
+         BOOST_TEST(!segmented_equal(a.begin(), a.end(), b.begin(), b.end()));
+         //The prefix before the difference is equal
+         BOOST_TEST(segmented_equal(a.begin(), a.begin() + std::ptrdiff_t(pos), b.begin()));
+         b[pos] = a[pos];
+      }
+   }
+}
+
+template<class T>
+void test_equal_memcmp_type()
+{
+   test_equal_memcmp_containers<T, boost::container::vector<T>, boost::container::vector<T> >();
+   test_equal_memcmp_containers<T, boost::container::deque<T>, boost::container::vector<T> >();
+   test_equal_memcmp_containers<T, boost::container::vector<T>, boost::container::deque<T> >();
+   test_equal_memcmp_containers<T, boost::container::deque<T>, boost::container::deque<T> >();
+}
+
+void test_equal_memcmp()
+{
+   test_equal_memcmp_type<int>();
+   test_equal_memcmp_type<unsigned char>();
+   test_equal_memcmp_type<signed char>();
+   test_equal_memcmp_type<long long>();
+   test_equal_memcmp_type<bool>();
+   test_equal_memcmp_type<int*>();
+
+   //double: operator== and not the bytes
+   const double nan = std::numeric_limits<double>::quiet_NaN();
+   boost::container::vector<double> d1, d2;
+   d1.push_back(1.0); d1.push_back(0.0);
+   d2.push_back(1.0); d2.push_back(-0.0);
+   BOOST_TEST(segmented_equal(d1.begin(), d1.end(), d2.begin()));
+   BOOST_TEST(segmented_equal(d1.begin(), d1.end(), d2.begin(), d2.end()));
+   d1.push_back(nan);
+   d2.push_back(nan);
+   BOOST_TEST(!segmented_equal(d1.begin(), d1.end(), d2.begin()));
+   BOOST_TEST(!segmented_equal(d1.begin(), d1.end(), d1.begin(), d1.end()));
+}
+
 int main()
 {
    test_equal_shape_matrix();
@@ -1093,6 +1174,7 @@ int main()
    test_equal4_shape_matrix();
    test_equal4_predicate_count_sized();
    test_equal4_predicate_count_walked();
+   test_equal_memcmp();
 
    return boost::report_errors();
 }

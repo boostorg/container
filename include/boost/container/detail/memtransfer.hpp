@@ -214,6 +214,22 @@ struct is_memcmp_lexicographically_comparable
       >
 {};
 
+//True when two values of T are equal with operator== only if their bytes are equal
+template <class T>
+struct is_memcmp_equal
+{
+   BOOST_STATIC_CONSTEXPR bool value = dtl::is_integral<T>::value || dtl::is_pointer<T>::value;
+};
+
+//True when [I, I + n) and [O, O + n) can be compared for equality with memcmp
+template <typename I, typename O>
+struct is_memcmp_equality_comparable
+   : boost::move_detail::and_
+      < are_contiguous_and_same<I, O>
+      , is_memcmp_equal< typename remove_const< typename ::boost::container::iter_value<I>::type >::type >
+      >
+{};
+
 template <typename I, typename O, typename R>
 struct enable_if_memtransfer_copy_constructible
    : enable_if<dtl::is_memtransfer_copy_constructible<I, O>, R>

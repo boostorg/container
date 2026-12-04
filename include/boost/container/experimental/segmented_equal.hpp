@@ -292,7 +292,7 @@ BOOST_CONTAINER_FORCEINLINE
 bool segmented_equal(InpIter1 first1, Sent last1, InpIter2 first2)
 {
    return boost::container::segmented_equal
-      (first1, last1, first2, detail_algo::segmented_default_equal_to());
+      (first1, last1, first2, detail_algo::segmented_memcmp_equal_to());
 }
 
 //! Returns \c true if [first1, last1) and [first2, last2) have the same
@@ -326,7 +326,7 @@ BOOST_CONTAINER_FORCEINLINE
 bool segmented_equal(InpIter1 first1, Sent1 last1, InpIter2 first2, InpIter2 last2)
 {
    return boost::container::segmented_equal
-      (first1, last1, first2, last2, detail_algo::segmented_default_equal_to());
+      (first1, last1, first2, last2, detail_algo::segmented_memcmp_equal_to());
 }
 
 } // namespace container
