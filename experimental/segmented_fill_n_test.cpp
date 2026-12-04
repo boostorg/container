@@ -203,6 +203,46 @@ void test_fill_n_negative_and_narrow_count()
    }
 }
 
+//The value is an element of the filled range. Scalar values are copied to a
+//local before the loop: every element gets the original value.
+void test_fill_n_value_in_range()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {1, 2, 3};
+   int a2[] = {4, 5, 6, 7};
+   int a3[] = {8, 9};
+   sv.add_segment_range(a1, a1 + 3);
+   sv.add_segment_range(a2, a2 + 4);
+   sv.add_segment_range(a3, a3 + 2);
+
+   //The value is the fifth element (second segment), the count stops in the third segment
+   test_detail::seg_vector<int>::iterator it = sv.begin();
+   ++it; ++it; ++it; ++it;
+   test_detail::seg_vector<int>::iterator result = segmented_fill_n(sv.begin(), 8, *it);
+   it = sv.begin();
+   for(int i = 0; i != 8; ++i, ++it)
+      BOOST_TEST_EQ(*it, 5);
+   BOOST_TEST(it == result);
+   BOOST_TEST_EQ(*it, 9);
+
+   //The value is the first element
+   boost::container::vector<int> v;
+   v.push_back(1); v.push_back(2); v.push_back(3); v.push_back(4);
+   boost::container::vector<int>::iterator vresult = segmented_fill_n(v.begin(), 3, v[0]);
+   BOOST_TEST(vresult == v.begin() + 3);
+   BOOST_TEST_EQ(v[0], 1);
+   BOOST_TEST_EQ(v[1], 1);
+   BOOST_TEST_EQ(v[2], 1);
+   BOOST_TEST_EQ(v[3], 4);
+
+   //The value is the last element
+   segmented_fill_n(v.begin(), 4, v[3]);
+   BOOST_TEST_EQ(v[0], 4);
+   BOOST_TEST_EQ(v[1], 4);
+   BOOST_TEST_EQ(v[2], 4);
+   BOOST_TEST_EQ(v[3], 4);
+}
+
 int main()
 {
    test_fill_n_shape_matrix();
@@ -211,5 +251,6 @@ int main()
    test_fill_n_non_segmented();
    test_fill_n_assignment_count();
    test_fill_n_negative_and_narrow_count();
+   test_fill_n_value_in_range();
    return boost::report_errors();
 }

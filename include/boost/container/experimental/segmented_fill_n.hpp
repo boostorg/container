@@ -172,7 +172,8 @@ FwdIt segmented_fill_n(FwdIt first, Size count, const T& value)
       return first;
    //A valid count is not bigger than the range, so it fits in std::size_t. The internal
    //functions use only std::size_t: a segment length converted to a narrower Size is truncated.
-   return detail_algo::segmented_fill_n_ref(first, static_cast<std::size_t>(count), value,
+   const typename detail_algo::seg_local_value<T>::type v = value;
+   return detail_algo::segmented_fill_n_ref(first, static_cast<std::size_t>(count), v,
       typename traits::is_segmented_iterator());
 }
 

@@ -91,7 +91,8 @@ BOOST_CONTAINER_FORCEINLINE
 void segmented_fill(FwdIt first, Sent last, const T& value)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
-   (detail_algo::segmented_fill_range)( first, last, value
+   const typename detail_algo::seg_local_value<T>::type v = value;
+   (detail_algo::segmented_fill_range)( first, last, v
                                       , typename traits::is_segmented_iterator()
                                       , typename iterator_traits<FwdIt>::iterator_category());
 }

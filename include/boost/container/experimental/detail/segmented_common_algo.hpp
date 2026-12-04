@@ -178,6 +178,21 @@ struct segmented_default_equal_to
    BOOST_CONTAINER_FORCEINLINE bool operator()(const T& a, const U& b) const { return a == b; }
 };
 
+//! Type of the local copy of a value parameter that a loop reads after stores
+//! through an iterator. A scalar value is copied: the stores cannot change a local
+//! so the compiler keeps it in a register. Other types are used through the reference.
+template <class T, bool = dtl::is_scalar<T>::value>
+struct seg_local_value
+{
+   typedef const T& type;
+};
+
+template <class T>
+struct seg_local_value<T, true>
+{
+   typedef T type;
+};
+
 //! Default equality of segmented_equal. It only needs to know if the ranges are equal
 struct segmented_memcmp_equal_to
    : segmented_default_equal_to
