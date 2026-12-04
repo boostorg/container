@@ -563,6 +563,39 @@ void test_remove_copy_empty_deque_output()
    BOOST_TEST(boost::container::segmented_remove_copy(v.begin(), v.end(), e.begin(), 1) == e.begin());
 }
 
+//The value is an element of the output range. Scalar values are copied to a
+//local before the loop: the writes to the output do not change the value to
+//remove.
+void test_remove_copy_value_in_output()
+{
+   test_detail::seg_vector<int> src;
+   int a1[] = {1, 2, 1};
+   int a2[] = {3, 1, 4};
+   src.add_segment_range(a1, a1 + 3);
+   src.add_segment_range(a2, a2 + 3);
+
+   boost::container::vector<int> v(4, 0);
+   v[0] = 1;
+   boost::container::vector<int>::iterator vr = segmented_remove_copy(src.begin(), src.end(), v.begin(), v[0]);
+   BOOST_TEST(vr == v.begin() + 3);
+   BOOST_TEST_EQ(v[0], 2);
+   BOOST_TEST_EQ(v[1], 3);
+   BOOST_TEST_EQ(v[2], 4);
+   BOOST_TEST_EQ(v[3], 0);
+
+   test_detail::seg_vector<int> dst;
+   dst.add_segment(2, 0);
+   dst.add_segment(2, 0);
+   *dst.begin() = 1;
+   test_detail::seg_vector<int>::iterator r = segmented_remove_copy(src.begin(), src.end(), dst.begin(), *dst.begin());
+   test_detail::seg_vector<int>::iterator it = dst.begin();
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 3); ++it;
+   BOOST_TEST_EQ(*it, 4); ++it;
+   BOOST_TEST(it == r);
+   BOOST_TEST_EQ(*it, 0);
+}
+
 int main()
 {
    test_remove_copy_segmented();
@@ -585,5 +618,6 @@ int main()
    test_remove_copy_unrolled_blocks();
    test_remove_copy_comparison_count();
    test_remove_copy_empty_deque_output();
+   test_remove_copy_value_in_output();
    return boost::report_errors();
 }

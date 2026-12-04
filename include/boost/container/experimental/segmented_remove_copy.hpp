@@ -269,8 +269,9 @@ BOOST_CONTAINER_FORCEINLINE
 OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& value)
 {
    typedef segmented_iterator_traits<InIter> traits;
+   const typename detail_algo::seg_local_value<T>::type v = value;
    return detail_algo::segmented_remove_copy_dispatch<false>
-      (first, last, result, value, typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      (first, last, result, v, typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
 }
 
 } // namespace container

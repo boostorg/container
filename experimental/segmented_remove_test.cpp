@@ -459,6 +459,35 @@ void test_remove_sentinel_no_match()
    test_remove_sentinel_no_match_cont(v);
 }
 
+//The value is an element of the range. Scalar values are copied to a local
+//before the loop: the moves that overwrite that element do not change the
+//value to remove.
+void test_remove_value_in_range()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {1, 2, 1, 3};
+   int a2[] = {1, 4};
+   int a3[] = {5, 1};
+   sv.add_segment_range(a1, a1 + 4);
+   sv.add_segment_range(a2, a2 + 2);
+   sv.add_segment_range(a3, a3 + 2);
+
+   test_detail::seg_vector<int>::iterator r = segmented_remove(sv.begin(), sv.end(), *sv.begin());
+   test_detail::seg_vector<int>::iterator it = sv.begin();
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 3); ++it;
+   BOOST_TEST_EQ(*it, 4); ++it;
+   BOOST_TEST_EQ(*it, 5); ++it;
+   BOOST_TEST(it == r);
+
+   boost::container::vector<int> v;
+   v.push_back(7); v.push_back(1); v.push_back(7); v.push_back(2);
+   boost::container::vector<int>::iterator vr = segmented_remove(v.begin(), v.end(), v[0]);
+   BOOST_TEST(vr == v.begin() + 2);
+   BOOST_TEST_EQ(v[0], 1);
+   BOOST_TEST_EQ(v[1], 2);
+}
+
 int main()
 {
    test_remove_segmented();
@@ -482,5 +511,6 @@ int main()
    test_remove_shape_matrix();
    test_remove_comparison_count();
    test_remove_sentinel_no_match();
+   test_remove_value_in_range();
    return boost::report_errors();
 }

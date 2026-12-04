@@ -32,8 +32,9 @@ template <class FwdIt, class Sent, class T>
 FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
+   const typename detail_algo::seg_local_value<T>::type v = value;
    first = detail_algo::segmented_find_dispatch
-      (first, last, value
+      (first, last, v
       , typename traits::is_segmented_iterator()
       , typename iterator_traits<FwdIt>::iterator_category());
 
@@ -44,7 +45,7 @@ FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
    ++next;
 
    return detail_algo::segmented_remove_copy_dispatch<true>
-      (next, last, first, value,
+      (next, last, first, v,
        typename traits::is_segmented_iterator(),
        typename iterator_traits<FwdIt>::iterator_category());
 }

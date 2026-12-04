@@ -27,7 +27,7 @@ namespace boost {
 namespace container {
 
 template <class FwdIt, class Sent, class Pred, class T>
-void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& BOOST_RESTRICT new_val);
+void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val);
 
 namespace detail_algo {
 
@@ -35,7 +35,7 @@ template <class FwdIt, class Sent, class Pred, class T, class Tag, class Cat>
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
 BOOST_CONTAINER_FORCEINLINE
-segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& BOOST_RESTRICT new_val, Tag, Cat)
+segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& new_val, Tag, Cat)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
@@ -45,7 +45,7 @@ segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& BOOST_
 
 template <class SegIter, class Pred, class T, class Cat>
 void segmented_replace_if_dispatch
-   (SegIter first, SegIter last, Pred pred, const T& BOOST_RESTRICT new_val, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, Pred pred, const T& new_val, segmented_iterator_tag, Cat)
 {
 
    typedef segmented_iterator_traits<SegIter>  traits;
@@ -78,11 +78,12 @@ void segmented_replace_if_dispatch
 //! Replaces every element satisfying \c pred with \c new_val in [first, last).
 template <class FwdIt, class Sent, class Pred, class T>
 BOOST_CONTAINER_FORCEINLINE
-void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& BOOST_RESTRICT new_val)
+void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
+   const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_if_dispatch
-      (first, last, pred, new_val, typename traits::is_segmented_iterator(), typename iterator_traits<FwdIt>::iterator_category());
+      (first, last, pred, n, typename traits::is_segmented_iterator(), typename iterator_traits<FwdIt>::iterator_category());
 }
 
 } // namespace container

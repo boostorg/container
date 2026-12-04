@@ -27,7 +27,7 @@ namespace boost {
 namespace container {
 
 template <class FwdIt, class Sent, class T>
-void segmented_replace(FwdIt first, Sent last, const T& BOOST_RESTRICT old_val, const T& BOOST_RESTRICT new_val);
+void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val);
 
 namespace detail_algo {
 
@@ -35,7 +35,7 @@ template <class FwdIt, class Sent, class T, class Tag, class Cat>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
-segmented_replace_dispatch(FwdIt first, Sent last, const T& BOOST_RESTRICT old_val, const T& BOOST_RESTRICT new_val, Tag, Cat)
+segmented_replace_dispatch(FwdIt first, Sent last, const T& old_val, const T& new_val, Tag, Cat)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
@@ -45,7 +45,7 @@ segmented_replace_dispatch(FwdIt first, Sent last, const T& BOOST_RESTRICT old_v
 
 template <class SegIter, class T, class Cat>
 void segmented_replace_dispatch
-   (SegIter first, SegIter last, const T& BOOST_RESTRICT old_val, const T& BOOST_RESTRICT new_val, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, const T& old_val, const T& new_val, segmented_iterator_tag, Cat)
 {
 
    typedef segmented_iterator_traits<SegIter>  traits;
@@ -78,11 +78,13 @@ void segmented_replace_dispatch
 //! Replaces every occurrence of \c old_val with \c new_val in [first, last).
 template <class FwdIt, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
-void segmented_replace(FwdIt first, Sent last, const T& BOOST_RESTRICT old_val, const T& BOOST_RESTRICT new_val)
+void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
+   const typename detail_algo::seg_local_value<T>::type o = old_val;
+   const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_dispatch
-      (first, last, old_val, new_val, typename traits::is_segmented_iterator(), typename iterator_traits<FwdIt>::iterator_category());
+      (first, last, o, n, typename traits::is_segmented_iterator(), typename iterator_traits<FwdIt>::iterator_category());
 }
 
 } // namespace container
