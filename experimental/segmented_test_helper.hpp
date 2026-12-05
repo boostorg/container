@@ -832,6 +832,20 @@ inline bool shape_feasible(const char* spec, std::size_t n)
    return true;
 }
 
+//! Fills c with the values first, first + 1, ... first + n - 1 in segments of
+//! block elements. With growing, the segment sizes are 1, 2, ... block, 1, 2,
+//! ... so that the segment ends of two ranges are at different positions.
+template<class T, class Cat>
+void make_blocks(seg_vector<T, Cat>& c, std::size_t n, std::size_t block, int first = 0, bool growing = false)
+{
+   boost::container::vector<int> vals(n + 1u);
+   for(std::size_t i = 0; i != n; ++i)
+      vals[i] = first + int(i);
+   std::size_t sz = growing ? 1u : block;
+   for(std::size_t i = 0; i < n; i += sz, sz = growing ? sz % block + 1u : block)
+      c.add_segment_from_ints(&vals[i], &vals[0] + (i + sz < n ? i + sz : n));
+}
+
 template<class T, class Cat>
 void make_range(flat_range<T, Cat>& c, const char*, const int* vals, std::size_t n, int filler)
 {

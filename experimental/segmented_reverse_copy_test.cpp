@@ -325,18 +325,6 @@ struct user_copy_int
 inline int value_of(int i)                    { return i; }
 inline int value_of(const user_copy_int &u)   { return u.v; }
 
-//Fills c with the values first, first + 1, ... first + n - 1 in segments of
-//block elements
-template<class T>
-void make_contiguous_blocks(test_detail::seg_vector<T> &c, int first, std::size_t n, std::size_t block)
-{
-   boost::container::vector<int> vals(n + 1u);
-   for(std::size_t i = 0; i != n; ++i)
-      vals[i] = first + int(i);
-   for(std::size_t i = 0; i < n; i += block)
-      c.add_segment_from_ints(&vals[i], &vals[0] + (i + block < n ? i + block : n));
-}
-
 //Checks that the n values from it are first, first - 1, ...
 template<class It>
 void check_descending(It it, std::size_t n, int first)
@@ -354,7 +342,7 @@ void test_reverse_copy_contiguous_impl()
    const std::size_t n = 1000u;
 
    seg_t ssrc;
-   make_contiguous_blocks(ssrc, 0, n, 7u);
+   test_detail::make_blocks(ssrc, n, 7u);
    boost::container::vector<T> vsrc;
    for(std::size_t i = 0; i != n; ++i)
       vsrc.push_back(T(int(i)));
@@ -362,7 +350,7 @@ void test_reverse_copy_contiguous_impl()
    //Segmented to segmented, the destination starts inside a segment
    {
       seg_t out;
-      make_contiguous_blocks(out, -1000000, n + 3u, 5u);
+      test_detail::make_blocks(out, n + 3u, 5u, -1000000);
       seg_it d = out.begin();
       ++d; ++d; ++d;
       const seg_it r = segmented_reverse_copy(ssrc.begin(), ssrc.end(), d);
@@ -383,7 +371,7 @@ void test_reverse_copy_contiguous_impl()
    //Flat to segmented, part of the source
    {
       seg_t out;
-      make_contiguous_blocks(out, -1000000, n, 5u);
+      test_detail::make_blocks(out, n, 5u, -1000000);
       const seg_it r = segmented_reverse_copy(vsrc.begin() + 1, vsrc.end() - 1, out.begin());
       check_descending(out.begin(), n - 2u, int(n) - 2);
       seg_it it = out.begin();
@@ -404,7 +392,7 @@ void test_reverse_copy_contiguous_impl()
    //Move iterators, flat to segmented
    {
       seg_t out;
-      make_contiguous_blocks(out, -1000000, n, 5u);
+      test_detail::make_blocks(out, n, 5u, -1000000);
       const seg_it r = segmented_reverse_copy
          (boost::make_move_iterator(vsrc.begin()), boost::make_move_iterator(vsrc.end()), out.begin());
       BOOST_TEST(r == out.end());

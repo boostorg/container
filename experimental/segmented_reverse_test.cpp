@@ -289,19 +289,6 @@ std::size_t reverse_adl_swapped::swaps = 0u;
 inline int reverse_value_of(int i)                         { return i; }
 inline int reverse_value_of(const reverse_adl_swapped &x)  { return x.v; }
 
-//Fills c with the values 0, 1, ... n - 1 in segments of sizes 1, 2, ... block,
-//1, 2, ...
-template<class T>
-void make_growing_blocks(test_detail::seg_vector<T> &c, std::size_t n, std::size_t block)
-{
-   boost::container::vector<int> vals(n + 1u);
-   for(std::size_t i = 0; i != n; ++i)
-      vals[i] = int(i);
-   std::size_t sz = 1u;
-   for(std::size_t i = 0; i < n; i += sz, sz = sz % block + 1u)
-      c.add_segment_from_ints(&vals[i], &vals[0] + (i + sz < n ? i + sz : n));
-}
-
 template<class T>
 void test_reverse_contiguous_impl()
 {
@@ -311,7 +298,7 @@ void test_reverse_contiguous_impl()
       const std::size_t n = sizes[s];
       for(std::size_t b = 0; b != sizeof(blocks)/sizeof(blocks[0]); ++b) {
          test_detail::seg_vector<T> c;
-         make_growing_blocks(c, n, blocks[b]);
+         test_detail::make_blocks(c, n, blocks[b], 0, true);
          segmented_reverse(c.begin(), c.end());
          typename test_detail::seg_vector<T>::iterator it = c.begin();
          for(std::size_t i = 0; i != n; ++i, ++it)

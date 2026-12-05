@@ -21,17 +21,6 @@ using test_detail::movable_int;
 //Segmented ranges with random-access iterators at every level
 typedef test_detail::seg_random_access_tag segmented_random_access_tag;
 
-//Fills c with n elements of values 0, 1, ... in segments of block elements
-template<class T>
-void make_blocks(test_detail::seg_vector<T, segmented_random_access_tag> &c, std::size_t n, std::size_t block)
-{
-   boost::container::vector<int> vals(n);
-   for(std::size_t i = 0; i != n; ++i)
-      vals[i] = int(i);
-   for(std::size_t i = 0; i < n; i += block)
-      c.add_segment_from_ints(&vals[i], &vals[0] + (i + block < n ? i + block : n));
-}
-
 void test_rotate_seg()
 {
    test_detail::seg_vector<int> sv;
@@ -91,7 +80,7 @@ void test_rotate_segmented_random_access_impl(std::size_t block)
          const std::size_t n = sizes[s];
          for(std::size_t mid = 0; mid <= n; ++mid) {
             cont_t c;
-            make_blocks(c, off + n + 2, block);
+            test_detail::make_blocks(c, off + n + 2, block);
             const iter_t first = c.begin() + std::ptrdiff_t(off);
             const iter_t r = segmented_rotate
                (first, first + std::ptrdiff_t(mid), first + std::ptrdiff_t(n));
@@ -125,7 +114,7 @@ void test_rotate_segmented_random_access_large()
       for(std::size_t k = 0; k != sizeof(mids)/sizeof(mids[0]); ++k) {
          const std::size_t mid = mids[k];
          cont_t c;
-         make_blocks(c, n + 5, 128u);
+         test_detail::make_blocks(c, n + 5, 128u);
          const iter_t first = c.begin() + 3;
          const iter_t r = segmented_rotate
             (first, first + std::ptrdiff_t(mid), first + std::ptrdiff_t(n));
@@ -236,7 +225,7 @@ void test_rotate_fat_values_impl()
    for(std::size_t n = 1; n != 12; ++n) {
       for(std::size_t mid = 0; mid <= n; ++mid) {
          cont_t c;
-         make_blocks(c, n + 1, 3u);
+         test_detail::make_blocks(c, n + 1, 3u);
          const iter_t d = c.begin();
          const iter_t r = segmented_rotate(d, d + std::ptrdiff_t(mid), d + std::ptrdiff_t(n));
          BOOST_TEST(r == d + std::ptrdiff_t(n - mid));
@@ -326,7 +315,7 @@ std::size_t alive_in(const throwing_cont_t &c)
 bool rotate_throwing(throwing_cont_t &c, std::size_t n, std::size_t mid, unsigned throw_at)
 {
    throwing_move_value::throw_at = 0;
-   make_blocks(c, n + 2, 4u);
+   test_detail::make_blocks(c, n + 2, 4u);
    throwing_move_value::moves = 0;
    throwing_move_value::throw_at = throw_at;
    bool thrown = false;
@@ -435,7 +424,7 @@ void test_rotate_restrict_swap()
    for(std::size_t k = 0; k != sizeof(mids)/sizeof(mids[0]); ++k) {
       const std::size_t mid = mids[k];
       cont_t c;
-      make_blocks(c, n + 1, 7u);
+      test_detail::make_blocks(c, n + 1, 7u);
       rotate_adl_swapped::swaps = 0;
       const cont_t::iterator d = c.begin();
       const cont_t::iterator r = segmented_rotate
