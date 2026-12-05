@@ -22,6 +22,11 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterators.hpp>
+#include <boost/container/detail/memtransfer.hpp>
+#include <boost/container/detail/type_traits.hpp>
+#include <boost/move/detail/iterator_to_raw_pointer.hpp>
+#include <cstddef>
+#include <cstring>
 
 namespace boost {
 namespace container {
@@ -31,10 +36,22 @@ InpIter segmented_find(InpIter first, Sent last, const T& BOOST_RESTRICT value);
 
 namespace detail_algo {
 
+//True when the leaf can search [first, last) with memchr: a contiguous range
+//of a one-byte integral type and an integral value
+template <class It, class Sent, class T>
+struct seg_use_memchr_find
+{
+   typedef typename dtl::remove_const<typename iterator_traits<It>::value_type>::type elem_t;
+   static const bool value = dtl::is_same<Sent, It>::value
+      && dtl::are_elements_contiguous<It>::value
+      && dtl::is_integral<elem_t>::value && sizeof(elem_t) == 1u
+      && dtl::is_integral<T>::value;
+};
+
 template <class InpIter, class Sent, class T, class Tag, class Cat>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, InpIter>::value, InpIter>::type
+   (!Tag::value || is_sentinel<Sent, InpIter>::value) && !seg_use_memchr_find<InpIter, Sent, T>::value, InpIter>::type
 segmented_find_dispatch(InpIter first, Sent last, const T& BOOST_RESTRICT value, Tag, Cat)
 {
    BOOST_CONTAINER_UNROLL(4)
@@ -42,6 +59,23 @@ segmented_find_dispatch(InpIter first, Sent last, const T& BOOST_RESTRICT value,
       if(*first == value)
          break;
    return first;
+}
+
+//Leaf for one-byte integral elements: memchr
+template <class It, class T, class Tag, class Cat>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c<!Tag::value && seg_use_memchr_find<It, It, T>::value, It>::type
+segmented_find_dispatch(It first, It last, const T& value, Tag, Cat)
+{
+   typedef typename seg_use_memchr_find<It, It, T>::elem_t elem_t;
+   //An element is equal to value only if value has an elem_t representation
+   const elem_t elem = static_cast<elem_t>(value);
+   //Avoid converting past-the-end iterators (debug checks might assert in operator->)
+   if(!(elem == value) || first == last)
+      return last;
+   const elem_t *const p = boost::movelib::iterator_to_raw_pointer(first);
+   const void *const r = std::memchr(p, static_cast<unsigned char>(elem), std::size_t(last - first));
+   return r ? first + (static_cast<const elem_t*>(r) - p) : last;
 }
 
 template <class SegIter, class T, class Cat>
