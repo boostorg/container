@@ -324,9 +324,10 @@ segduo<SegDstIter, std::size_t> segmented_uninitialized_copy_n_dst_dispatch
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class AllocTraits, bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> uninitialized_copy_n_scan
+typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segduo<OutIter, std::size_t> >::type
+uninitialized_copy_n_scan
    ( segmented_uninitialized_ctx<AllocTraits> &ctx, InIter first, InIter last, std::size_t count
-   , OutIter result, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+   , OutIter result, non_segmented_iterator_tag)
 {
    //count and the segment length are std::size_t (see segmented_uninitialized_copy_n): no truncation
    const std::size_t range_sz = static_cast<std::size_t>(last - first);
@@ -339,27 +340,30 @@ segduo<OutIter, std::size_t> uninitialized_copy_n_scan
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class AllocTraits, bool Move, class InIter, class OutIter, class Cat>
+//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
+template <class AllocTraits, bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> uninitialized_copy_n_scan
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<InIter>::value)
+   , segduo<OutIter, std::size_t> >::type
+uninitialized_copy_n_scan
    ( segmented_uninitialized_ctx<AllocTraits> &ctx, InIter first, InIter last, std::size_t count
-   , OutIter result, non_segmented_iterator_tag, const Cat &)
+   , OutIter result, non_segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<OutIter> dst_traits;
    return (segmented_uninitialized_copy_n_dst_dispatch<AllocTraits, Move>)
       (ctx, first, last, count, result, typename dst_traits::is_segmented_iterator());
 }
 
-template <class AllocTraits, bool Move, class SegIt, class OutIter, class Cat>
+template <class AllocTraits, bool Move, class SegIt, class OutIter>
 segduo<OutIter, std::size_t> uninitialized_copy_n_scan
    ( segmented_uninitialized_ctx<AllocTraits> &ctx, SegIt first, SegIt last, std::size_t count
-   , OutIter result, segmented_iterator_tag, const Cat &)
+   , OutIter result, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>                                            traits;
    typedef typename traits::local_iterator                                             local_iterator;
    typedef typename traits::segment_iterator                                           segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category                 local_cat_t;
    typedef segduo<OutIter, std::size_t>                                                result_t;
 
    segment_iterator scur  = traits::segment(first);
@@ -372,7 +376,7 @@ segduo<OutIter, std::size_t> uninitialized_copy_n_scan
       const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
       {
          const result_t r = (uninitialized_copy_n_scan<AllocTraits, Move>)
-            (ctx, lcur, le, count, result, is_local_seg_t(), local_cat_t());
+            (ctx, lcur, le, count, result, is_local_seg_t());
          result = r.first;
          count  = r.second;
       }
@@ -384,7 +388,7 @@ segduo<OutIter, std::size_t> uninitialized_copy_n_scan
       //scur, so the leaf can be specialised for full segments
       for (++scur; scur != slast; ++scur) {
          const result_t r = (uninitialized_copy_n_scan<AllocTraits, Move>)
-            (ctx, traits::begin(scur), traits::end(scur), count, result, is_local_seg_t(), local_cat_t());
+            (ctx, traits::begin(scur), traits::end(scur), count, result, is_local_seg_t());
          result = r.first;
          count  = r.second;
          if (BOOST_UNLIKELY(!count))
@@ -399,23 +403,22 @@ segduo<OutIter, std::size_t> uninitialized_copy_n_scan
 // Source dispatch: walks the source (read pointer) segments
 //////////////////////////////////////////////////////////////////////////////
 
-template <class AllocTraits, bool Move, class SegIter, class OutIter, class Cat>
+template <class AllocTraits, bool Move, class SegIter, class OutIter>
 OutIter segmented_uninitialized_copy_n_dispatch
    ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SegIter first, std::size_t count, OutIter result, const segmented_iterator_tag &, Cat)
+   , SegIter first, std::size_t count, OutIter result, const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator scur = traits::segment(first);
    local_iterator   lcur = traits::local(first);
 
    while(1) {
       const segduo<OutIter, std::size_t> r = (uninitialized_copy_n_scan<AllocTraits, Move>)
-         (ctx, lcur, traits::end(scur), count, result, is_local_seg_t(), local_cat_t());
+         (ctx, lcur, traits::end(scur), count, result, is_local_seg_t());
       result = r.first;
       count  = r.second;
 
@@ -427,10 +430,10 @@ OutIter segmented_uninitialized_copy_n_dispatch
    return result;
 }
 
-template <class AllocTraits, bool Move, class InIter, class OutIter, class Cat>
+template <class AllocTraits, bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE OutIter segmented_uninitialized_copy_n_dispatch
    ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , InIter first, std::size_t count, OutIter result, const non_segmented_iterator_tag &, const Cat&)
+   , InIter first, std::size_t count, OutIter result, const non_segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<OutIter> dst_traits;
    return (segmented_uninitialized_copy_n_dst_dispatch<AllocTraits, Move>)
@@ -447,7 +450,7 @@ FwdIter segmented_uninitialized_copy_n_impl
    segmented_uninitialized_ctx<AllocTraits> ctx(a);
    segmented_destroy_n_guard<AllocTraits, FwdIter> guard(a, result, ctx.done);
    result = (segmented_uninitialized_copy_n_dispatch<AllocTraits, Move>)
-      (ctx, first, count, result, typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      (ctx, first, count, result, typename traits::is_segmented_iterator());
    guard.release();
    return result;
 }

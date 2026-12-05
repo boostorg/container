@@ -144,7 +144,6 @@ typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::ty
    typedef typename iterator_traits<RAIt>::difference_type difference_type;
    typedef segmented_iterator_traits<RAIt>                 traits;
    typedef typename traits::is_segmented_iterator          is_seg_t;
-   typedef typename iterator_traits<RAIt>::iterator_category cat_t;
    const std::size_t buf_n = segmented_rotate_buffer_size<value_type>::value;
 
    difference_type a = middle - first;
@@ -160,7 +159,7 @@ typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::ty
          //[first, first + a) goes after the next a elements
          (void)(segmented_swap_ranges_bounded)
             ( first, first + a, first + a, unreachable_sentinel_t()
-            , is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
+            , is_seg_t(), is_seg_t(), seg_move_swap_t());
          first += a;
          b -= a;
       }
@@ -168,7 +167,7 @@ typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::ty
          //The b elements at first + a go to first
          (void)(segmented_swap_ranges_bounded)
             ( first, first + b, first + a, unreachable_sentinel_t()
-            , is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
+            , is_seg_t(), is_seg_t(), seg_move_swap_t());
          first += b;
          a -= b;
       }
@@ -189,14 +188,13 @@ typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>:
 {
    typedef segmented_iterator_traits<FwdIt>                 traits;
    typedef typename traits::is_segmented_iterator           is_seg_t;
-   typedef typename iterator_traits<FwdIt>::iterator_category cat_t;
 
    //Until the second part ends for the first time: then first is the new
    //position of the element at the original first
    FwdIt i = middle;
    for(;;) {
       const segduo<FwdIt, FwdIt> r = (segmented_swap_ranges_bounded)
-         (first, middle, i, last, is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
+         (first, middle, i, last, is_seg_t(), is_seg_t(), seg_move_swap_t());
       first = r.first;
       i = r.second;
       if(i == last)
@@ -208,7 +206,7 @@ typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>:
    i = middle;
    while(first != middle) {
       const segduo<FwdIt, FwdIt> r = (segmented_swap_ranges_bounded)
-         (first, middle, i, last, is_seg_t(), is_seg_t(), cat_t(), seg_move_swap_t());
+         (first, middle, i, last, is_seg_t(), is_seg_t(), seg_move_swap_t());
       first = r.first;
       i = r.second;
       if(i == last)

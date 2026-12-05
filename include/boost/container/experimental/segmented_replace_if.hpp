@@ -31,11 +31,11 @@ void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val);
 
 namespace detail_algo {
 
-template <class FwdIt, class Sent, class Pred, class T, class Tag, class Cat>
+template <class FwdIt, class Sent, class Pred, class T, class Tag>
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
 BOOST_CONTAINER_FORCEINLINE
-segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& new_val, Tag, Cat)
+segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& new_val, Tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
@@ -43,16 +43,15 @@ segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& new_va
          *first = new_val;
 }
 
-template <class SegIter, class Pred, class T, class Cat>
+template <class SegIter, class Pred, class T>
 void segmented_replace_if_dispatch
-   (SegIter first, SegIter last, Pred pred, const T& new_val, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, Pred pred, const T& new_val, segmented_iterator_tag)
 {
 
    typedef segmented_iterator_traits<SegIter>  traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator sfirst = traits::segment(first);
    segment_iterator slast  = traits::segment(last);
@@ -62,12 +61,12 @@ void segmented_replace_if_dispatch
    for(;;) {
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      (segmented_replace_if_dispatch)(lb, le, pred, new_val, is_local_seg_t(), local_cat_t());
+      (segmented_replace_if_dispatch)(lb, le, pred, new_val, is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          break;
 
       for(++sfirst; sfirst != slast; ++sfirst)
-         (segmented_replace_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, new_val, is_local_seg_t(), local_cat_t());
+         (segmented_replace_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, new_val, is_local_seg_t());
 
       lb = traits::begin(sfirst);
    }
@@ -83,7 +82,7 @@ void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val)
    typedef segmented_iterator_traits<FwdIt> traits;
    const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_if_dispatch
-      (first, last, pred, n, typename traits::is_segmented_iterator(), typename iterator_traits<FwdIt>::iterator_category());
+      (first, last, pred, n, typename traits::is_segmented_iterator());
 }
 
 } // namespace container

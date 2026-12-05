@@ -38,7 +38,7 @@ BidirOutIter segmented_move_backward(BidirIter first, BidirIter last, BidirOutIt
 {
    typedef segmented_iterator_traits<BidirIter> traits;
    return detail_algo::segmented_copy_backward_dispatch<true>(first, last, d_last,
-      typename traits::is_segmented_iterator(), typename iterator_traits<BidirIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 } // namespace container

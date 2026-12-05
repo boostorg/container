@@ -27,11 +27,6 @@
 
 #include <boost/move/utility_core.hpp>
 
-//Category tag dispatch value-initialises iterator categories and
-//seg_is_ra_iterator tests convertibility between them, but std_fwd.hpp only
-//forward-declares the std tag types, so they must be completed here.
-#include <iterator>
-
 // When defined, segmented algorithms that count elements (e.g. segmented_count,
 // segmented_count_if) will use a branchless counting strategy in their
 // innermost loops, incrementing the count by the boolean result of the
@@ -344,13 +339,47 @@ BOOST_CONTAINER_FORCEINLINE bool seg_srcs_dst_room_at_least
        && static_cast<Diff>(last2 - first2) >= n;
 }
 
-//! True when the iterator's category is (convertible to) random access.
+//////////////////////////////////////////////////////////////////////////////
+// Questions on the iterator category, for enable_if. The std tags are only
+// declared (std_fwd.hpp), so the category is compared with exact matches:
+// no tag object is created and no conversion between tags is checked. The
+// categories of Boost.Iterator iterators are first converted to a std tag.
+//////////////////////////////////////////////////////////////////////////////
+
+template <class It, class Tag>
+struct seg_cat_is
+{
+   static const bool value = dtl::is_same
+      < typename boost::intrusive::get_std_category_from_it<It>::type, Tag>::value;
+};
+
+//! True when the iterator's category is random access.
 template <class It>
 struct seg_is_ra_iterator
 {
-   static const bool value = dtl::is_convertible
-      < typename boost::container::iterator_traits<It>::iterator_category
-      , std::random_access_iterator_tag >::value;
+   static const bool value = seg_cat_is<It, std::random_access_iterator_tag>::value;
+};
+
+//! True when the iterator's category is bidirectional or random access.
+template <class It>
+struct seg_is_bidir_iterator
+{
+   static const bool value = seg_cat_is<It, std::bidirectional_iterator_tag>::value
+                          || seg_is_ra_iterator<It>::value;
+};
+
+//[first, last) is closed by an iterator of the same type, with random access
+template <class It, class Sent>
+struct seg_is_ra_range
+{
+   static const bool value = dtl::is_same<It, Sent>::value && seg_is_ra_iterator<It>::value;
+};
+
+//[first, last) can be walked backwards: last is an iterator of the same type
+template <class It, class Sent>
+struct seg_is_bidir_range
+{
+   static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
 };
 
 //Bound of a segmented destination range: dst_last, an iterator of the range, or
@@ -424,12 +453,12 @@ namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////
 // sent_filter: when [first, last) is closed by a true sentinel
-// (Sent != Iter), segment walkers cannot decompose Sent and bidirectional
-// algorithms cannot step backwards from it; in that case both the iterator
-// category and the segmentation tag are downgraded to
-// (std::forward_iterator_tag, non_segmented_iterator_tag) so that algorithms
-// route through the flat, forward-only path.  When Sent == Iter, the
-// iterator's natural category and segmentation are preserved.
+// (Sent != Iter), segment walkers cannot decompose Sent; in that case the
+// segmentation tag is downgraded to non_segmented_iterator_tag so that
+// algorithms route through the flat path.  When Sent == Iter, the iterator's
+// natural segmentation is preserved. (The category questions
+// seg_is_ra_range and seg_is_bidir_range give the same downgrade for the
+// iterator category.)
 //
 // Used by bidirectional/segmented algorithms (e.g. segmented_partition,
 // segmented_find_last_if) that need a single dispatch point covering both
@@ -439,15 +468,12 @@ namespace detail_algo {
 template <class Iter, class Sent, bool = is_sentinel<Sent, Iter>::value>
 struct sent_filter
 {
-   typedef std::forward_iterator_tag                          cat_t;
    typedef non_segmented_iterator_tag                         seg_t;
 };
 
 template <class Iter>
 struct sent_filter<Iter, Iter, false>
 {
-   typedef typename boost::container::iterator_traits<Iter>
-      ::iterator_category                                     cat_t;
    typedef typename segmented_iterator_traits<Iter>
       ::is_segmented_iterator                                 seg_t;
 };
@@ -536,11 +562,11 @@ struct deepest_local_iterator
 // they make of the final positions; the walk itself is the same.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class Iter2, class Iter2Sent, class BinaryPred, class Iter2Tag, class SrcCat>
+template <class SrcIter, class Sent, class Iter2, class Iter2Sent, class BinaryPred, class Iter2Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<!Iter2Tag::value, segtrio<SrcIter, Iter2, bool> >::type
 segmented_iter2_bounded
-   (SrcIter first1, Sent last1, Iter2 first2, Iter2Sent last2, BinaryPred pred, Iter2Tag, SrcCat)
+   (SrcIter first1, Sent last1, Iter2 first2, Iter2Sent last2, BinaryPred pred, Iter2Tag)
 {
    typedef segtrio<SrcIter, Iter2, bool> result_t;
 
@@ -578,11 +604,11 @@ struct seg_use_memcmp_equal
 template <class RASrcIter, class RAIter2, class Iter2Sent, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
+   < seg_is_ra_iterator<RASrcIter>::value && seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
    , segtrio<RASrcIter, RAIter2, bool> >::type
 segmented_iter2_bounded
    (RASrcIter first1, RASrcIter last1, RAIter2 first2, Iter2Sent last2, BinaryPred,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+    const non_segmented_iterator_tag &)
 {
    typedef segtrio<RASrcIter, RAIter2, bool> result_t;
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
@@ -598,15 +624,13 @@ segmented_iter2_bounded
 
 template <class RASrcIter, class RAIter2, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
-typename iterator_enable_if_tag
-   < RAIter2, std::random_access_iterator_tag
-   , typename algo_enable_if_c
-      < !seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
-      , segtrio<RASrcIter, RAIter2, bool> >::type
-   >::type
+typename algo_enable_if_c
+   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RAIter2>::value
+      && !seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
+   , segtrio<RASrcIter, RAIter2, bool> >::type
 segmented_iter2_bounded
    (RASrcIter first1, RASrcIter last1, RAIter2 first2, RAIter2 last2, BinaryPred pred,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+    const non_segmented_iterator_tag &)
 {
    typedef segtrio<RASrcIter, RAIter2, bool> result_t;
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
@@ -636,10 +660,10 @@ segmented_iter2_bounded
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class SrcIter, class Sent, class SegIter2, class BinaryPred, class SrcCat>
+template <class SrcIter, class Sent, class SegIter2, class BinaryPred>
 segtrio<SrcIter, SegIter2, bool> segmented_iter2_bounded
    (SrcIter first1, Sent last1, SegIter2 first2, SegIter2 last2, BinaryPred pred,
-    segmented_iterator_tag, SrcCat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter2>  iter2_traits;
    typedef typename iter2_traits::local_iterator    iter2_local_iterator;
@@ -659,7 +683,7 @@ segtrio<SrcIter, SegIter2, bool> segmented_iter2_bounded
       const iter2_local_iterator le2 = last_seg ? iter2_traits::local(last2) : iter2_traits::end(sfirst);
       {
          const local_result_t r = (segmented_iter2_bounded)
-            (first1, last1, lb2, le2, pred, iter2_is_local_seg_t(), SrcCat());
+            (first1, last1, lb2, le2, pred, iter2_is_local_seg_t());
          first1 = r.first;
          if(last_seg || BOOST_UNLIKELY(r.third))
             return result_t(first1, iter2_traits::compose(sfirst, r.second), r.third);
@@ -668,7 +692,7 @@ segtrio<SrcIter, SegIter2, bool> segmented_iter2_bounded
       for(++sfirst; sfirst != slast; ++sfirst) {
          const local_result_t r = (segmented_iter2_bounded)
             (first1, last1, iter2_traits::begin(sfirst), iter2_traits::end(sfirst), pred
-            , iter2_is_local_seg_t(), SrcCat());
+            , iter2_is_local_seg_t());
          first1 = r.first;
          if(BOOST_UNLIKELY(r.third))
             return result_t(first1, iter2_traits::compose(sfirst, r.second), true);

@@ -48,22 +48,22 @@ namespace detail_algo {
 // Segmented iter2: loop over iter2 segments, bounded per segment.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class InpIter2, class BinaryPred, class Cat>
+template <class SrcIter, class Sent, class InpIter2, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE segduo<bool, InpIter2> segmented_equal_iter2_dispatch
    (SrcIter first1, Sent last1, InpIter2 first2, BinaryPred pred,
-    const non_segmented_iterator_tag &, Cat)
+    const non_segmented_iterator_tag &)
 {
    //r.third is a constant true for an unbounded iter2, so the result still
    //comes from the source position.
    const segtrio<SrcIter, InpIter2, bool> r = (segmented_iter2_bounded)
-      (first1, last1, first2, unreachable_sentinel_t(), pred, non_segmented_iterator_tag(), Cat());
+      (first1, last1, first2, unreachable_sentinel_t(), pred, non_segmented_iterator_tag());
    return segduo<bool, InpIter2>(r.first == last1, r.second);
 }
 
-template <class SrcIter, class Sent, class SegIter2, class BinaryPred, class Cat>
+template <class SrcIter, class Sent, class SegIter2, class BinaryPred>
 segduo<bool, SegIter2> segmented_equal_iter2_dispatch
    (SrcIter first1, Sent last1, SegIter2 first2, BinaryPred pred,
-    const segmented_iterator_tag &, Cat)
+    const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegIter2>  iter2_traits;
    typedef typename iter2_traits::local_iterator    iter2_local_iterator;
@@ -78,7 +78,7 @@ segduo<bool, SegIter2> segmented_equal_iter2_dispatch
 
    for(;;) {
       const segtrio<SrcIter, iter2_local_iterator, bool> r = (segmented_iter2_bounded)
-         (first1, last1, loc2, iter2_traits::end(seg2), pred, iter2_is_local_seg_t(), Cat());
+         (first1, last1, loc2, iter2_traits::end(seg2), pred, iter2_is_local_seg_t());
       first1 = r.first;
       loc2   = r.second;
       if(BOOST_UNLIKELY(r.third))
@@ -95,28 +95,27 @@ segduo<bool, SegIter2> segmented_equal_iter2_dispatch
 // Source dispatch: walks the source (first1) segments
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class InpIter2, class BinaryPred, class Tag, class Cat>
+template <class SrcIter, class Sent, class InpIter2, class BinaryPred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
    < !Tag::value || is_sentinel<Sent, SrcIter>::value
    , segduo<bool, InpIter2>
    >::type
-segmented_equal_dispatch(SrcIter first1, Sent last1, InpIter2 first2, BinaryPred pred, Tag, Cat)
+segmented_equal_dispatch(SrcIter first1, Sent last1, InpIter2 first2, BinaryPred pred, Tag)
 {
    typedef segmented_iterator_traits<InpIter2> iter2_traits;
    return (segmented_equal_iter2_dispatch)
-      (first1, last1, first2, pred, typename iter2_traits::is_segmented_iterator(), Cat());
+      (first1, last1, first2, pred, typename iter2_traits::is_segmented_iterator());
 }
 
-template <class SegIter, class InpIter2, class BinaryPred, class Cat>
+template <class SegIter, class InpIter2, class BinaryPred>
 segduo<bool, InpIter2> segmented_equal_dispatch
-   (SegIter first1, SegIter last1, InpIter2 first2, BinaryPred pred, segmented_iterator_tag, Cat)
+   (SegIter first1, SegIter last1, InpIter2 first2, BinaryPred pred, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>  traits;
    typedef typename traits::local_iterator     local_iterator;
    typedef typename traits::segment_iterator   segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator       sfirst = traits::segment(first1);
    segment_iterator const slast  = traits::segment(last1);
@@ -128,7 +127,7 @@ segduo<bool, InpIter2> segmented_equal_dispatch
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last1) : traits::end(sfirst);
       segduo<bool, InpIter2> r = (segmented_equal_dispatch)
-         (lb, le, first2, pred, is_local_seg_t(), local_cat_t());
+         (lb, le, first2, pred, is_local_seg_t());
       if(last_seg || BOOST_UNLIKELY(!r.first))
          return r;
 
@@ -136,7 +135,7 @@ segduo<bool, InpIter2> segmented_equal_dispatch
       //sfirst, so the leaf can be specialised for full segments
       for(++sfirst; sfirst != slast; ++sfirst) {
          r = (segmented_equal_dispatch)
-            (traits::begin(sfirst), traits::end(sfirst), r.second, pred, is_local_seg_t(), local_cat_t());
+            (traits::begin(sfirst), traits::end(sfirst), r.second, pred, is_local_seg_t());
          if(BOOST_UNLIKELY(!r.first))
             return r;
       }
@@ -159,37 +158,36 @@ segduo<bool, InpIter2> segmented_equal_dispatch
 // which needs no per-element iter2 bound check at all.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class InpIter2, class Sent2, class BinaryPred, class Tag, class Cat>
+template <class SrcIter, class Sent, class InpIter2, class Sent2, class BinaryPred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
    < !Tag::value || is_sentinel<Sent, SrcIter>::value
    , segduo<bool, InpIter2>
    >::type
 segmented_equal_bounded_dispatch
-   (SrcIter first1, Sent last1, InpIter2 first2, Sent2 last2, BinaryPred pred, Tag, Cat)
+   (SrcIter first1, Sent last1, InpIter2 first2, Sent2 last2, BinaryPred pred, Tag)
 {
    //A true sentinel cannot be decomposed into a segment, so the iter2 walk is
    //downgraded to the flat leaf; sent_filter leaves the natural segmentation
    //in place whenever last2 is an iterator.
    typedef typename sent_filter<InpIter2, Sent2>::seg_t iter2_seg_t;
    const segtrio<SrcIter, InpIter2, bool> r = (segmented_iter2_bounded)
-      (first1, last1, first2, last2, pred, iter2_seg_t(), Cat());
+      (first1, last1, first2, last2, pred, iter2_seg_t());
    //A mismatch and an exhausted iter2 both leave first1 short of last1, so
    //this single comparison covers every reason the walk could have stopped
    //other than a fully consumed source.
    return segduo<bool, InpIter2>(r.first == last1, r.second);
 }
 
-template <class SegIter, class InpIter2, class Sent2, class BinaryPred, class Cat>
+template <class SegIter, class InpIter2, class Sent2, class BinaryPred>
 segduo<bool, InpIter2> segmented_equal_bounded_dispatch
    (SegIter first1, SegIter last1, InpIter2 first2, Sent2 last2, BinaryPred pred,
-    segmented_iterator_tag, Cat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>  traits;
    typedef typename traits::local_iterator     local_iterator;
    typedef typename traits::segment_iterator   segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator       sfirst = traits::segment(first1);
    segment_iterator const slast  = traits::segment(last1);
@@ -201,7 +199,7 @@ segduo<bool, InpIter2> segmented_equal_bounded_dispatch
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last1) : traits::end(sfirst);
       segduo<bool, InpIter2> r = (segmented_equal_bounded_dispatch)
-         (lb, le, first2, last2, pred, is_local_seg_t(), local_cat_t());
+         (lb, le, first2, last2, pred, is_local_seg_t());
       if(last_seg || BOOST_UNLIKELY(!r.first))
          return r;
 
@@ -210,7 +208,7 @@ segduo<bool, InpIter2> segmented_equal_bounded_dispatch
       for(++sfirst; sfirst != slast; ++sfirst) {
          r = (segmented_equal_bounded_dispatch)
             (traits::begin(sfirst), traits::end(sfirst), r.second, last2, pred
-            , is_local_seg_t(), local_cat_t());
+            , is_local_seg_t());
          if(BOOST_UNLIKELY(!r.first))
             return r;
       }
@@ -256,8 +254,7 @@ BOOST_CONTAINER_FORCEINLINE bool segmented_equal_sized_dispatch
       return false;
 
    return detail_algo::segmented_equal_dispatch
-      ( first1, last1, first2, pred, typename traits::is_segmented_iterator()
-      , typename iterator_traits<RAIter1>::iterator_category()).first;
+      ( first1, last1, first2, pred, typename traits::is_segmented_iterator()).first;
 }
 
 template <class InpIter1, class Sent1, class InpIter2, class Sent2, class BinaryPred>
@@ -266,8 +263,7 @@ BOOST_CONTAINER_FORCEINLINE bool segmented_equal_sized_dispatch
 {
    typedef segmented_iterator_traits<InpIter1> traits;
    const segduo<bool, InpIter2> r = (segmented_equal_bounded_dispatch)
-      (first1, last1, first2, last2, pred, typename traits::is_segmented_iterator()
-      , typename iterator_traits<InpIter1>::iterator_category());
+      (first1, last1, first2, last2, pred, typename traits::is_segmented_iterator());
    return r.first && r.second == last2;
 }
 
@@ -282,7 +278,7 @@ bool segmented_equal(InpIter1 first1, Sent last1, InpIter2 first2, BinaryPred pr
 {
    typedef segmented_iterator_traits<InpIter1> traits;
    return detail_algo::segmented_equal_dispatch
-      (first1, last1, first2, pred, typename traits::is_segmented_iterator(), typename iterator_traits<InpIter1>::iterator_category()).first;
+      (first1, last1, first2, pred, typename traits::is_segmented_iterator()).first;
 }
 
 //! Returns \c true if elements in [first1, last1) are equal to the

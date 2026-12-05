@@ -58,11 +58,15 @@ struct segmented_alloc_ref
    {}
 };
 
-template <class AllocTraits, class FwdIter, class Cat>
+//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
+template <class AllocTraits, class FwdIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<FwdIter, std::size_t> destroy_n_scan
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<FwdIter>::value)
+   , segduo<FwdIter, std::size_t> >::type
+destroy_n_scan
    ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
-   , non_segmented_iterator_tag, const Cat &)
+   , non_segmented_iterator_tag)
 {
    for (; count > 0 && first != last; ++first, --count)
       AllocTraits::destroy(ar.a, boost::movelib::iterator_to_raw_pointer(first));
@@ -73,9 +77,10 @@ segduo<FwdIter, std::size_t> destroy_n_scan
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class AllocTraits, class FwdIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<FwdIter, std::size_t> destroy_n_scan
+typename algo_enable_if_c<seg_is_ra_iterator<FwdIter>::value, segduo<FwdIter, std::size_t> >::type
+destroy_n_scan
    ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
-   , non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+   , non_segmented_iterator_tag)
 {
    //count and the segment length are std::size_t (see segmented_destroy_n): no truncation
    const std::size_t len = static_cast<std::size_t>(last - first);
@@ -86,16 +91,15 @@ segduo<FwdIter, std::size_t> destroy_n_scan
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class AllocTraits, class SegIt, class Cat>
+template <class AllocTraits, class SegIt>
 segduo<SegIt, std::size_t> destroy_n_scan
    ( segmented_alloc_ref<AllocTraits> ar, SegIt first, SegIt last, std::size_t count
-   , segmented_iterator_tag, const Cat &)
+   , segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>                                            traits;
    typedef typename traits::local_iterator                                             local_iterator;
    typedef typename traits::segment_iterator                                           segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category                 local_cat_t;
 
    segment_iterator       scur  = traits::segment(first);
    segment_iterator const slast = traits::segment(last);
@@ -108,7 +112,7 @@ segduo<SegIt, std::size_t> destroy_n_scan
       const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
       {
          const segduo<local_iterator, std::size_t> r = (destroy_n_scan)
-            (ar, lb, le, count, is_local_seg_t(), local_cat_t());
+            (ar, lb, le, count, is_local_seg_t());
          count = r.second;
          if (BOOST_UNLIKELY(!count))
             return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
@@ -120,7 +124,7 @@ segduo<SegIt, std::size_t> destroy_n_scan
       //scur, so the leaf can be specialised for full segments
       for (++scur; scur != slast; ++scur) {
          const segduo<local_iterator, std::size_t> r = (destroy_n_scan)
-            (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t(), local_cat_t());
+            (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t());
          count = r.second;
          if (BOOST_UNLIKELY(!count))
             return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
@@ -138,17 +142,16 @@ void segmented_destroy_n_ref
    typedef typename traits::local_iterator    local_iterator;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    const segmented_alloc_ref<AllocTraits> ar(a);
    segment_iterator scur = traits::segment(first);
    count = (destroy_n_scan)
-      (ar, traits::local(first), traits::end(scur), count, is_local_seg_t(), local_cat_t()).second;
+      (ar, traits::local(first), traits::end(scur), count, is_local_seg_t()).second;
 
    while (count) {
       ++scur;
       count = (destroy_n_scan)
-         (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t(), local_cat_t()).second;
+         (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t()).second;
    }
 }
 

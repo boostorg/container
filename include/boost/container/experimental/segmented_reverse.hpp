@@ -32,10 +32,13 @@ namespace container {
 
 namespace detail_algo {
 
-//Same-segment reverse: simply a reverse loop with move-swaps. No segmentation
-template <class BidirIt, class Cat>
+//Same-segment reverse: simply a reverse loop with move-swaps. No segmentation.
+//Random-access iterators use the overload below, if it is enabled.
+template <class BidirIt>
 BOOST_CONTAINER_FORCEINLINE
-void segmented_reverse_dispatch(BidirIt first, BidirIt last, non_segmented_iterator_tag, const Cat &)
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<BidirIt>::value) >::type
+   segmented_reverse_dispatch(BidirIt first, BidirIt last, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    while(first != last && first != --last) {
@@ -93,7 +96,8 @@ BOOST_CONTAINER_FORCEINLINE void seg_reverse_swap_n
 
 template <class RAIter>
 BOOST_CONTAINER_FORCEINLINE
-void segmented_reverse_dispatch(RAIter first, RAIter last, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+typename algo_enable_if_c<seg_is_ra_iterator<RAIter>::value>::type
+   segmented_reverse_dispatch(RAIter first, RAIter last, non_segmented_iterator_tag)
 {
    typedef typename iterator_traits<RAIter>::difference_type difference_type;
    const difference_type pairs = (last - first) / difference_type(2);
@@ -109,10 +113,14 @@ void segmented_reverse_dispatch(RAIter first, RAIter last, non_segmented_iterato
 // At least one side is fully consumed on return.
 //////////////////////////////////////////////
 
-template <class It, class Cat>
+//Random-access iterators use the overload below, if it is enabled
+template <class It>
 BOOST_CONTAINER_FORCEINLINE
-segduo<It, It> segmented_reverse_disjoint_ranges
-   (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag, const Cat &)
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<It>::value)
+   , segduo<It, It> >::type
+   segmented_reverse_disjoint_ranges
+   (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    while (f != f_end && l != l_beg) {
@@ -126,8 +134,9 @@ segduo<It, It> segmented_reverse_disjoint_ranges
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class It>
 BOOST_CONTAINER_FORCEINLINE
-segduo<It, It> segmented_reverse_disjoint_ranges
-   (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+typename algo_enable_if_c<seg_is_ra_iterator<It>::value, segduo<It, It> >::type
+   segmented_reverse_disjoint_ranges
+   (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag)
 {
    typedef typename iterator_traits<It>::difference_type difference_type;
 
@@ -140,16 +149,14 @@ segduo<It, It> segmented_reverse_disjoint_ranges
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class It, class Cat>
-segduo<It, It> segmented_reverse_disjoint_ranges(It f, It f_end, It l_beg, It l, segmented_iterator_tag, const Cat&)
+template <class It>
+segduo<It, It> segmented_reverse_disjoint_ranges(It f, It f_end, It l_beg, It l, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<It>        traits;
    typedef typename traits::segment_iterator    segment_iterator;
    typedef typename traits::local_iterator      local_iterator;
    typedef typename segmented_iterator_traits
       <local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits
-      <local_iterator>::iterator_category       local_cat_t;
 
    //Nothing to swap here if a range is empty
    if (BOOST_UNLIKELY(f == f_end || l == l_beg))
@@ -168,7 +175,7 @@ segduo<It, It> segmented_reverse_disjoint_ranges(It f, It f_end, It l_beg, It l,
       const local_iterator li_beg = (ls == ls_beg) ? traits::local(l_beg) : traits::begin(ls);
       {
          const segduo<local_iterator, local_iterator> r =
-            segmented_reverse_disjoint_ranges(fi, fi_end, li_beg, li, is_local_seg_t(), local_cat_t());
+            segmented_reverse_disjoint_ranges(fi, fi_end, li_beg, li, is_local_seg_t());
          fi = r.first;
          li = r.second;
       }
@@ -190,16 +197,14 @@ segduo<It, It> segmented_reverse_disjoint_ranges(It f, It f_end, It l_beg, It l,
    return segduo<It, It>(traits::compose(fs, fi), traits::compose(ls, li));
 }
 
-template <class SegIt, class Cat>
-void segmented_reverse_dispatch(SegIt first, SegIt last, segmented_iterator_tag, const Cat &)
+template <class SegIt>
+void segmented_reverse_dispatch(SegIt first, SegIt last, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>     traits;
    typedef typename traits::segment_iterator    segment_iterator;
    typedef typename traits::local_iterator      local_iterator;
    typedef typename segmented_iterator_traits
       <local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits
-      <local_iterator>::iterator_category       local_cat_t;
 
    segment_iterator sf = traits::segment(first);
    segment_iterator sl = traits::segment(last);
@@ -211,7 +216,7 @@ void segmented_reverse_dispatch(SegIt first, SegIt last, segmented_iterator_tag,
       const local_iterator l_beg = traits::begin(sl);
 
       const segduo<local_iterator, local_iterator> r =
-         segmented_reverse_disjoint_ranges(f_loc, f_end, l_beg, l_loc, is_local_seg_t(), local_cat_t());
+         segmented_reverse_disjoint_ranges(f_loc, f_end, l_beg, l_loc, is_local_seg_t());
       f_loc = r.first;
       l_loc = r.second;
 
@@ -227,7 +232,7 @@ void segmented_reverse_dispatch(SegIt first, SegIt last, segmented_iterator_tag,
       }
    }
 
-   segmented_reverse_dispatch(f_loc, l_loc, is_local_seg_t(), local_cat_t());
+   segmented_reverse_dispatch(f_loc, l_loc, is_local_seg_t());
 }
 
 } // namespace detail_algo
@@ -242,8 +247,7 @@ void segmented_reverse(BidirIter first, BidirIter last)
    typedef segmented_iterator_traits<BidirIter> traits;
    detail_algo::segmented_reverse_dispatch
       ( first, last
-      , typename traits::is_segmented_iterator()
-      , typename iterator_traits<BidirIter>::iterator_category());
+      , typename traits::is_segmented_iterator());
 }
 
 } // namespace container

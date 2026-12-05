@@ -40,7 +40,7 @@ namespace detail_algo {
 
 template <class FwdIt, class Sent, class OutIter, class Pred>
 BOOST_CONTAINER_FORCEINLINE
-OutIter partition_scan(FwdIt first, Sent last, OutIter result, Pred pred, non_segmented_iterator_tag, const std::forward_iterator_tag &)
+OutIter partition_scan(FwdIt first, Sent last, OutIter result, Pred pred, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first) {
@@ -52,15 +52,14 @@ OutIter partition_scan(FwdIt first, Sent last, OutIter result, Pred pred, non_se
    return result;
 }
 
-template <class SegIt, class OutIter, class Pred, class Cat>
-OutIter partition_scan(SegIt first, SegIt last, OutIter result, Pred pred, segmented_iterator_tag, const Cat &)
+template <class SegIt, class OutIter, class Pred>
+OutIter partition_scan(SegIt first, SegIt last, OutIter result, Pred pred, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
 
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
    segment_iterator scur  = traits::segment(first);
    segment_iterator slast = traits::segment(last);
    local_iterator   lcur  = traits::local(first);
@@ -68,26 +67,28 @@ OutIter partition_scan(SegIt first, SegIt last, OutIter result, Pred pred, segme
    for(;;) {
       const bool last_seg = scur == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
-      result = partition_scan(lcur, le, result, pred, is_local_seg_t(), local_cat_t());
+      result = partition_scan(lcur, le, result, pred, is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          return result;
 
       for(++scur; scur != slast; ++scur)
-         result = partition_scan(traits::begin(scur), traits::end(scur), result, pred, is_local_seg_t(), local_cat_t());
+         result = partition_scan(traits::begin(scur), traits::end(scur), result, pred, is_local_seg_t());
 
       lcur = traits::begin(scur);
    }
 }
 
+//Forward iterators, or a range closed by a sentinel
 template <class FwdIt, class Sent, class Pred, class Tag>
-FwdIt segmented_partition_dispatch(FwdIt first, Sent last, Pred pred, bool, Tag tag, const std::forward_iterator_tag &cat)
+typename algo_enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
+   segmented_partition_dispatch(FwdIt first, Sent last, Pred pred, bool, Tag tag)
 {
    first = (segmented_find_if_not)(first, last, pred);
    if (first == last)
       return first;
    FwdIt next = first;
    ++next;
-   return (partition_scan)(next, last, first, pred, tag, cat);
+   return (partition_scan)(next, last, first, pred, tag);
 }
 
 //////////////////////////////////////////////
@@ -106,7 +107,8 @@ FwdIt segmented_partition_dispatch(FwdIt first, Sent last, Pred pred, bool, Tag 
 // enters with a literal false, so the flat path folds the extra branch away.
 template <class BidirIt, class Pred>
 BOOST_CONTAINER_FORCEINLINE
-BidirIt segmented_partition_dispatch(BidirIt first, BidirIt last, Pred pred, bool pending, non_segmented_iterator_tag, const std::bidirectional_iterator_tag&)
+typename algo_enable_if_c<seg_is_bidir_iterator<BidirIt>::value, BidirIt>::type
+   segmented_partition_dispatch(BidirIt first, BidirIt last, Pred pred, bool pending, non_segmented_iterator_tag)
 {
    if (pending) {
       do {
@@ -138,10 +140,10 @@ BidirIt segmented_partition_dispatch(BidirIt first, BidirIt last, Pred pred, boo
 // Returns segtrio with the final positions of f and l plus the `pending` state
 // described above. // At least one side is fully consumed on return.
 
-template <class It, class Pred, class Cat>
+template <class It, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<It, It, bool> partition_disjoint_bidir_ranges
-   (It f, It const f_end, It const l_beg, It l, Pred pred, bool pending, non_segmented_iterator_tag, const Cat &)
+   (It f, It const f_end, It const l_beg, It l, Pred pred, bool pending, non_segmented_iterator_tag)
 {
    if (pending) {
       do {
@@ -176,17 +178,15 @@ segtrio<It, It, bool> partition_disjoint_bidir_ranges
    return segtrio<It, It, bool>(f, l, true);
 }
 
-template <class It, class Pred, class Cat>
+template <class It, class Pred>
 segtrio<It, It, bool> partition_disjoint_bidir_ranges
-   (It f, It f_end, It l_beg, It l, Pred pred, bool pending, segmented_iterator_tag, const Cat&)
+   (It f, It f_end, It l_beg, It l, Pred pred, bool pending, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<It>        traits;
    typedef typename traits::segment_iterator    segment_iterator;
    typedef typename traits::local_iterator      local_iterator;
    typedef typename segmented_iterator_traits
       <local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits
-      <local_iterator>::iterator_category       local_cat_t;
 
    if (BOOST_UNLIKELY(f == f_end || l == l_beg))
       return segtrio<It, It, bool>(f, l, pending);
@@ -204,7 +204,7 @@ segtrio<It, It, bool> partition_disjoint_bidir_ranges
       const local_iterator li_beg = (ls == ls_beg) ? traits::local(l_beg) : traits::begin(ls);
       {
          const segtrio<local_iterator, local_iterator, bool> r =
-            partition_disjoint_bidir_ranges(fi, fi_end, li_beg, li, pred, pending, is_local_seg_t(), local_cat_t());
+            partition_disjoint_bidir_ranges(fi, fi_end, li_beg, li, pred, pending, is_local_seg_t());
          fi = r.first;
          li = r.second;
          pending = r.third;
@@ -229,13 +229,13 @@ segtrio<It, It, bool> partition_disjoint_bidir_ranges
 }
 
 template <class SegIt, class Pred>
-SegIt segmented_partition_dispatch(SegIt first, SegIt last, Pred pred, bool pending, segmented_iterator_tag, const std::bidirectional_iterator_tag&)
+typename algo_enable_if_c<seg_is_bidir_iterator<SegIt>::value, SegIt>::type
+   segmented_partition_dispatch(SegIt first, SegIt last, Pred pred, bool pending, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator sf = traits::segment(first);
    segment_iterator sl = traits::segment(last);
@@ -247,7 +247,7 @@ SegIt segmented_partition_dispatch(SegIt first, SegIt last, Pred pred, bool pend
       const local_iterator l_beg = traits::begin(sl);
       {
          const segtrio<local_iterator, local_iterator, bool> r =
-            partition_disjoint_bidir_ranges(f_loc, f_end, l_beg, l_loc, pred, pending, is_local_seg_t(), local_cat_t());
+            partition_disjoint_bidir_ranges(f_loc, f_end, l_beg, l_loc, pred, pending, is_local_seg_t());
          f_loc = r.first;
          l_loc = r.second;
          pending = r.third;
@@ -267,7 +267,7 @@ SegIt segmented_partition_dispatch(SegIt first, SegIt last, Pred pred, bool pend
       }
    }
 
-   return traits::compose(sf, segmented_partition_dispatch(f_loc, l_loc, pred, pending, is_local_seg_t(), local_cat_t()));
+   return traits::compose(sf, segmented_partition_dispatch(f_loc, l_loc, pred, pending, is_local_seg_t()));
 }
 
 } // namespace detail_algo
@@ -286,8 +286,7 @@ FwdIt segmented_partition(FwdIt first, Sent last, Pred pred)
 
    return detail_algo::segmented_partition_dispatch
       ( first, last, pred, false
-      , typename sf::seg_t()
-      , typename sf::cat_t());
+      , typename sf::seg_t());
 }
 
 } // namespace container

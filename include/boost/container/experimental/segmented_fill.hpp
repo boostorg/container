@@ -32,25 +32,24 @@ void segmented_fill(FwdIt first, Sent last, const T& value);
 
 namespace detail_algo {
 
-template <class FwdIt, class Sent, class T, class Tag, class Cat>
+template <class FwdIt, class Sent, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
-segmented_fill_range(FwdIt first, Sent last, const T& value, Tag, Cat)
+segmented_fill_range(FwdIt first, Sent last, const T& value, Tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
       *first = value;
 }
 
-template <class SegIter, class T, class Cat>
+template <class SegIter, class T>
 void segmented_fill_range
-   (SegIter first, SegIter last, const T& value, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, const T& value, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>   traits;
    typedef typename traits::local_iterator      local_iterator;
    typedef typename traits::segment_iterator    segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator sfirst = traits::segment(first);
    segment_iterator slast  = traits::segment(last);
@@ -60,23 +59,23 @@ void segmented_fill_range
    for(;;) {
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      (segmented_fill_range)(lb, le, value, is_local_seg_t(), local_cat_t());
+      (segmented_fill_range)(lb, le, value, is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          break;
 
       for(++sfirst; sfirst != slast; ++sfirst)
-         (segmented_fill_range)(traits::begin(sfirst), traits::end(sfirst), value, is_local_seg_t(), local_cat_t());
+         (segmented_fill_range)(traits::begin(sfirst), traits::end(sfirst), value, is_local_seg_t());
 
       lb = traits::begin(sfirst);
    }
 }
 
-template <class FwdIt, class Sent, class T, class Cat>
+template <class FwdIt, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
-void segmented_fill_dispatch(FwdIt first, Sent last, const T& value, const Cat &)
+void segmented_fill_dispatch(FwdIt first, Sent last, const T& value)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
-   (segmented_fill_range)(first, last, value, typename traits::is_segmented_iterator(), Cat());
+   (segmented_fill_range)(first, last, value, typename traits::is_segmented_iterator());
 }
 
 } // namespace detail_algo
@@ -93,8 +92,7 @@ void segmented_fill(FwdIt first, Sent last, const T& value)
    typedef segmented_iterator_traits<FwdIt> traits;
    const typename detail_algo::seg_local_value<T>::type v = value;
    (detail_algo::segmented_fill_range)( first, last, v
-                                      , typename traits::is_segmented_iterator()
-                                      , typename iterator_traits<FwdIt>::iterator_category());
+                                      , typename traits::is_segmented_iterator());
 }
 
 } // namespace container

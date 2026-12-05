@@ -35,8 +35,7 @@ FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
    const typename detail_algo::seg_local_value<T>::type v = value;
    first = detail_algo::segmented_find_dispatch
       (first, last, v
-      , typename traits::is_segmented_iterator()
-      , typename iterator_traits<FwdIt>::iterator_category());
+      , typename traits::is_segmented_iterator());
 
    if(first == last)
       return first;
@@ -46,8 +45,7 @@ FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
 
    return detail_algo::segmented_remove_copy_dispatch<true>
       (next, last, first, v,
-       typename traits::is_segmented_iterator(),
-       typename iterator_traits<FwdIt>::iterator_category());
+       typename traits::is_segmented_iterator());
 }
 
 } // namespace container

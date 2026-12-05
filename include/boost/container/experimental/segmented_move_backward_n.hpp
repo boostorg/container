@@ -42,7 +42,7 @@ BidirOutIter segmented_move_backward_n(BidirIter last, Size count, BidirOutIter 
       return d_last;
    //See segmented_copy_backward_n for the conversion to std::size_t
    return detail_algo::segmented_copy_backward_n_dispatch<true>(last, static_cast<std::size_t>(count), d_last,
-      typename traits::is_segmented_iterator(), typename iterator_traits<BidirIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 } // namespace container

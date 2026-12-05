@@ -32,12 +32,12 @@ F segmented_for_each(InpIter first, Sent last, F f);
 
 namespace detail_algo {
 
-template <class InpIter, class Sent, class F, class Tag, class Cat>
+template <class InpIter, class Sent, class F, class Tag>
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, InpIter>::value, F>::type
 BOOST_CONTAINER_FORCEINLINE
 segmented_for_each_dispatch
-   (InpIter first, Sent last, F f, Tag, Cat)
+   (InpIter first, Sent last, F f, Tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
@@ -45,15 +45,14 @@ segmented_for_each_dispatch
    return f;
 }
 
-template <class SegIter, class F, class Cat>
+template <class SegIter, class F>
 F segmented_for_each_dispatch
-   (SegIter first, SegIter last, F f, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, F f, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::local_iterator    local_iterator;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator sfirst = traits::segment(first);
    segment_iterator slast  = traits::segment(last);
@@ -63,11 +62,11 @@ F segmented_for_each_dispatch
    for(;;) {
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      f = (segmented_for_each_dispatch)(lb, le, boost::move(f), is_local_seg_t(), local_cat_t());
+      f = (segmented_for_each_dispatch)(lb, le, boost::move(f), is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          return boost::move(f);
       for(++sfirst; sfirst != slast; ++sfirst)
-         f = (segmented_for_each_dispatch)(traits::begin(sfirst), traits::end(sfirst), boost::move(f), is_local_seg_t(), local_cat_t());
+         f = (segmented_for_each_dispatch)(traits::begin(sfirst), traits::end(sfirst), boost::move(f), is_local_seg_t());
       lb = traits::begin(sfirst);
    }
 }
@@ -84,7 +83,7 @@ F segmented_for_each(InpIter first, Sent last, F f)
 {
    typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_for_each_dispatch
-      (first, last, boost::move(f), typename traits::is_segmented_iterator(), typename iterator_traits<InpIter>::iterator_category());
+      (first, last, boost::move(f), typename traits::is_segmented_iterator());
 }
 
 } // namespace container

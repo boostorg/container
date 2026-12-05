@@ -78,10 +78,11 @@ namespace detail_algo {
 // run the previous verify abandoned.
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class LocalIter, class Size, class T>
-segtrio<bool, Size, LocalIter> search_n_scan_segment
+typename algo_enable_if_c<seg_is_ra_iterator<LocalIter>::value, segtrio<bool, Size, LocalIter> >::type
+search_n_scan_segment
    (LocalIter lcur, LocalIter const lend,
     Size consecutive, Size count, const T& BOOST_RESTRICT value,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+    const non_segmented_iterator_tag &)
 {
    typedef segtrio<bool, Size, LocalIter> result_t;
    typedef typename iterator_traits<LocalIter>::difference_type difference_type;
@@ -259,13 +260,13 @@ search_n_not_found(FwdIt end, Sent) { return end; }
 // the real-sentinel (top-level) cases with one body. The only behavioral
 // difference -- the initial value of "match_start" -- is folded into the
 // search_n_init_match_start helper above.
-template <class LocalIter, class Sent, class Size, class T, class Tag, class Cat>
+template <class LocalIter, class Sent, class Size, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<!Tag::value || is_sentinel<Sent, LocalIter>::value,
                           segtrio<bool, Size, LocalIter> >::type
 search_n_scan_segment
    (LocalIter lcur, Sent lend,
-    Size consecutive, Size count, const T& BOOST_RESTRICT value, Tag, Cat)
+    Size consecutive, Size count, const T& BOOST_RESTRICT value, Tag)
 {
    typedef segtrio<bool, Size, LocalIter> result_t;
 
@@ -292,17 +293,16 @@ search_n_scan_segment
 // that every level of segmentation is exploited and the innermost level
 // gets the RA fast path.  Cross-segment state (consecutive count and
 // match_start) is threaded through the segtrio result.
-template <class SegIter, class Size, class T, class Cat>
+template <class SegIter, class Size, class T>
 segtrio<bool, Size, SegIter> search_n_scan_segment
    (SegIter first, SegIter last,
     Size consecutive, Size count, const T& BOOST_RESTRICT value,
-    segmented_iterator_tag, Cat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>     traits;
    typedef typename traits::segment_iterator      segment_iterator;
    typedef typename traits::local_iterator        local_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    typedef segtrio<bool, Size, local_iterator>  sub_result_t;
    typedef segtrio<bool, Size, SegIter>         result_t;
@@ -320,7 +320,7 @@ segtrio<bool, Size, SegIter> search_n_scan_segment
       const local_iterator lend = last_seg ? traits::local(last) : traits::end(scur);
       {
          const sub_result_t r = search_n_scan_segment(lb, lend,
-                                  consecutive, count, value, is_local_seg_t(), local_cat_t());
+                                  consecutive, count, value, is_local_seg_t());
          consecutive = r.second;
          if(r.third != lend)
             match_start = traits::compose(scur, r.third);
@@ -335,7 +335,7 @@ segtrio<bool, Size, SegIter> search_n_scan_segment
       for(++scur; scur != slast; ++scur) {
          const local_iterator mend = traits::end(scur);
          const sub_result_t r = search_n_scan_segment(traits::begin(scur), mend,
-                                  consecutive, count, value, is_local_seg_t(), local_cat_t());
+                                  consecutive, count, value, is_local_seg_t());
          consecutive = r.second;
          if(r.third != mend)
             match_start = traits::compose(scur, r.third);
@@ -351,18 +351,19 @@ segtrio<bool, Size, SegIter> search_n_scan_segment
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class FwdIt, class Size>
 BOOST_CONTAINER_FORCEINLINE
-bool search_n_range_shorter_than
-   (FwdIt first, FwdIt last, Size count, const std::random_access_iterator_tag &)
+typename algo_enable_if_c<seg_is_ra_iterator<FwdIt>::value, bool>::type
+search_n_range_shorter_than
+   (FwdIt first, FwdIt last, Size count)
 {
    typedef typename iterator_traits<FwdIt>::difference_type difference_type;
    return (last - first) < static_cast<difference_type>(count);
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class FwdIt, class Sent, class Size, class Cat>
+template <class FwdIt, class Sent, class Size>
 BOOST_CONTAINER_FORCEINLINE
 bool search_n_range_shorter_than
-   (FwdIt, Sent, Size, Cat)
+   (FwdIt, Sent, Size)
 {
    return false;
 }
@@ -371,13 +372,13 @@ bool search_n_range_shorter_than
 //
 // Generic fallback: delegates to the recursive walker via search_n_scan_segment
 // and unwraps the segtrio.
-template <class FwdIt, class Sent, class Size, class T, class Tag, class Cat>
+template <class FwdIt, class Sent, class Size, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 FwdIt search_n_top_dispatch
-   (FwdIt first, Sent last, Size count, const T& BOOST_RESTRICT value, Tag tag, Cat cat)
+   (FwdIt first, Sent last, Size count, const T& BOOST_RESTRICT value, Tag tag)
 {
    const segtrio<bool, Size, FwdIt> r = search_n_scan_segment
-      (first, last, (Size)0, count, value, tag, cat);
+      (first, last, (Size)0, count, value, tag);
    if (r.first)
       return r.third;
    return search_n_not_found(r.third, last);
@@ -400,9 +401,10 @@ FwdIt search_n_top_dispatch
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class FwdIt, class Size, class T>
 BOOST_CONTAINER_FORCEINLINE
-FwdIt search_n_top_dispatch
+typename algo_enable_if_c<seg_is_ra_iterator<FwdIt>::value, FwdIt>::type
+search_n_top_dispatch
    (FwdIt first, const FwdIt last, Size count, const T& BOOST_RESTRICT value,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+    const non_segmented_iterator_tag &)
 {
    typedef typename iterator_traits<FwdIt>::difference_type difference_type;
    const difference_type dcount = static_cast<difference_type>(count);
@@ -473,14 +475,13 @@ inline FwdIt segmented_search_n
 {
    typedef segmented_iterator_traits<FwdIt> traits;
    typedef typename traits::is_segmented_iterator              is_seg_t;
-   typedef typename iterator_traits<FwdIt>::iterator_category  cat_t;
 
    if (BOOST_UNLIKELY(count <= 0))
       return first;
    else if (count == 1) {
-      return detail_algo::segmented_find_dispatch(first, last, value, is_seg_t(), cat_t());
+      return detail_algo::segmented_find_dispatch(first, last, value, is_seg_t());
    }
-   else if (BOOST_UNLIKELY(detail_algo::search_n_range_shorter_than(first, last, count, cat_t())))
+   else if (BOOST_UNLIKELY(detail_algo::search_n_range_shorter_than(first, last, count)))
       //Only true for same-typed random-access iterators, so this returns "last"
       return detail_algo::search_n_not_found(first, last);
    else {
@@ -489,7 +490,7 @@ inline FwdIt segmented_search_n
       // is dead because there is no next segment). Otherwise (segmented,
       // forward-only, sentinel) the generic overload delegates to
       // search_n_scan_segment + segtrio unwrap.
-      return detail_algo::search_n_top_dispatch(first, last, count, value, is_seg_t(), cat_t());
+      return detail_algo::search_n_top_dispatch(first, last, count, value, is_seg_t());
    }
 }
 

@@ -217,9 +217,10 @@ segduo<SegDstIter, std::size_t> segmented_copy_n_dst_dispatch
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> copy_n_scan
+typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segduo<OutIter, std::size_t> >::type
+copy_n_scan
    ( InIter first, InIter last, std::size_t count
-   , OutIter result, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+   , OutIter result, non_segmented_iterator_tag)
 {
    //count and the segment length are std::size_t (see segmented_copy_n): no truncation
    const std::size_t range_sz = static_cast<std::size_t>(last - first);
@@ -232,25 +233,28 @@ segduo<OutIter, std::size_t> copy_n_scan
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <bool Move, class InIter, class OutIter, class Cat>
+//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
+template <bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> copy_n_scan
-   (InIter first, InIter last, std::size_t count, OutIter result, non_segmented_iterator_tag, const Cat &)
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<InIter>::value)
+   , segduo<OutIter, std::size_t> >::type
+copy_n_scan
+   (InIter first, InIter last, std::size_t count, OutIter result, non_segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<OutIter> dst_traits;
    return (segmented_copy_n_dst_dispatch<Move>)
       (first, last, count, result, typename dst_traits::is_segmented_iterator());
 }
 
-template <bool Move, class SegIt, class OutIter, class Cat>
+template <bool Move, class SegIt, class OutIter>
 segduo<OutIter, std::size_t> copy_n_scan
-   (SegIt first, SegIt last, std::size_t count, OutIter result, segmented_iterator_tag, const Cat &)
+   (SegIt first, SegIt last, std::size_t count, OutIter result, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>                                            traits;
    typedef typename traits::local_iterator                                             local_iterator;
    typedef typename traits::segment_iterator                                           segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category                 local_cat_t;
    typedef segduo<OutIter, std::size_t>                                                result_t;
 
    segment_iterator scur  = traits::segment(first);
@@ -262,7 +266,7 @@ segduo<OutIter, std::size_t> copy_n_scan
       const bool last_seg = scur == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
       {
-         const result_t r = (copy_n_scan<Move>)(lcur, le, count, result, is_local_seg_t(), local_cat_t());
+         const result_t r = (copy_n_scan<Move>)(lcur, le, count, result, is_local_seg_t());
          result = r.first;
          count  = r.second;
       }
@@ -273,7 +277,7 @@ segduo<OutIter, std::size_t> copy_n_scan
       //Middle segments keep their own call site: begin/end both come from
       //scur, so the leaf can be specialised for full segments
       for (++scur; scur != slast; ++scur) {
-         const result_t r = (copy_n_scan<Move>)(traits::begin(scur), traits::end(scur), count, result, is_local_seg_t(), local_cat_t());
+         const result_t r = (copy_n_scan<Move>)(traits::begin(scur), traits::end(scur), count, result, is_local_seg_t());
          result = r.first;
          count  = r.second;
          if (BOOST_UNLIKELY(!count))
@@ -288,15 +292,14 @@ segduo<OutIter, std::size_t> copy_n_scan
 // Source dispatch: walks the source (read pointer) segments
 //////////////////////////////////////////////////////////////////////////////
 
-template <bool Move, class SegIter, class OutIter, class Cat>
+template <bool Move, class SegIter, class OutIter>
 OutIter segmented_copy_n_dispatch
-   (SegIter first, std::size_t count, OutIter result, const segmented_iterator_tag &, Cat)
+   (SegIter first, std::size_t count, OutIter result, const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    if(BOOST_UNLIKELY(!count)) return result;
 
@@ -304,7 +307,7 @@ OutIter segmented_copy_n_dispatch
    local_iterator   lcur = traits::local(first);
 
    while(1) {
-      const segduo<OutIter, std::size_t> r = (copy_n_scan<Move>)(lcur, traits::end(scur), count, result, is_local_seg_t(), local_cat_t());
+      const segduo<OutIter, std::size_t> r = (copy_n_scan<Move>)(lcur, traits::end(scur), count, result, is_local_seg_t());
       result = r.first;
       count  = r.second;
 
@@ -316,9 +319,9 @@ OutIter segmented_copy_n_dispatch
    return result;
 }
 
-template <bool Move, class InIter, class OutIter, class Cat>
+template <bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE OutIter segmented_copy_n_dispatch
-   (InIter first, std::size_t count, OutIter result, const non_segmented_iterator_tag &, const Cat&)
+   (InIter first, std::size_t count, OutIter result, const non_segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<OutIter> dst_traits;
    return (segmented_copy_n_dst_dispatch<Move>)
@@ -342,7 +345,7 @@ OutIter segmented_copy_n(InIter first, Size count, OutIter result)
    //A valid count is not bigger than the range, so it fits in std::size_t. The internal
    //functions use only std::size_t: a segment length converted to a narrower Size is truncated.
    return detail_algo::segmented_copy_n_dispatch<false>(first, static_cast<std::size_t>(count), result,
-      typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 } // namespace container

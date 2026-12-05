@@ -36,7 +36,7 @@ OutIter segmented_move(InIter first, Sent last, OutIter result)
 {
    typedef segmented_iterator_traits<InIter> traits;
    return detail_algo::segmented_copy_dispatch<true>(first, last, result,
-      typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 //! Moves the elements of [first, last) to [dst_first, dst_last) until one
@@ -54,7 +54,7 @@ std::pair<InIter, OutIter> segmented_move(InIter first, Sent last, OutIter dst_f
 {
    typedef detail_algo::sent_filter<InIter, Sent> filter_t;
    const segduo<InIter, OutIter> r = detail_algo::segmented_copy_bounded<true>
-      (first, last, dst_first, dst_last, typename filter_t::seg_t(), typename filter_t::cat_t());
+      (first, last, dst_first, dst_last, typename filter_t::seg_t());
    return std::pair<InIter, OutIter>(r.first, r.second);
 }
 

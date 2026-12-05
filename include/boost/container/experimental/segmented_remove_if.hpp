@@ -34,8 +34,7 @@ FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
    typedef segmented_iterator_traits<FwdIt> traits;
    first = detail_algo::segmented_find_if_dispatch
       (first, last, pred
-      , typename traits::is_segmented_iterator()
-      , typename iterator_traits<FwdIt>::iterator_category());
+      , typename traits::is_segmented_iterator());
 
    if(first == last)
       return first;
@@ -45,8 +44,7 @@ FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
 
    return detail_algo::segmented_remove_copy_if_dispatch<true>
       (next, last, first, pred,
-       typename traits::is_segmented_iterator(),
-       typename iterator_traits<FwdIt>::iterator_category());
+       typename traits::is_segmented_iterator());
 }
 
 } // namespace container

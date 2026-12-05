@@ -60,10 +60,12 @@ class wrapped_iterator
    Iterator m_it;
 
    typedef typename detail_algo::wrapped_iter_category<Category, Iterator>::type cat_t;
-   static const bool is_bidirectional = dtl::is_convertible
-      <const cat_t*, const std::bidirectional_iterator_tag*>::value;
-   static const bool is_random_access = dtl::is_convertible
-      <const cat_t*, const std::random_access_iterator_tag*>::value;
+   //Exact matches: the std tags can be incomplete types
+   typedef typename boost::intrusive::get_std_category_from_tag<cat_t>::type std_cat_t;
+   static const bool is_random_access = dtl::is_same
+      <std_cat_t, std::random_access_iterator_tag>::value;
+   static const bool is_bidirectional = is_random_access || dtl::is_same
+      <std_cat_t, std::bidirectional_iterator_tag>::value;
 
 public:
    typedef typename iterator_traits<Iterator>::value_type      value_type;

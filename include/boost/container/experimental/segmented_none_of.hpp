@@ -31,11 +31,11 @@ bool segmented_none_of(InpIter first, Sent last, Pred pred);
 
 namespace detail_algo {
 
-template <class InpIter, class Sent, class Pred, class Tag, class Cat>
+template <class InpIter, class Sent, class Pred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, InpIter>::value, bool>::type
-segmented_none_of_dispatch(InpIter first, Sent last, Pred pred, Tag, Cat)
+segmented_none_of_dispatch(InpIter first, Sent last, Pred pred, Tag)
 {
    BOOST_CONTAINER_UNROLL(4)
    for(; first != last; ++first)
@@ -44,15 +44,14 @@ segmented_none_of_dispatch(InpIter first, Sent last, Pred pred, Tag, Cat)
    return true;
 }
 
-template <class SegIter, class Pred, class Cat>
+template <class SegIter, class Pred>
 bool segmented_none_of_dispatch
-   (SegIter first, SegIter last, Pred pred, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, Pred pred, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::local_iterator    local_iterator;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator       sfirst = traits::segment(first);
    const segment_iterator slast  = traits::segment(last);
@@ -63,7 +62,7 @@ bool segmented_none_of_dispatch
       //Partial segments (first and last) share this call site
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      if(!(segmented_none_of_dispatch)(lb, le, pred, is_local_seg_t(), local_cat_t()))
+      if(!(segmented_none_of_dispatch)(lb, le, pred, is_local_seg_t()))
          return false;
       if(BOOST_UNLIKELY(last_seg))
          return true;
@@ -71,7 +70,7 @@ bool segmented_none_of_dispatch
       //Middle segments keep their own call site: begin/end both come from
       //sfirst, so the leaf can be specialised for full segments
       for (++sfirst; sfirst != slast; ++sfirst) {
-         if(!(segmented_none_of_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, is_local_seg_t(), local_cat_t()))
+         if(!(segmented_none_of_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, is_local_seg_t()))
             return false;
       }
       lb = traits::begin(sfirst);
@@ -88,7 +87,7 @@ bool segmented_none_of(InpIter first, Sent last, Pred pred)
 {
    typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_none_of_dispatch
-      (first, last, pred, typename traits::is_segmented_iterator(), typename iterator_traits<InpIter>::iterator_category());
+      (first, last, pred, typename traits::is_segmented_iterator());
 }
 
 } // namespace container

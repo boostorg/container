@@ -44,13 +44,14 @@ namespace detail_algo {
 // destination-full check is optimised away.
 //////////////////////////////////////////////////////////////////////////////
 
+//Loop of the non-segmented destination. The random-access overload also
+//calls it for the elements that remain after the blocks.
 template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
-          class Comp, class DstTag, class SrcCat>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!DstTag::value, segquartet<Iter1, Iter2, DstIter, bool> >::type
-set_intersection_dst_bounded
+          class Comp>
+BOOST_CONTAINER_FORCEINLINE segquartet<Iter1, Iter2, DstIter, bool>
+set_intersection_dst_bounded_loop
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
-    DstIter dst_first, DstSent dst_last, Comp comp, bool carry, DstTag, SrcCat)
+    DstIter dst_first, DstSent dst_last, Comp comp, bool carry)
 {
    //carry: *first1 and *first2 are equivalent (compared by the previous call,
    //which stopped because its destination was full).  The caller gives a carry
@@ -71,6 +72,18 @@ set_intersection_dst_bounded
       }
    }
    return segquartet<Iter1, Iter2, DstIter, bool>(first1, first2, dst_first, carry);
+}
+
+template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
+          class Comp, class DstTag>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c<!DstTag::value, segquartet<Iter1, Iter2, DstIter, bool> >::type
+set_intersection_dst_bounded
+   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
+    DstIter dst_first, DstSent dst_last, Comp comp, bool carry, DstTag)
+{
+   return (set_intersection_dst_bounded_loop)
+      (first1, last1, first2, last2, dst_first, dst_last, comp, carry);
 }
 
 template < std::size_t BlockSize, class RAIter1, class RAIter2, class DstIter
@@ -100,13 +113,12 @@ template <class RAIter1, class RAIter2, class DstIter, class DstSent,
           class Comp, class DstTag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !DstTag::value && seg_is_ra_iterator<RAIter2>::value
-      && seg_is_ra_iterator<DstIter>::value
+   < !DstTag::value && seg_is_ra_iterator<RAIter1>::value
+      && seg_is_ra_iterator<RAIter2>::value && seg_is_ra_iterator<DstIter>::value
    , segquartet<RAIter1, RAIter2, DstIter, bool> >::type
 set_intersection_dst_bounded
    (RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2,
-    DstIter dst_first, DstSent dst_last, Comp comp, bool carry, DstTag dst_tag,
-    const std::random_access_iterator_tag &)
+    DstIter dst_first, DstSent dst_last, Comp comp, bool carry, DstTag)
 {
    //carry: *first1 and *first2 are equivalent (compared by the previous call,
    //which stopped because its destination was full).  The caller gives a carry
@@ -117,19 +129,19 @@ set_intersection_dst_bounded
    }
    segtrio<RAIter1, RAIter2, DstIter> r = (set_intersection_blocks<32>)
       (first1, last1, first2, last2, dst_first, dst_last, comp);
-   return (set_intersection_dst_bounded)
-      (r.first, last1, r.second, last2, r.third, dst_last, comp, false, dst_tag, int());
+   return (set_intersection_dst_bounded_loop)
+      (r.first, last1, r.second, last2, r.third, dst_last, comp, false);
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 #undef BOOST_CONTAINER_SET_INTERSECTION_BLOCKS
 
 template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp, class SrcCat>
+          class Comp>
 segquartet<Iter1, Iter2, SegDstIter, bool> set_intersection_dst_bounded
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
     SegDstIter dst_first, SegDstIter dst_last, Comp comp, bool carry,
-    segmented_iterator_tag, SrcCat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegDstIter>  dst_traits;
    typedef typename dst_traits::local_iterator    dst_local_iterator;
@@ -151,7 +163,7 @@ segquartet<Iter1, Iter2, SegDstIter, bool> set_intersection_dst_bounded
          return result_t(first1, first2, dst_traits::compose(sfirst, db), carry);
       const local_result_t r = (set_intersection_dst_bounded)
          ( first1, last1, first2, last2, db
-         , de, comp, carry, dst_is_local_seg_t(), SrcCat());
+         , de, comp, carry, dst_is_local_seg_t());
       first1 = r.first;
       first2 = r.second;
       carry  = r.fourth;
@@ -171,25 +183,25 @@ segquartet<Iter1, Iter2, SegDstIter, bool> set_intersection_dst_bounded
 //////////////////////////////////////////////////////////////////////////////
 
 template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter,
-          class Comp, class Cat, class Tag>
+          class Comp, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<Iter1, Iter2, DstIter> set_intersection_until_exhausts
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, DstIter result, Comp comp,
-    const Tag &, const Cat &src1_cat)
+    const Tag &)
 {
    //An unbounded destination can only stop on source exhaustion, so the leaf's
    //carry is a constant here and drops out.
    const segquartet<Iter1, Iter2, DstIter, bool> r = (set_intersection_dst_bounded)
       (first1, last1, first2, last2, result, unreachable_sentinel_t(),
-       comp, false, non_segmented_iterator_tag(), src1_cat);
+       comp, false, non_segmented_iterator_tag());
    return segtrio<Iter1, Iter2, DstIter>(r.first, r.second, r.third);
 }
 
 template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp, class Cat>
+          class Comp>
 segtrio<Iter1, Iter2, SegDstIter> set_intersection_until_exhausts
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, SegDstIter result, Comp comp,
-    const segmented_iterator_tag &, const Cat &src1_cat)
+    const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegDstIter>  dst_traits;
    typedef typename dst_traits::local_iterator    dst_local_iterator;
@@ -213,7 +225,7 @@ segtrio<Iter1, Iter2, SegDstIter> set_intersection_until_exhausts
    while(1) {
       const bounded_t r = (set_intersection_dst_bounded)
          (first1, last1, first2, last2, dst_local, dst_end, comp, carry,
-          dst_is_local_seg_t(), src1_cat);
+          dst_is_local_seg_t());
       first1    = r.first;
       first2    = r.second;
       dst_local = r.third;
@@ -242,21 +254,21 @@ segtrio<Iter1, Iter2, SegDstIter> set_intersection_until_exhausts
 // Segmented src2: walks src2 segments, recurses on local src2.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class Iter1, class Sent1, class Iter2, class Sent2, class OutIter, class Comp, class Cat>
+template <class Iter1, class Sent1, class Iter2, class Sent2, class OutIter, class Comp>
 BOOST_CONTAINER_FORCEINLINE segtrio<Iter1, Iter2, OutIter> set_intersection_seg2_dispatch
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, OutIter result, Comp comp,
-    non_segmented_iterator_tag, const Cat& src1_cat)
+    non_segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<OutIter>  out_traits;
    typedef typename out_traits::is_segmented_iterator is_out_seg_t;
    return (set_intersection_until_exhausts)
-      (first1, last1, first2, last2, result, comp, is_out_seg_t(), src1_cat);
+      (first1, last1, first2, last2, result, comp, is_out_seg_t());
 }
 
-template <class Iter1, class Sent1, class SegIter2, class OutIter, class Comp, class Cat>
+template <class Iter1, class Sent1, class SegIter2, class OutIter, class Comp>
 segtrio<Iter1, SegIter2, OutIter> set_intersection_seg2_dispatch
    (Iter1 first1, Sent1 last1, SegIter2 first2, SegIter2 last2, OutIter result, Comp comp,
-    segmented_iterator_tag, const Cat & cat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter2>          src2_traits;
    typedef typename src2_traits::local_iterator         src2_local_iterator;
@@ -280,7 +292,7 @@ segtrio<Iter1, SegIter2, OutIter> set_intersection_seg2_dispatch
       {
          const local_result_t r = (set_intersection_seg2_dispatch)
             (first1, last1, lf2, le2, result, comp,
-             src2_is_local_seg_t(), cat);
+             src2_is_local_seg_t());
          first1 = r.first;
          result = r.third;
          if (last_seg || BOOST_UNLIKELY(first1 == last1))
@@ -292,7 +304,7 @@ segtrio<Iter1, SegIter2, OutIter> set_intersection_seg2_dispatch
       for(++sf2; sf2 != sl2; ++sf2) {
          const local_result_t r = (set_intersection_seg2_dispatch)
             (first1, last1, src2_traits::begin(sf2), src2_traits::end(sf2),
-             result, comp, src2_is_local_seg_t(), cat);
+             result, comp, src2_is_local_seg_t());
          first1 = r.first;
          result = r.third;
          if(BOOST_UNLIKELY(first1 == last1))
@@ -315,13 +327,11 @@ BOOST_CONTAINER_FORCEINLINE segtrio<FwdIt, InIter2, OutIter> set_intersection_sc
    (FwdIt first1, Sent last1, InIter2 first2, Sent2 last2, OutIter result, Comp comp,
     non_segmented_iterator_tag)
 {
-   typedef sent_filter<FwdIt, Sent> sf1;
    typedef sent_filter<InIter2, Sent2> sf2;
 
    return (set_intersection_seg2_dispatch)
       (first1, last1, first2, last2, result, comp,
-       typename sf2::seg_t(),
-       typename sf1::cat_t());
+       typename sf2::seg_t());
 }
 
 template <class SegIt, class InIter2, class Sent2, class OutIter, class Comp>

@@ -44,11 +44,11 @@ namespace detail_algo {
 // is optimised away, giving the same code as an unbounded loop.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class DstIter, class DstSent, class Pred, class DstTag, class SrcCat>
+template <class SrcIter, class Sent, class DstIter, class DstSent, class Pred, class DstTag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<!DstTag::value, segtrio<SrcIter, DstIter, bool> >::type
 segmented_copy_if_dst_bounded
-   (SrcIter first, Sent last, DstIter dst_first, DstSent dst_last, Pred pred, bool carry, DstTag, SrcCat)
+   (SrcIter first, Sent last, DstIter dst_first, DstSent dst_last, Pred pred, bool carry, DstTag)
 {
    //The caller gives a carry only with a range that has room
    if(carry) {
@@ -74,11 +74,12 @@ segmented_copy_if_dst_bounded
 
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class RASrcIter, class RADstIter, class Pred>
-BOOST_CONTAINER_FORCEINLINE typename iterator_enable_if_tag
-   <RADstIter, std::random_access_iterator_tag, segtrio<RASrcIter, RADstIter, bool> >::type
+BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
+   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
+   , segtrio<RASrcIter, RADstIter, bool> >::type
 segmented_copy_if_dst_bounded
    (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, Pred pred, bool carry,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+    const non_segmented_iterator_tag &)
 {
    //Same carry contract as the generic leaf
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
@@ -126,10 +127,10 @@ segmented_copy_if_dst_bounded
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class SrcIter, class Sent, class SegDstIter, class Pred, class SrcCat>
+template <class SrcIter, class Sent, class SegDstIter, class Pred>
 segtrio<SrcIter, SegDstIter, bool> segmented_copy_if_dst_bounded
    (SrcIter first, Sent last, SegDstIter dst_first, SegDstIter dst_last, Pred pred, bool carry,
-    segmented_iterator_tag, SrcCat)
+    segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegDstIter>  dst_traits;
    typedef typename dst_traits::local_iterator    dst_local_iterator;
@@ -148,7 +149,7 @@ segtrio<SrcIter, SegDstIter, bool> segmented_copy_if_dst_bounded
       if(BOOST_UNLIKELY(carry && db == de))
          return segtrio<SrcIter, SegDstIter, bool>(first, dst_traits::compose(dsfirst, db), true);
       const segtrio<SrcIter, dst_local_iterator, bool> r = (segmented_copy_if_dst_bounded)
-         (first, last, db, de, pred, carry, dst_is_local_seg_t(), SrcCat());
+         (first, last, db, de, pred, carry, dst_is_local_seg_t());
       first = r.first;
       carry = r.third;
       if(!carry || last_seg)
@@ -164,19 +165,19 @@ segtrio<SrcIter, SegDstIter, bool> segmented_copy_if_dst_bounded
 // Segmented destination: loop over destination segments, bounded per segment.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class DstIter, class Pred, class Cat>
+template <class SrcIter, class Sent, class DstIter, class Pred>
 BOOST_CONTAINER_FORCEINLINE DstIter segmented_copy_if_dst_dispatch
    (SrcIter first, Sent last, DstIter result, Pred pred,
-    const non_segmented_iterator_tag &, Cat)
+    const non_segmented_iterator_tag &)
 {
    return (segmented_copy_if_dst_bounded)
-      (first, last, result, unreachable_sentinel_t(), pred, false, non_segmented_iterator_tag(), Cat()).second;
+      (first, last, result, unreachable_sentinel_t(), pred, false, non_segmented_iterator_tag()).second;
 }
 
-template <class SrcIter, class Sent, class SegDstIter, class Pred, class Cat>
+template <class SrcIter, class Sent, class SegDstIter, class Pred>
 SegDstIter segmented_copy_if_dst_dispatch
    (SrcIter first, Sent last, SegDstIter result, Pred pred,
-    const segmented_iterator_tag &, Cat)
+    const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegDstIter>  dst_traits;
    typedef typename dst_traits::local_iterator    dst_local_iterator;
@@ -194,7 +195,7 @@ SegDstIter segmented_copy_if_dst_dispatch
 
    for(;;) {
       const segtrio<SrcIter, dst_local_iterator, bool> r = (segmented_copy_if_dst_bounded)
-         (first, last, dst_local, dst_end, pred, carry, dst_is_local_seg_t(), Cat());
+         (first, last, dst_local, dst_end, pred, carry, dst_is_local_seg_t());
       first = r.first;
       carry = r.third;
       if(BOOST_LIKELY(!carry))
@@ -215,26 +216,25 @@ SegDstIter segmented_copy_if_dst_dispatch
 // Source dispatch: walks the source (read pointer) segments
 //////////////////////////////////////////////////////////////////////////////
 
-template <class SrcIter, class Sent, class OutIter, class Pred, class Tag, class Cat>
+template <class SrcIter, class Sent, class OutIter, class Pred, class Tag>
 BOOST_CONTAINER_FORCEINLINE 
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, SrcIter>::value, OutIter>::type
-   segmented_copy_if_dispatch(SrcIter first, Sent last, OutIter result, Pred pred, Tag, Cat)
+   segmented_copy_if_dispatch(SrcIter first, Sent last, OutIter result, Pred pred, Tag)
 {
    typedef segmented_iterator_traits<OutIter> dst_traits;
    return (segmented_copy_if_dst_dispatch)
-      (first, last, result, pred, typename dst_traits::is_segmented_iterator(), Cat());
+      (first, last, result, pred, typename dst_traits::is_segmented_iterator());
 }
 
-template <class SegIter, class OutIter, class Pred, class Cat>
+template <class SegIter, class OutIter, class Pred>
 OutIter segmented_copy_if_dispatch
-   (SegIter first, SegIter last, OutIter result, Pred pred, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, OutIter result, Pred pred, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>  src_traits;
    typedef typename src_traits::local_iterator   src_local_iterator;
    typedef typename src_traits::segment_iterator src_segment_iterator;
    typedef typename segmented_iterator_traits<src_local_iterator>::is_segmented_iterator src_is_local_seg_t;
-   typedef typename iterator_traits<src_local_iterator>::iterator_category src_local_cat_t;
 
    src_segment_iterator sfirst = src_traits::segment(first);
    const src_segment_iterator slast  = src_traits::segment(last);
@@ -245,13 +245,13 @@ OutIter segmented_copy_if_dispatch
       const bool last_seg = sfirst == slast;
       const src_local_iterator le = last_seg ? src_traits::local(last) : src_traits::end(sfirst);
       result = (segmented_copy_if_dispatch)
-         (lb, le, result, pred, src_is_local_seg_t(), src_local_cat_t());
+         (lb, le, result, pred, src_is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          return result;
 
       for(++sfirst; sfirst != slast; ++sfirst)
          result = (segmented_copy_if_dispatch)
-            (src_traits::begin(sfirst), src_traits::end(sfirst), result, pred, src_is_local_seg_t(), src_local_cat_t());
+            (src_traits::begin(sfirst), src_traits::end(sfirst), result, pred, src_is_local_seg_t());
 
       lb = src_traits::begin(sfirst);
    }
@@ -268,7 +268,7 @@ OutIter segmented_copy_if(InIter first, Sent last, OutIter result, Pred pred)
 {
    typedef segmented_iterator_traits<InIter> traits;
    return detail_algo::segmented_copy_if_dispatch(first, last, result, pred,
-      typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 } // namespace container

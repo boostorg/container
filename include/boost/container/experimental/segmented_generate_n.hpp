@@ -36,9 +36,10 @@ namespace detail_algo {
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> generate_n_scan
+typename algo_enable_if_c<seg_is_ra_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
+generate_n_scan
    ( OutIter first, OutIter last, std::size_t count
-   , Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
+   , Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag)
 {
    //count and the segment length are std::size_t (see segmented_generate_n): no truncation
    const std::size_t range_sz = static_cast<std::size_t>(last - first);
@@ -61,10 +62,14 @@ segduo<OutIter, std::size_t> generate_n_scan
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class OutIter, class Generator, class Cat>
+//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
+template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
-segduo<OutIter, std::size_t> generate_n_scan
-   (OutIter first, OutIter last, std::size_t count, Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag, const Cat &)
+typename algo_enable_if_c
+   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<OutIter>::value)
+   , segduo<OutIter, std::size_t> >::type
+generate_n_scan
+   (OutIter first, OutIter last, std::size_t count, Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for (; count > 0 && first != last; ++first, --count)
@@ -73,14 +78,13 @@ segduo<OutIter, std::size_t> generate_n_scan
    return segduo<OutIter, std::size_t>(first, count);
 }
 
-template <class SegIt, class Generator, class Cat>
-segduo<SegIt, std::size_t> generate_n_scan(SegIt first, SegIt last, std::size_t count, Generator& BOOST_RESTRICT gen, segmented_iterator_tag, const Cat &)
+template <class SegIt, class Generator>
+segduo<SegIt, std::size_t> generate_n_scan(SegIt first, SegIt last, std::size_t count, Generator& BOOST_RESTRICT gen, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>                                            traits;
    typedef typename traits::local_iterator                                             local_iterator;
    typedef typename traits::segment_iterator                                           segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category                 local_cat_t;
 
    segment_iterator       scur  = traits::segment(first);
    segment_iterator const slast = traits::segment(last);
@@ -92,7 +96,7 @@ segduo<SegIt, std::size_t> generate_n_scan(SegIt first, SegIt last, std::size_t 
       const bool last_seg = scur == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
       {
-         const segduo<local_iterator, std::size_t> r = generate_n_scan(lb, le, count, gen, is_local_seg_t(), local_cat_t());
+         const segduo<local_iterator, std::size_t> r = generate_n_scan(lb, le, count, gen, is_local_seg_t());
          count = r.second;
          if (BOOST_UNLIKELY(!count))
             return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
@@ -103,7 +107,7 @@ segduo<SegIt, std::size_t> generate_n_scan(SegIt first, SegIt last, std::size_t 
       //Middle segments keep their own call site: begin/end both come from
       //scur, so the leaf can be specialised for full segments
       for (++scur; scur != slast; ++scur) {
-         const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::begin(scur), traits::end(scur), count, gen, is_local_seg_t(), local_cat_t());
+         const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::begin(scur), traits::end(scur), count, gen, is_local_seg_t());
          count = r.second;
          if (BOOST_UNLIKELY(!count))
             return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
@@ -121,13 +125,12 @@ SegIter segmented_generate_n_ref
    typedef typename traits::local_iterator    local_iterator;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator scur = traits::segment(first);
    local_iterator   lcur;
 
    {
-      const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::local(first), traits::end(scur), count, gen, is_local_seg_t(), local_cat_t());
+      const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::local(first), traits::end(scur), count, gen, is_local_seg_t());
       lcur  = r.first;
       count = r.second;
    }
@@ -135,7 +138,7 @@ SegIter segmented_generate_n_ref
    if(count){
       ++scur;
       while(1) {
-         const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::begin(scur), traits::end(scur), count, gen, is_local_seg_t(), local_cat_t());
+         const segduo<local_iterator, std::size_t> r = generate_n_scan(traits::begin(scur), traits::end(scur), count, gen, is_local_seg_t());
          lcur  = r.first;
          count = r.second;
          if(BOOST_UNLIKELY(count == 0))

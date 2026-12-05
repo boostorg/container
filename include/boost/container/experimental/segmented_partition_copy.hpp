@@ -68,25 +68,17 @@ BOOST_CONTAINER_FORCEINLINE bool partition_copy_room_enough
    (TIter, unreachable_sentinel_t, FIter, unreachable_sentinel_t, Diff avail)
 { return avail >= static_cast<Diff>(BlockSize); }
 
-template <class It>
-struct pc_output_is_ra
-{
-   static const bool value = dtl::is_convertible
-      < typename boost::container::iterator_traits<It>::iterator_category
-      , std::random_access_iterator_tag >::value;
-};
-
 //Carry of the partition_copy workers: an element that was tested and could not
 //be written because its output was full (*first, not yet incremented).
 //0: no carry, 1: *first goes to out_true, 2: *first goes to out_false.
 
 template <class SrcIter, class Sent, class TIter, class TSent, class FIter, class FSent,
-          class Pred, class SrcCat>
+          class Pred>
 BOOST_CONTAINER_FORCEINLINE
 segquartet<SrcIter, TIter, FIter, unsigned>
 partition_copy_leaf
    (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first, FSent f_last,
-    Pred pred, unsigned carry, const SrcCat &)
+    Pred pred, unsigned carry)
 {
    // pred is applied exactly last - first times.  An element is tested first and
    // then the room of its output is checked: if that output is full, the leaf stops
@@ -141,11 +133,12 @@ partition_copy_leaf
 template <class RASrcIter, class TIter, class TSent, class FIter, class FSent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < pc_output_is_ra<TIter>::value && pc_output_is_ra<FIter>::value
+   < seg_is_ra_iterator<RASrcIter>::value
+      && seg_is_ra_iterator<TIter>::value && seg_is_ra_iterator<FIter>::value
    , segquartet<RASrcIter, TIter, FIter, unsigned> >::type
 partition_copy_leaf
    (RASrcIter first, RASrcIter last, TIter t_first, TSent t_last, FIter f_first, FSent f_last,
-    Pred pred, unsigned carry, const std::random_access_iterator_tag &)
+    Pred pred, unsigned carry)
 {
    //Same carry contract as the generic leaf
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
@@ -224,14 +217,14 @@ partition_copy_leaf
 // out_false local flat: out_false is a flat bounded range, hand both to the
 // leaf (the out_true partner end may still be a sentinel when out_true is flat).
 template <class SrcIter, class Sent, class TIter, class TSent, class FIter,
-          class Pred, class Cat>
+          class Pred>
 BOOST_CONTAINER_FORCEINLINE
 segquartet<SrcIter, TIter, FIter, unsigned>
 partition_copy_false_bounded
    (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first, FIter f_last,
-    Pred pred, unsigned carry, non_segmented_iterator_tag, const Cat &cat)
+    Pred pred, unsigned carry, non_segmented_iterator_tag)
 {
-   return (partition_copy_leaf)(first, last, t_first, t_last, f_first, f_last, pred, carry, cat);
+   return (partition_copy_leaf)(first, last, t_first, t_last, f_first, f_last, pred, carry);
 }
 
 // out_false local segmented (nested): walk the bounded [f_first, f_last) span,
@@ -239,11 +232,11 @@ partition_copy_false_bounded
 // partner.  A false carry continues in the next sub-segment; any other stop
 // (source drained, true carry) is handed back to the outer stage.
 template <class SrcIter, class Sent, class TIter, class TSent, class SegFIter,
-          class Pred, class Cat>
+          class Pred>
 segquartet<SrcIter, TIter, SegFIter, unsigned>
 partition_copy_false_bounded
    (SrcIter first, Sent last, TIter t_first, TSent t_last, SegFIter f_first, SegFIter f_last,
-    Pred pred, unsigned carry, segmented_iterator_tag, const Cat &cat)
+    Pred pred, unsigned carry, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegFIter> ftr;
    typedef typename ftr::local_iterator        floc_t;
@@ -263,7 +256,7 @@ partition_copy_false_bounded
          return segquartet<SrcIter, TIter, SegFIter, unsigned>
             (first, t_first, ftr::compose(fsfirst, fb), carry);
       const segquartet<SrcIter, TIter, floc_t, unsigned> r = (partition_copy_false_bounded)
-         (first, last, t_first, t_last, fb, fe, pred, carry, floc_seg_t(), cat);
+         (first, last, t_first, t_last, fb, fe, pred, carry, floc_seg_t());
       first   = r.first;
       t_first = r.second;
       carry   = r.fourth;
@@ -279,15 +272,15 @@ partition_copy_false_bounded
 // unbounded output alongside the (bounded or unbounded) out_true partner.
 // It stops only when the source is drained or with a true carry.
 template <class SrcIter, class Sent, class TIter, class TSent, class FIter,
-          class Pred, class Cat>
+          class Pred>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<SrcIter, TIter, FIter>
 partition_copy_false_dispatch
    (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first,
-    Pred pred, unsigned carry, non_segmented_iterator_tag, const Cat &cat)
+    Pred pred, unsigned carry, non_segmented_iterator_tag)
 {
    const segquartet<SrcIter, TIter, FIter, unsigned> r = (partition_copy_leaf)
-      (first, last, t_first, t_last, f_first, unreachable_sentinel_t(), pred, carry, cat);
+      (first, last, t_first, t_last, f_first, unreachable_sentinel_t(), pred, carry);
    return segtrio<SrcIter, TIter, FIter>(r.first, r.second, r.third);
 }
 
@@ -296,11 +289,11 @@ partition_copy_false_dispatch
 // in the next ones.  Any other stop is handed back to the outer stage: then
 // first != last means a true carry.
 template <class SrcIter, class Sent, class TIter, class TSent, class SegFIter,
-          class Pred, class Cat>
+          class Pred>
 segtrio<SrcIter, TIter, SegFIter>
 partition_copy_false_dispatch
    (SrcIter first, Sent last, TIter t_first, TSent t_last, SegFIter f_first,
-    Pred pred, unsigned carry, segmented_iterator_tag, const Cat &cat)
+    Pred pred, unsigned carry, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegFIter> ftr;
    typedef typename ftr::local_iterator        floc_t;
@@ -317,7 +310,7 @@ partition_copy_false_dispatch
 
    for(;;) {
       const segquartet<SrcIter, TIter, floc_t, unsigned> r = (partition_copy_false_bounded)
-         (first, last, t_first, t_last, f_lo, f_end, pred, carry, floc_seg_t(), cat);
+         (first, last, t_first, t_last, f_lo, f_end, pred, carry, floc_seg_t());
       first   = r.first;
       t_first = r.second;
       carry   = r.fourth;
@@ -342,26 +335,26 @@ partition_copy_false_dispatch
 
 // out_true local flat: out_true is now a flat bounded partner, peel out_false.
 template <class SrcIter, class Sent, class TIter, class FIter,
-          class Pred, class FTag, class Cat>
+          class Pred, class FTag>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<SrcIter, TIter, FIter>
 partition_copy_true_bounded
    (SrcIter first, Sent last, TIter t_first, TIter t_last, FIter f_first,
-    Pred pred, unsigned carry, non_segmented_iterator_tag, FTag f_tag, const Cat &cat)
+    Pred pred, unsigned carry, non_segmented_iterator_tag, FTag f_tag)
 {
    return (partition_copy_false_dispatch)
-      (first, last, t_first, t_last, f_first, pred, carry, f_tag, cat);
+      (first, last, t_first, t_last, f_first, pred, carry, f_tag);
 }
 
 // out_true local segmented (nested): walk the bounded [t_first, t_last) span,
 // recursing on the local structure.  A recursive call returns with source left
 // only with a true carry, which continues in the next sub-segment.
 template <class SrcIter, class Sent, class SegTIter, class FIter,
-          class Pred, class FTag, class Cat>
+          class Pred, class FTag>
 segtrio<SrcIter, SegTIter, FIter>
 partition_copy_true_bounded
    (SrcIter first, Sent last, SegTIter t_first, SegTIter t_last, FIter f_first,
-    Pred pred, unsigned carry, segmented_iterator_tag, FTag f_tag, const Cat &cat)
+    Pred pred, unsigned carry, segmented_iterator_tag, FTag f_tag)
 {
    typedef segmented_iterator_traits<SegTIter> ttr;
    typedef typename ttr::local_iterator        tloc_t;
@@ -380,7 +373,7 @@ partition_copy_true_bounded
       if(BOOST_UNLIKELY(carry == 1u && tb == te))
          return segtrio<SrcIter, SegTIter, FIter>(first, ttr::compose(tsfirst, tb), f_first);
       const segtrio<SrcIter, tloc_t, FIter> r = (partition_copy_true_bounded)
-         (first, last, tb, te, f_first, pred, carry, tloc_seg_t(), f_tag, cat);
+         (first, last, tb, te, f_first, pred, carry, tloc_seg_t(), f_tag);
       first   = r.first;
       f_first = r.third;
       if(first == last || last_seg)
@@ -394,26 +387,26 @@ partition_copy_true_bounded
 // out_true flat (driver): out_true has no end, peel out_false directly marking
 // out_true unbounded.
 template <class SrcIter, class Sent, class TIter, class FIter,
-          class Pred, class FTag, class Cat>
+          class Pred, class FTag>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<SrcIter, TIter, FIter>
 partition_copy_true_dispatch
    (SrcIter first, Sent last, TIter t_first, FIter f_first,
-    Pred pred, non_segmented_iterator_tag, FTag f_tag, const Cat &cat)
+    Pred pred, non_segmented_iterator_tag, FTag f_tag)
 {
    return (partition_copy_false_dispatch)
-      (first, last, t_first, unreachable_sentinel_t(), f_first, pred, 0u, f_tag, cat);
+      (first, last, t_first, unreachable_sentinel_t(), f_first, pred, 0u, f_tag);
 }
 
 // out_true segmented (driver): refill over out_true segments without an overall
 // end.  A return with source left means a true carry, which continues in the
 // rest of the first segment, then in the next ones.
 template <class SrcIter, class Sent, class SegTIter, class FIter,
-          class Pred, class FTag, class Cat>
+          class Pred, class FTag>
 segtrio<SrcIter, SegTIter, FIter>
 partition_copy_true_dispatch
    (SrcIter first, Sent last, SegTIter t_first, FIter f_first,
-    Pred pred, segmented_iterator_tag, FTag f_tag, const Cat &cat)
+    Pred pred, segmented_iterator_tag, FTag f_tag)
 {
    typedef segmented_iterator_traits<SegTIter> ttr;
    typedef typename ttr::local_iterator        tloc_t;
@@ -431,7 +424,7 @@ partition_copy_true_dispatch
 
    for(;;) {
       const segtrio<SrcIter, tloc_t, FIter> r = (partition_copy_true_bounded)
-         (first, last, t_lo, t_end, f_first, pred, carry, tloc_seg_t(), f_tag, cat);
+         (first, last, t_lo, t_end, f_first, pred, carry, tloc_seg_t(), f_tag);
       first   = r.first;
       f_first = r.third;
       if(BOOST_LIKELY(first == last))
@@ -451,34 +444,32 @@ partition_copy_true_dispatch
 //////////////////////////////////////////////////////////////////////////////
 // Source dispatch: walks the source (read pointer) segments.  The random
 // access / unrolling fast path lives in the leaf, so the non-segmented source
-// overload just enters the outer driver (which owns the output ends) and
-// forwards its iterator category down to the leaf.
+// overload just enters the outer driver (which owns the output ends).
 //////////////////////////////////////////////////////////////////////////////
 
-template <class InIter, class Sent, class OutIter1, class OutIter2, class Pred, class Tag, class Cat>
+template <class InIter, class Sent, class OutIter1, class OutIter2, class Pred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, InIter>::value, std::pair<OutIter1, OutIter2> >::type
 segmented_partition_copy_dispatch
-   (InIter first, Sent last, OutIter1 out_true, OutIter2 out_false, Pred pred, Tag, Cat cat)
+   (InIter first, Sent last, OutIter1 out_true, OutIter2 out_false, Pred pred, Tag)
 {
    typedef typename segmented_iterator_traits<OutIter1>::is_segmented_iterator t_seg_t;
    typedef typename segmented_iterator_traits<OutIter2>::is_segmented_iterator f_seg_t;
    segtrio<InIter, OutIter1, OutIter2> r = (partition_copy_true_dispatch)
-      (first, last, out_true, out_false, pred, t_seg_t(), f_seg_t(), cat);
+      (first, last, out_true, out_false, pred, t_seg_t(), f_seg_t());
    return std::pair<OutIter1, OutIter2>(r.second, r.third);
 }
 
-template <class SegIter, class OutIter1, class OutIter2, class Pred, class Cat>
+template <class SegIter, class OutIter1, class OutIter2, class Pred>
 std::pair<OutIter1, OutIter2>
 segmented_partition_copy_dispatch
-   (SegIter first, SegIter last, OutIter1 out_true, OutIter2 out_false, Pred pred, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, OutIter1 out_true, OutIter2 out_false, Pred pred, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter>  traits;
    typedef typename traits::local_iterator   local_iterator;
    typedef typename traits::segment_iterator segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
    typedef std::pair<OutIter1, OutIter2> pair_t;
 
    segment_iterator sfirst = traits::segment(first);
@@ -495,14 +486,14 @@ segmented_partition_copy_dispatch
       // copies per iteration.  There is no early return here to pay for them,
       // and it measured +3.6% on these walkers under GCC and +0.1% under
       // Clang, so direct threading stays.
-      pair_t p = (segmented_partition_copy_dispatch)(lb, le, out_true, out_false, pred, is_local_seg_t(), local_cat_t());
+      pair_t p = (segmented_partition_copy_dispatch)(lb, le, out_true, out_false, pred, is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          return p;
 
       //Middle segments keep their own call site: begin/end both come from
       //sfirst, so the leaf can be specialised for full segments
       for(++sfirst; sfirst != slast; ++sfirst) {
-         p = (segmented_partition_copy_dispatch)(traits::begin(sfirst), traits::end(sfirst), p.first, p.second, pred, is_local_seg_t(), local_cat_t());
+         p = (segmented_partition_copy_dispatch)(traits::begin(sfirst), traits::end(sfirst), p.first, p.second, pred, is_local_seg_t());
       }
 
       lb        = traits::begin(sfirst);
@@ -523,7 +514,7 @@ segmented_partition_copy(InIter first, Sent last, OutIter1 out_true, OutIter2 ou
 {
    typedef segmented_iterator_traits<InIter> traits;
    return detail_algo::segmented_partition_copy_dispatch
-      (first, last, out_true, out_false, pred, typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      (first, last, out_true, out_false, pred, typename traits::is_segmented_iterator());
 }
 
 } // namespace container

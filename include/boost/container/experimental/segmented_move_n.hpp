@@ -40,7 +40,7 @@ OutIter segmented_move_n(InIter first, Size count, OutIter result)
       return result;
    //See segmented_copy_n for the conversion to std::size_t
    return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
-      typename traits::is_segmented_iterator(), typename iterator_traits<InIter>::iterator_category());
+      typename traits::is_segmented_iterator());
 }
 
 } // namespace container

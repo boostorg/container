@@ -48,11 +48,11 @@ struct seg_use_memchr_find
       && dtl::is_integral<T>::value;
 };
 
-template <class InpIter, class Sent, class T, class Tag, class Cat>
+template <class InpIter, class Sent, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<
    (!Tag::value || is_sentinel<Sent, InpIter>::value) && !seg_use_memchr_find<InpIter, Sent, T>::value, InpIter>::type
-segmented_find_dispatch(InpIter first, Sent last, const T& BOOST_RESTRICT value, Tag, Cat)
+segmented_find_dispatch(InpIter first, Sent last, const T& BOOST_RESTRICT value, Tag)
 {
    BOOST_CONTAINER_UNROLL(4)
    for(; first != last; ++first)
@@ -62,10 +62,10 @@ segmented_find_dispatch(InpIter first, Sent last, const T& BOOST_RESTRICT value,
 }
 
 //Leaf for one-byte integral elements: memchr
-template <class It, class T, class Tag, class Cat>
+template <class It, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<!Tag::value && seg_use_memchr_find<It, It, T>::value, It>::type
-segmented_find_dispatch(It first, It last, const T& value, Tag, Cat)
+segmented_find_dispatch(It first, It last, const T& value, Tag)
 {
    typedef typename seg_use_memchr_find<It, It, T>::elem_t elem_t;
    //An element is equal to value only if value has an elem_t representation
@@ -78,15 +78,14 @@ segmented_find_dispatch(It first, It last, const T& value, Tag, Cat)
    return r ? first + (static_cast<const elem_t*>(r) - p) : last;
 }
 
-template <class SegIter, class T, class Cat>
+template <class SegIter, class T>
 SegIter segmented_find_dispatch
-   (SegIter first, SegIter last, const T& BOOST_RESTRICT value, segmented_iterator_tag, Cat)
+   (SegIter first, SegIter last, const T& BOOST_RESTRICT value, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::local_iterator    local_iterator;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator       sfirst = traits::segment(first);
    const segment_iterator slast  = traits::segment(last);
@@ -97,7 +96,7 @@ SegIter segmented_find_dispatch
       //Partial segments (first and last) share this call site
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      const local_iterator r = (segmented_find_dispatch)(lb, le, value, is_local_seg_t(), local_cat_t());
+      const local_iterator r = (segmented_find_dispatch)(lb, le, value, is_local_seg_t());
       if (r != le)
          return traits::compose(sfirst, r);
       if(BOOST_UNLIKELY(last_seg))
@@ -107,7 +106,7 @@ SegIter segmented_find_dispatch
       //sfirst, so the leaf can be specialised for full segments
       for (++sfirst; sfirst != slast; ++sfirst) {
          const local_iterator me = traits::end(sfirst);
-         const local_iterator mr = (segmented_find_dispatch)(traits::begin(sfirst), me, value, is_local_seg_t(), local_cat_t());
+         const local_iterator mr = (segmented_find_dispatch)(traits::begin(sfirst), me, value, is_local_seg_t());
          if (mr != me)
             return traits::compose(sfirst, mr);
       }
@@ -125,7 +124,7 @@ InpIter segmented_find(InpIter first, Sent last, const T& BOOST_RESTRICT value)
 {
    typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_find_dispatch
-      (first, last, value, typename traits::is_segmented_iterator(), typename iterator_traits<InpIter>::iterator_category());
+      (first, last, value, typename traits::is_segmented_iterator());
 }
 
 } // namespace container
