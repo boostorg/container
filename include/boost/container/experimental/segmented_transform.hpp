@@ -48,10 +48,94 @@ segmented_transform_dst_bounded
 }
 
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
+
+//Writes op(s[i]) to d[i] for i in [0, n). The ranges do not overlap, so the
+//parameters are restrict and compilers can vectorize the loop.
+template <class S, class D, class UnaryOp>
+BOOST_CONTAINER_FORCEINLINE void seg_restrict_transform_n
+   (S *BOOST_RESTRICT s, D *BOOST_RESTRICT d, std::size_t n, UnaryOp &op)
+{
+   for(std::size_t i = 0; i != n; ++i)
+      d[i] = op(s[i]);
+}
+
+//In-place call (s == d) for the same element type: a loop on one pointer.
+//op gets the element with the constness of the source.
+template <class S, class D, class UnaryOp>
+BOOST_CONTAINER_FORCEINLINE void seg_inplace_transform_n
+   (S *, D *d, std::size_t n, UnaryOp &op, dtl::true_)
+{
+   for(std::size_t i = 0; i != n; ++i)
+      d[i] = op(static_cast<S &>(d[i]));
+}
+
+//In-place call (s == d) for different element types: a loop without restrict
+template <class S, class D, class UnaryOp>
+BOOST_CONTAINER_FORCEINLINE void seg_inplace_transform_n
+   (S *s, D *d, std::size_t n, UnaryOp &op, dtl::false_)
+{
+   for(std::size_t i = 0; i != n; ++i)
+      d[i] = op(s[i]);
+}
+
+//The algorithm allows an in-place call, so restrict is used only when the
+//ranges start at different addresses
+template <class S, class D, class UnaryOp>
+BOOST_CONTAINER_FORCEINLINE void seg_transform_ptr_n
+   (S *s, D *d, std::size_t n, UnaryOp &op)
+{
+   if(static_cast<const volatile void *>(s) == static_cast<const volatile void *>(d))
+      (seg_inplace_transform_n)
+         (s, d, n, op, dtl::bool_<dtl::is_same<typename dtl::remove_const<S>::type, D>::value>());
+   else
+      (seg_restrict_transform_n)(s, d, n, op);
+}
+
+//True when the random-access leaf can apply op with a loop on raw pointers:
+//contiguous ranges, a source that is not a move iterator and a destination
+//type with trivial assignments.
+template <class RASrcIter, class RADstIter>
+struct seg_is_restrict_transformable
+   : dtl::and_
+      < dtl::not_<dtl::is_move_iterator<RASrcIter> >
+      , dtl::are_elements_contiguous<RASrcIter>
+      , dtl::are_elements_contiguous<RADstIter>
+      , dtl::and_
+         < dtl::is_trivially_copy_assignable<typename iterator_traits<RADstIter>::value_type>
+         , dtl::is_trivially_move_assignable<typename iterator_traits<RADstIter>::value_type> >
+      >
+{};
+
+//Random-access leaf, when seg_is_restrict_transformable is true. dst_last
+//is an iterator or unreachable_sentinel_t.
+template <class RASrcIter, class RADstIter, class DstSent, class UnaryOp>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c
+   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
+      && seg_is_restrict_transformable<RASrcIter, RADstIter>::value
+   , segduo<RASrcIter, RADstIter> >::type
+segmented_transform_dst_bounded
+   (RASrcIter first, RASrcIter last, RADstIter dst_first, DstSent dst_last, UnaryOp op,
+    const non_segmented_iterator_tag &)
+{
+   typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
+   typedef typename iterator_traits<RADstIter>::difference_type dst_difference_type;
+   const difference_type n = (seg_ra_count)(first, last, dst_first, dst_last);
+   //Avoid converting past-the-end iterators (debug checks might assert in operator->)
+   if(BOOST_LIKELY(n != 0)) {
+      (seg_transform_ptr_n)
+         ( boost::movelib::iterator_to_raw_pointer(first)
+         , boost::movelib::iterator_to_raw_pointer(dst_first), std::size_t(n), op);
+   }
+   return segduo<RASrcIter, RADstIter>(first + n, dst_first + dst_difference_type(n));
+}
+
+//Random-access leaf, when seg_is_restrict_transformable is false
 template <class RASrcIter, class RADstIter, class UnaryOp>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
    < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
+      && !seg_is_restrict_transformable<RASrcIter, RADstIter>::value
    , segduo<RASrcIter, RADstIter> >::type
 segmented_transform_dst_bounded
    (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, UnaryOp op,

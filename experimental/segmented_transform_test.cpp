@@ -499,6 +499,150 @@ void test_transform_operation_count()
    }
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// Contiguous leaves. Contiguous ranges with a destination type that has
+// trivial assignments use a loop on restrict pointers. An in-place call
+// (destination == source) uses a loop without restrict. The source and
+// destination segments have different sizes, so the leaves cross the segment
+// ends at different positions. A type with a user copy assignment and move
+// iterators use the element loop.
+//////////////////////////////////////////////////////////////////////////////
+
+struct user_copy_int
+{
+   int v;
+   user_copy_int() : v(0) {}
+   user_copy_int(int i) : v(i) {}
+   user_copy_int(const user_copy_int &o) : v(o.v) {}
+   user_copy_int &operator=(const user_copy_int &o) { v = o.v; return *this; }
+};
+
+inline int value_of(int i)                    { return i; }
+inline int value_of(long l)                   { return int(l); }
+inline int value_of(const user_copy_int &u)   { return u.v; }
+
+template<class R>
+struct add_seven
+{
+   template<class T>
+   R operator()(const T &x) const { return R(value_of(x) + 7); }
+};
+
+//Checks that the n values from it are first, first + 1, ...
+template<class It>
+void check_ascending(It it, std::size_t n, int first)
+{
+   for(std::size_t i = 0; i != n; ++i, ++it)
+      BOOST_TEST_EQ(value_of(*it), first + int(i));
+}
+
+template<class S, class D>
+void test_transform_contiguous_impl()
+{
+   typedef test_detail::seg_vector<D> seg_t;
+   typedef typename seg_t::iterator seg_it;
+   typedef typename boost::container::vector<D>::iterator vec_it;
+   const std::size_t n = 1000u;
+
+   test_detail::seg_vector<S> ssrc;
+   test_detail::make_blocks(ssrc, n, 7u);
+   boost::container::vector<S> vsrc;
+   for(std::size_t i = 0; i != n; ++i)
+      vsrc.push_back(S(int(i)));
+
+   //Segmented to segmented, the destination starts inside a segment
+   {
+      seg_t out;
+      test_detail::make_blocks(out, n + 3u, 5u, -1000000);
+      seg_it d = out.begin();
+      ++d; ++d; ++d;
+      const seg_it r = segmented_transform(ssrc.begin(), ssrc.end(), d, add_seven<D>());
+      BOOST_TEST(r == out.end());
+      check_ascending(out.begin(), 3u, -1000000);
+      check_ascending(d, n, 7);
+   }
+   //Segmented to flat
+   {
+      boost::container::vector<D> out(n, D(-1));
+      const vec_it r = segmented_transform(ssrc.begin(), ssrc.end(), out.begin(), add_seven<D>());
+      BOOST_TEST(r == out.end());
+      check_ascending(out.begin(), n, 7);
+   }
+   //Flat to segmented, part of the source
+   {
+      seg_t out;
+      test_detail::make_blocks(out, n, 5u, -1000000);
+      const seg_it r = segmented_transform(vsrc.begin() + 1, vsrc.end() - 1, out.begin(), add_seven<D>());
+      check_ascending(out.begin(), n - 2u, 8);
+      seg_it it = out.begin();
+      for(std::size_t i = 0; i != n - 2u; ++i)
+         ++it;
+      BOOST_TEST(r == it);
+      check_ascending(it, 2u, -1000000 + int(n) - 2);
+   }
+   //Flat to flat, const source
+   {
+      const boost::container::vector<S> &cvsrc = vsrc;
+      boost::container::vector<D> out(n, D(-1));
+      const vec_it r = segmented_transform(cvsrc.begin(), cvsrc.end(), out.begin(), add_seven<D>());
+      BOOST_TEST(r == out.end());
+      check_ascending(out.begin(), n, 7);
+   }
+   //Empty source: the destination is not changed
+   {
+      boost::container::vector<D> out(2u, D(-1));
+      const vec_it r = segmented_transform(vsrc.begin(), vsrc.begin(), out.begin(), add_seven<D>());
+      BOOST_TEST(r == out.begin());
+      BOOST_TEST_EQ(value_of(out[0]), -1);
+   }
+}
+
+template<class T>
+void test_transform_contiguous_inplace_impl()
+{
+   typedef test_detail::seg_vector<T> seg_t;
+   typedef typename boost::container::vector<T>::iterator vec_it;
+   const std::size_t n = 1000u;
+
+   //Flat, in place
+   {
+      boost::container::vector<T> v;
+      for(std::size_t i = 0; i != n; ++i)
+         v.push_back(T(int(i)));
+      const vec_it r = segmented_transform(v.begin(), v.end(), v.begin(), add_seven<T>());
+      BOOST_TEST(r == v.end());
+      check_ascending(v.begin(), n, 7);
+   }
+   //Segmented, in place
+   {
+      seg_t c;
+      test_detail::make_blocks(c, n, 7u);
+      const typename seg_t::iterator r = segmented_transform(c.begin(), c.end(), c.begin(), add_seven<T>());
+      BOOST_TEST(r == c.end());
+      check_ascending(c.begin(), n, 7);
+   }
+   //Move iterators, flat to flat
+   {
+      boost::container::vector<T> v;
+      for(std::size_t i = 0; i != n; ++i)
+         v.push_back(T(int(i)));
+      boost::container::vector<T> out(n, T(-1));
+      const vec_it r = segmented_transform
+         (boost::make_move_iterator(v.begin()), boost::make_move_iterator(v.end()), out.begin(), add_seven<T>());
+      BOOST_TEST(r == out.end());
+      check_ascending(out.begin(), n, 7);
+   }
+}
+
+void test_transform_contiguous()
+{
+   test_transform_contiguous_impl<int, int>();
+   test_transform_contiguous_impl<int, long>();
+   test_transform_contiguous_impl<user_copy_int, user_copy_int>();
+   test_transform_contiguous_inplace_impl<int>();
+   test_transform_contiguous_inplace_impl<user_copy_int>();
+}
+
 int main()
 {
    test_transform_full_range();
@@ -522,5 +666,6 @@ int main()
 
    test_transform_shape_matrix();
    test_transform_operation_count();
+   test_transform_contiguous();
    return boost::report_errors();
 }
