@@ -22,6 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/memtransfer.hpp>
+#include <boost/container/detail/type_traits.hpp>
 #include <boost/container/experimental/segmented_iterator_traits.hpp>
 
 #include <boost/move/utility_core.hpp>
@@ -289,6 +290,32 @@ struct seg_is_memtransfer_assignable
    static const bool value = Move
       ? dtl::is_memtransfer_move_assignable<SrcIt, DstIt>::value
       : dtl::is_memtransfer_copy_assignable<SrcIt, DstIt>::value;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// Tag passed through the layers:
+// 
+// - seg_adl_swap_t (e.g. segmented_swap_ranges): each pair is swapped as
+//   boost::adl_move_swap does, so a type with a swap function found by ADL
+//   is excluded. For the other types adl_move_swap does the same three moves.
+//
+// - seg_move_swap_t (e.g. segmented_rotate): the algorithm needs only moves.
+//////////////////////////////////////////////////////////////////////////////
+
+struct seg_adl_swap_t {};
+struct seg_move_swap_t {};
+
+//True when a leaf can swap the elements of contiguous ranges [It1, It1 + n)
+//and [It2, It2 + n) with moves on restrict raw pointers
+template <class It1, class It2, class SwapTag>
+struct seg_is_restrict_swappable
+{
+   typedef typename iterator_traits<It1>::value_type value_type;
+   static const bool value = dtl::are_contiguous_and_same<It1, It2>::value
+      && dtl::is_trivially_move_constructible<value_type>::value
+      && dtl::is_trivially_move_assignable<value_type>::value
+      && dtl::is_trivially_destructible<value_type>::value
+      && (dtl::is_same<SwapTag, seg_move_swap_t>::value || !dtl::is_adl_swappable<value_type>::value);
 };
 
 //////////////////////////////////////////////////////////////////////////////

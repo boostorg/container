@@ -22,7 +22,10 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/move/adl_move_swap.hpp>
+#include <boost/move/utility_core.hpp>
+#include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <cstddef>
 
 namespace boost {
 namespace container {
@@ -42,19 +45,60 @@ void segmented_reverse_dispatch(BidirIt first, BidirIt last, non_segmented_itera
 }
 
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
+
+//Swaps a[i] with b[n - 1 - i] for each i in [0, n). [a, a + n) and [b, b + n)
+//do not overlap, so the parameters are restrict and compilers can vectorize
+//the loop. Some compilers ignore restrict on local variables, so they must be
+//function parameters.
+template <class T>
+BOOST_CONTAINER_FORCEINLINE void seg_restrict_reverse_swap_n
+   (T *BOOST_RESTRICT a, T *BOOST_RESTRICT b, std::size_t n)
+{
+   b += n;
+   for(std::size_t i = 0; i != n; ++i) {
+      --b;
+      T tmp(boost::move(a[i]));
+      a[i] = boost::move(*b);
+      *b = boost::move(tmp);
+   }
+}
+
+//Swaps a[i] with b[n - 1 - i] for each i in [0, n), when seg_is_restrict_swappable
+//is true
+template <class RAIter>
+BOOST_CONTAINER_FORCEINLINE void seg_reverse_swap_n
+   (RAIter a, RAIter b, typename iterator_traits<RAIter>::difference_type n, dtl::true_)
+{
+   //Avoid converting past-the-end iterators (debug checks might assert in operator->)
+   if(BOOST_LIKELY(n != 0)) {
+      (seg_restrict_reverse_swap_n)( boost::movelib::iterator_to_raw_pointer(a)
+                                   , boost::movelib::iterator_to_raw_pointer(b), std::size_t(n));
+   }
+}
+
+//Swaps a[i] with b[n - 1 - i] for each i in [0, n), when seg_is_restrict_swappable
+//is false
+template <class RAIter>
+BOOST_CONTAINER_FORCEINLINE void seg_reverse_swap_n
+   (RAIter a, RAIter b, typename iterator_traits<RAIter>::difference_type n, dtl::false_)
+{
+   b += n;
+   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
+   for(; n; --n) {
+      --b;
+      boost::adl_move_swap(*a, *b);
+      ++a;
+   }
+}
+
 template <class RAIter>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_reverse_dispatch(RAIter first, RAIter last, non_segmented_iterator_tag, const std::random_access_iterator_tag &)
 {
    typedef typename iterator_traits<RAIter>::difference_type difference_type;
-   difference_type pairs = (last - first) / difference_type(2);
-
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; pairs; --pairs) {
-      --last;
-      boost::adl_move_swap(*first, *last);
-      ++first;
-   }
+   const difference_type pairs = (last - first) / difference_type(2);
+   (seg_reverse_swap_n)( first, last - pairs, pairs
+                       , dtl::bool_<seg_is_restrict_swappable<RAIter, RAIter, seg_adl_swap_t>::value>());
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
@@ -87,18 +131,12 @@ segduo<It, It> segmented_reverse_disjoint_ranges
 {
    typedef typename iterator_traits<It>::difference_type difference_type;
 
-   difference_type n_f = f_end - f;
-   difference_type n_l = l - l_beg;
-   difference_type n = n_f < n_l ? n_f : n_l;
-
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; n; --n) {
-      --l;
-      boost::adl_move_swap(*f, *l);
-      ++f;
-   }
-
-   return segduo<It, It>(f, l);
+   const difference_type n_f = f_end - f;
+   const difference_type n_l = l - l_beg;
+   const difference_type n = n_f < n_l ? n_f : n_l;
+   l -= n;
+   (seg_reverse_swap_n)(f, l, n, dtl::bool_<seg_is_restrict_swappable<It, It, seg_adl_swap_t>::value>());
+   return segduo<It, It>(f + n, l);
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 

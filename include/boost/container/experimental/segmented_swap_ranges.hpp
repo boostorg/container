@@ -41,32 +41,6 @@ std::pair<FwdIt1, FwdIt2> segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt
 
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// Tag passed through the layers:
-// 
-// - seg_adl_swap_t (e.g. segmented_swap_ranges): each pair is swapped as
-//   boost::adl_move_swap does, so a type with a swap function found by ADL
-//   is excluded. For the other types adl_move_swap does the same three moves.
-//
-// - seg_move_swap_t (e.g. segmented_rotate): the algorithm needs only moves.
-//////////////////////////////////////////////////////////////////////////////
-
-struct seg_adl_swap_t {};
-struct seg_move_swap_t {};
-
-//True when the leaf can swap [It1, It1 + n) and [It2, It2 + n) efficiently
-//with seg_restrict_swap_n
-template <class It1, class It2, class SwapTag>
-struct seg_is_restrict_swappable
-{
-   typedef typename iterator_traits<It1>::value_type value_type;
-   static const bool value = dtl::are_contiguous_and_same<It1, It2>::value
-      && dtl::is_trivially_move_constructible<value_type>::value
-      && dtl::is_trivially_move_assignable<value_type>::value
-      && dtl::is_trivially_destructible<value_type>::value
-      && (dtl::is_same<SwapTag, seg_move_swap_t>::value || !dtl::is_adl_swappable<value_type>::value);
-};
-
 //Swaps [a, a + n) and [b, b + n), which do not overlap. The parameters are
 //restrict (ranges that do not overlap), so compilers can vectorize the loop.
 //Some compilers ignore restrict on local variables, so they must be function parameters.

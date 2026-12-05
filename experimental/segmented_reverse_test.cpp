@@ -262,6 +262,81 @@ void test_reverse_swap_count()
          (vals, sizes[s], -999, reverse_swap_count_check());
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// Contiguous leaves. Trivially swappable types use a loop on restrict
+// pointers. The segments have different sizes, so the two sides cross the
+// segment ends at different positions. A trivial type with a swap function
+// found by ADL uses that function.
+//////////////////////////////////////////////////////////////////////////////
+
+struct reverse_adl_swapped
+{
+   int v;
+   static std::size_t swaps;
+   reverse_adl_swapped() : v(0) {}
+   reverse_adl_swapped(int i) : v(i) {}
+   friend void swap(reverse_adl_swapped &a, reverse_adl_swapped &b)
+   {
+      ++swaps;
+      const int t = a.v;
+      a.v = b.v;
+      b.v = t;
+   }
+};
+
+std::size_t reverse_adl_swapped::swaps = 0u;
+
+inline int reverse_value_of(int i)                         { return i; }
+inline int reverse_value_of(const reverse_adl_swapped &x)  { return x.v; }
+
+//Fills c with the values 0, 1, ... n - 1 in segments of sizes 1, 2, ... block,
+//1, 2, ...
+template<class T>
+void make_growing_blocks(test_detail::seg_vector<T> &c, std::size_t n, std::size_t block)
+{
+   boost::container::vector<int> vals(n + 1u);
+   for(std::size_t i = 0; i != n; ++i)
+      vals[i] = int(i);
+   std::size_t sz = 1u;
+   for(std::size_t i = 0; i < n; i += sz, sz = sz % block + 1u)
+      c.add_segment_from_ints(&vals[i], &vals[0] + (i + sz < n ? i + sz : n));
+}
+
+template<class T>
+void test_reverse_contiguous_impl()
+{
+   const std::size_t sizes[] = { 0u, 1u, 2u, 3u, 16u, 17u, 100u, 1000u, 1001u };
+   const std::size_t blocks[] = { 1u, 7u, 64u };
+   for(std::size_t s = 0; s != sizeof(sizes)/sizeof(sizes[0]); ++s) {
+      const std::size_t n = sizes[s];
+      for(std::size_t b = 0; b != sizeof(blocks)/sizeof(blocks[0]); ++b) {
+         test_detail::seg_vector<T> c;
+         make_growing_blocks(c, n, blocks[b]);
+         segmented_reverse(c.begin(), c.end());
+         typename test_detail::seg_vector<T>::iterator it = c.begin();
+         for(std::size_t i = 0; i != n; ++i, ++it)
+            BOOST_TEST_EQ(reverse_value_of(*it), int(n - 1u - i));
+      }
+      boost::container::vector<T> v;
+      for(std::size_t i = 0; i != n; ++i)
+         v.push_back(T(int(i)));
+      segmented_reverse(v.begin(), v.end());
+      for(std::size_t i = 0; i != n; ++i)
+         BOOST_TEST_EQ(reverse_value_of(v[i]), int(n - 1u - i));
+   }
+}
+
+void test_reverse_contiguous()
+{
+   test_reverse_contiguous_impl<int>();
+
+   reverse_adl_swapped::swaps = 0u;
+   test_reverse_contiguous_impl<reverse_adl_swapped>();
+   //Each reverse of n elements calls swap n/2 times: 3 segmented reverses and
+   //one flat reverse for each size
+   BOOST_TEST_EQ(reverse_adl_swapped::swaps, 4u*(0u + 0u + 1u + 1u + 8u + 8u + 50u + 500u + 500u));
+}
+
 int main()
 {
    test_reverse_shape_matrix();
@@ -274,5 +349,6 @@ int main()
    test_reverse_movable_seg();
    test_reverse_movable_seg2();
    test_reverse_swap_count();
+   test_reverse_contiguous();
    return boost::report_errors();
 }
