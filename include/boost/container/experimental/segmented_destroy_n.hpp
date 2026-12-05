@@ -45,7 +45,7 @@ void segmented_destroy_n(typename AllocTraits::allocator_type &a, FwdIter first,
 namespace detail_algo {
 
 //The allocator of the destroy_n functions. AllocTraits is deduced from it, so
-//that partial ordering can choose between the overloads.
+//the calls to destroy_n_scan need no explicit template arguments.
 template <class AllocTraits>
 struct segmented_alloc_ref
 {
