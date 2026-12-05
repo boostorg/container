@@ -59,20 +59,65 @@ segmented_reverse_copy_dst_bounded
 }
 
 #if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
+
+//Copies (Move=false) or moves (Move=true) [s, s + n) to [d, d + n) in reverse
+//order. The ranges do not overlap, so the parameters are restrict and compilers
+//can vectorize the loop.
+template <bool Move, class S, class T>
+BOOST_CONTAINER_FORCEINLINE void seg_restrict_reverse_copy_n
+   (S *BOOST_RESTRICT s, T *BOOST_RESTRICT d, std::size_t n)
+{
+   s += n;
+   for(std::size_t i = 0; i != n; ++i)
+      transfer_op<Move>::apply(d[i], *--s);
+}
+
+//True when the random-access leaf can transfer the elements with a loop on
+//raw pointers: contiguous ranges of the same trivially assignable type.
 template <class RASrcIter, class RADstIter>
+struct seg_is_restrict_reverse_copyable
+{
+   static const bool value = seg_is_ra_iterator<RADstIter>::value
+      && seg_is_memtransfer_assignable<dtl::is_move_iterator<RASrcIter>::value, RASrcIter, RADstIter>::value;
+};
+
+//Random-access leaf, when seg_is_restrict_reverse_copyable is true. dst_last
+//is an iterator or unreachable_sentinel_t.
+template <class RASrcIter, class RADstIter, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename iterator_enable_if_tag
-   <RADstIter, std::random_access_iterator_tag, segduo<RASrcIter, RADstIter> >::type
+typename algo_enable_if_c
+   < seg_is_restrict_reverse_copyable<RASrcIter, RADstIter>::value
+   , segduo<RASrcIter, RADstIter> >::type
 segmented_reverse_copy_dst_bounded
-   (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &src_tag)
+   (RASrcIter first, RASrcIter last, RADstIter dst_first, DstSent dst_last,
+    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
 {
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
-   const difference_type src_n = last - first;
-   const difference_type dst_n = difference_type(dst_last - dst_first);
-   const difference_type n = src_n < dst_n ? src_n : dst_n;
+   typedef typename iterator_traits<RADstIter>::difference_type dst_difference_type;
+   const difference_type n = (seg_ra_count)(first, last, dst_first, dst_last);
+   last -= n;
+   //Avoid converting past-the-end iterators (debug checks might assert in operator->)
+   if(BOOST_LIKELY(n != 0)) {
+      (seg_restrict_reverse_copy_n<dtl::is_move_iterator<RASrcIter>::value>)
+         ( boost::movelib::iterator_to_raw_pointer(last)
+         , boost::movelib::iterator_to_raw_pointer(dst_first), std::size_t(n));
+   }
+   return segduo<RASrcIter, RADstIter>(last, dst_first + dst_difference_type(n));
+}
+
+//Random-access leaf, when seg_is_restrict_reverse_copyable is false
+template <class RASrcIter, class RADstIter, class DstSent>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c
+   < seg_is_ra_iterator<RADstIter>::value && !seg_is_restrict_reverse_copyable<RASrcIter, RADstIter>::value
+   , segduo<RASrcIter, RADstIter> >::type
+segmented_reverse_copy_dst_bounded
+   (RASrcIter first, RASrcIter last, RADstIter dst_first, DstSent dst_last,
+    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &)
+{
+   const typename iterator_traits<RASrcIter>::difference_type n = (seg_ra_count)(first, last, dst_first, dst_last);
    return (segmented_reverse_copy_dst_bounded)(last - n, last, dst_first, unreachable_sentinel_t(),
-      non_segmented_iterator_tag(), src_tag);
+      non_segmented_iterator_tag(), std::forward_iterator_tag());
 }
 #endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
