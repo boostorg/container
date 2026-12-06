@@ -47,7 +47,23 @@ FwdIter segmented_uninitialized_move_n
       return result;
    //See segmented_uninitialized_copy_n for the conversion to std::size_t
    return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, true>
-      (a, first, static_cast<std::size_t>(count), result);
+      (a, first, static_cast<std::size_t>(count), result).second;
+}
+
+//! Constructs in the uninitialized range beginning at \c result the \c count
+//! elements beginning at \c first, moved as segmented_uninitialized_move_n
+//! does, and returns the end of the source range. If \c count is not
+//! positive, does nothing and returns \c first.
+template <class AllocTraits, class InIter, class Size, class FwdIter>
+BOOST_CONTAINER_FORCEINLINE
+InIter segmented_uninitialized_move_n_source
+   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter result)
+{
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return first;
+   //See segmented_uninitialized_copy_n for the conversion to std::size_t
+   return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, true>
+      (a, first, static_cast<std::size_t>(count), result).first;
 }
 
 } // namespace container

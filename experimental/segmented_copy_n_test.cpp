@@ -412,7 +412,10 @@ struct copy_n_shape_check
 {
    std::size_t cnt;
 
-   explicit copy_n_shape_check(std::size_t c) : cnt(c) {}
+   //Calls the _source variant and checks the returned source position
+   bool source_result;
+
+   copy_n_shape_check(std::size_t c, bool s) : cnt(c), source_result(s) {}
 
    template<class CSrc, class CDst>
    void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
@@ -422,10 +425,16 @@ struct copy_n_shape_check
 
       const boost::container::vector<int> ref = test_detail::flatten_n_ints(src, n_src);
 
-      const dst_iter_t r = segmented_copy_n
-         (src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
-
-      BOOST_TEST(r == test_detail::iter_at(dst, cnt));
+      if(source_result) {
+         const typename CSrc::iterator rs = segmented_copy_n_source
+            (src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
+         BOOST_TEST(rs == test_detail::iter_at(src, cnt));
+      }
+      else {
+         const dst_iter_t r = segmented_copy_n
+            (src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
+         BOOST_TEST(r == test_detail::iter_at(dst, cnt));
+      }
       BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
       BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
 
@@ -456,10 +465,11 @@ void test_copy_n_shape_matrix()
       counts[0] = n_src;
       counts[1] = n_src/2u;
       counts[2] = 0u;
-      for(std::size_t c = 0; c != 3u; ++c)
+      //The last three passes call the _source variant
+      for(std::size_t c = 0; c != 6u; ++c)
          test_detail::for_each_shape2_all_fwd_and_better<int, int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
-             shape_filler, copy_n_shape_check(counts[c]));
+             shape_filler, copy_n_shape_check(counts[c % 3u], c >= 3u));
    }
 }
 
@@ -482,6 +492,9 @@ void test_copy_n_negative_and_narrow_count()
       BOOST_TEST(segmented_copy_n(v.begin(), -1, dst.begin()) == dst.begin());
       vector<int> s(7u, 1);
       BOOST_TEST(segmented_copy_n(s.begin(), -1, v.begin()) == v.begin());
+      BOOST_TEST(segmented_copy_n_source(src.begin(), -1, dst.begin()) == src.begin());
+      BOOST_TEST(segmented_copy_n_source(src.begin(), 0, v.begin()) == src.begin());
+      BOOST_TEST(segmented_copy_n_source(s.begin(), -1, dst.begin()) == s.begin());
       for(test_detail::seg_vector<int>::iterator it = dst.begin(); it != dst.end(); ++it)
          BOOST_TEST(*it == 0);
       BOOST_TEST(v == vector<int>(7u, 0));
@@ -497,6 +510,8 @@ void test_copy_n_negative_and_narrow_count()
       vector<int> out(600u, 0);
       const vector<int>::iterator r = segmented_copy_n(src.begin(), static_cast<unsigned char>(100), out.begin());
       BOOST_TEST(r == out.begin() + 100);
+      BOOST_TEST(segmented_copy_n_source(src.begin(), static_cast<unsigned char>(100), out.begin())
+                 == test_detail::iter_at(src, 100));
       for(std::size_t i = 0; i != out.size(); ++i)
          BOOST_TEST(out[i] == (i < 100u ? int(i + 1u) : 0));
       //Non-segmented source, segmented destination

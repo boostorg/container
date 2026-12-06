@@ -168,7 +168,11 @@ struct move_backward_n_shape_check
    //unchanged for int
    bool moved_from_is_minus_one;
 
-   move_backward_n_shape_check(std::size_t c, bool m) : cnt(c), moved_from_is_minus_one(m) {}
+   //Calls the _source variant and checks the returned source position
+   bool source_result;
+
+   move_backward_n_shape_check(std::size_t c, bool m, bool s)
+      : cnt(c), moved_from_is_minus_one(m), source_result(s) {}
 
    template<class CSrc, class CDst>
    void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
@@ -180,10 +184,16 @@ struct move_backward_n_shape_check
       const std::size_t off     = n_dst - cnt;
       const std::size_t src_off = n_src - cnt;
 
-      const dst_iter_t r = segmented_move_backward_n
-         (test_detail::iter_at(src, n_src), static_cast<std::ptrdiff_t>(cnt), test_detail::iter_at(dst, n_dst));
-
-      BOOST_TEST(r == test_detail::iter_at(dst, off));
+      if(source_result) {
+         const typename CSrc::iterator rs = segmented_move_backward_n_source
+            (test_detail::iter_at(src, n_src), static_cast<std::ptrdiff_t>(cnt), test_detail::iter_at(dst, n_dst));
+         BOOST_TEST(rs == test_detail::iter_at(src, src_off));
+      }
+      else {
+         const dst_iter_t r = segmented_move_backward_n
+            (test_detail::iter_at(src, n_src), static_cast<std::ptrdiff_t>(cnt), test_detail::iter_at(dst, n_dst));
+         BOOST_TEST(r == test_detail::iter_at(dst, off));
+      }
       BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
       BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
 
@@ -213,13 +223,14 @@ void test_move_backward_n_shape_matrix()
       counts[0] = n_src;
       counts[1] = n_src/2u;
       counts[2] = 0u;
-      for(std::size_t c = 0; c != 3u; ++c) {
+      //The last three passes call the _source variant
+      for(std::size_t c = 0; c != 6u; ++c) {
          test_detail::for_each_shape2_all_bidir_and_better<int, int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
-             shape_filler, move_backward_n_shape_check(counts[c], false));
+             shape_filler, move_backward_n_shape_check(counts[c % 3u], false, c >= 3u));
          test_detail::for_each_shape2_all_bidir_and_better<movable_int, movable_int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
-             shape_filler, move_backward_n_shape_check(counts[c], true));
+             shape_filler, move_backward_n_shape_check(counts[c % 3u], true, c >= 3u));
       }
    }
 }

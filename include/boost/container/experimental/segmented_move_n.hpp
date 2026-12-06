@@ -40,7 +40,23 @@ OutIter segmented_move_n(InIter first, Size count, OutIter result)
       return result;
    //See segmented_copy_n for the conversion to std::size_t
    return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
-      typename traits::is_segmented_iterator());
+      typename traits::is_segmented_iterator()).second;
+}
+
+//! Moves \c count elements from the range beginning at \c first to the
+//! range beginning at \c result, as segmented_move_n does, and returns the
+//! end of the source range. If \c count is not positive, does nothing and
+//! returns \c first.
+template <class InIter, class Size, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+InIter segmented_move_n_source(InIter first, Size count, OutIter result)
+{
+   typedef segmented_iterator_traits<InIter> traits;
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return first;
+   //See segmented_copy_n for the conversion to std::size_t
+   return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
+      typename traits::is_segmented_iterator()).first;
 }
 
 } // namespace container

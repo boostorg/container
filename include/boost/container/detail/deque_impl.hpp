@@ -75,6 +75,14 @@ namespace container {
 
 #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
+//True when It walks a segmented range (e.g. the iterators of another deque),
+//so a segmented algorithm can copy from it segment by segment
+template <class It>
+struct deque_is_segmented_source
+{
+   BOOST_STATIC_CONSTEXPR bool value = segmented_iterator_traits<It>::is_segmented_iterator::value;
+};
+
 template <class T>
 struct deque_value_traits
 {
@@ -2621,6 +2629,30 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             proxy.copy_n_and_update(this->alloc(), boost::movelib::to_raw_pointer(*current_node), cnt);
             n = size_type(n - cnt);
          }
+      }
+   }
+
+   //A segmented source: one segmented algorithm walks the segments of the
+   //source and the blocks of *this. The generic overloads call the proxy for
+   //each block of *this, and the proxy reads the source element by element.
+   template <class It>
+   typename dtl::enable_if_c<deque_is_segmented_source<It>::value, void>::type
+      priv_segmented_proxy_uninitialized_copy_n_and_update
+         (const iterator first, size_type n, dtl::insert_range_proxy<ValAllocator, It> &proxy)
+   {
+      if (BOOST_LIKELY(n != 0)){ //We might initialize an empty range and current_node might be null
+         //If a construction throws, the elements constructed by this call are destroyed
+         proxy.first_ = (segmented_uninitialized_copy_n_source<allocator_traits_type>)(this->alloc(), proxy.first_, n, first);
+      }
+   }
+
+   template <class It>
+   typename dtl::enable_if_c<deque_is_segmented_source<It>::value, void>::type
+      priv_segmented_proxy_copy_n_and_update
+         (const iterator first, size_type n, dtl::insert_range_proxy<ValAllocator, It> &proxy)
+   {
+      if (BOOST_LIKELY(n != 0)){ //We might assign an empty range in a default constructed deque
+         proxy.first_ = (segmented_copy_n_source)(proxy.first_, n, first);
       }
    }
 

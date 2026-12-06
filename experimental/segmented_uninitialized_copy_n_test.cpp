@@ -212,7 +212,10 @@ struct uninitialized_copy_n_shape_check
 {
    std::size_t cnt;
 
-   explicit uninitialized_copy_n_shape_check(std::size_t c) : cnt(c) {}
+   //Calls the _source variant and checks the returned source position
+   bool source_result;
+
+   uninitialized_copy_n_shape_check(std::size_t c, bool s) : cnt(c), source_result(s) {}
 
    template<class CSrc, class CDst>
    void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
@@ -223,10 +226,16 @@ struct uninitialized_copy_n_shape_check
       const boost::container::vector<int> ref = test_detail::flatten_n_ints(src, n_src);
 
       typename AllocTraits::allocator_type a;
-      const dst_iter_t r = segmented_uninitialized_copy_n<AllocTraits>
-         (a, src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
-
-      BOOST_TEST(r == test_detail::iter_at(dst, cnt));
+      if(source_result) {
+         const typename CSrc::iterator rs = segmented_uninitialized_copy_n_source<AllocTraits>
+            (a, src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
+         BOOST_TEST(rs == test_detail::iter_at(src, cnt));
+      }
+      else {
+         const dst_iter_t r = segmented_uninitialized_copy_n<AllocTraits>
+            (a, src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin());
+         BOOST_TEST(r == test_detail::iter_at(dst, cnt));
+      }
       BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
       BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
 
@@ -260,13 +269,14 @@ void test_uninitialized_copy_n_shape_matrix()
       counts[0] = n_src;
       counts[1] = n_src/2u;
       counts[2] = 0u;
-      for(std::size_t c = 0; c != 3u; ++c) {
+      //The last three passes call the _source variant
+      for(std::size_t c = 0; c != 6u; ++c) {
          test_detail::for_each_shape2_all_fwd_and_better<int, int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
-             shape_filler, uninitialized_copy_n_shape_check<int_traits_t>(counts[c]));
+             shape_filler, uninitialized_copy_n_shape_check<int_traits_t>(counts[c % 3u], c >= 3u));
          test_detail::for_each_shape2_all_fwd_and_better<int, int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
-             shape_filler, uninitialized_copy_n_shape_check<int_simple_traits_t>(counts[c]));
+             shape_filler, uninitialized_copy_n_shape_check<int_simple_traits_t>(counts[c % 3u], c >= 3u));
       }
    }
 }
