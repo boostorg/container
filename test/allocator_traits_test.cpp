@@ -495,7 +495,9 @@ void test_default_init_construct()
    #if defined(__GNUC__)
    #pragma GCC diagnostic push
    #pragma GCC diagnostic ignored "-Wuninitialized"
+   #if defined(BOOST_GCC) && (BOOST_GCC >= 40700)
    #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+   #endif
    #endif
    {
       typedef SimpleAllocator<implicit_default_ctor> SAlloc;
