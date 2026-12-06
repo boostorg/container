@@ -22,6 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
@@ -255,6 +256,63 @@ OutIter segmented_reverse_copy_dispatch
    }
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// segmented_reverse_copy_bounded copies [first, last) in reverse order to
+// [dst_first, dst_last) until one of the ranges ends. The source is read from
+// the back. Returns the start of the copied part of the source ([.first, last)
+// was copied) and the end position in the destination.
+//////////////////////////////////////////////////////////////////////////////
+
+//Non-segmented source: the destination layer
+template <class BidirIter, class DstIter>
+BOOST_CONTAINER_FORCEINLINE segduo<BidirIter, DstIter> segmented_reverse_copy_bounded
+   (BidirIter first, BidirIter last, DstIter dst_first, DstIter dst_last, non_segmented_iterator_tag)
+{
+   return (segmented_reverse_copy_dst_bounded)
+      ( first, last, dst_first, dst_last
+      , typename segmented_iterator_traits<DstIter>::is_segmented_iterator());
+}
+
+//Segmented source: each local range is copied, from the last segment to the
+//first, until the destination ends
+template <class SegIter, class DstIter>
+segduo<SegIter, DstIter> segmented_reverse_copy_bounded
+   (SegIter first, SegIter last, DstIter dst_first, DstIter dst_last, segmented_iterator_tag)
+{
+   typedef segmented_iterator_traits<SegIter>   traits;
+   typedef typename traits::local_iterator    local_iterator;
+   typedef typename traits::segment_iterator  segment_iterator;
+   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
+   typedef segduo<local_iterator, DstIter>    local_result_t;
+
+   const segment_iterator sfirst = traits::segment(first);
+   segment_iterator       slast  = traits::segment(last);
+   local_iterator         le     = traits::local(last);
+
+   //A local range is consumed unless the destination ends
+   for(;;) {
+      const bool first_seg = sfirst == slast;
+      const local_iterator lb = first_seg ? traits::local(first) : traits::begin(slast);
+      {
+         const local_result_t r = (segmented_reverse_copy_bounded)
+            (lb, le, dst_first, dst_last, is_local_seg_t());
+         dst_first = r.second;
+         if(first_seg || dst_first == dst_last)
+            return segduo<SegIter, DstIter>(traits::compose(slast, r.first), dst_first);
+      }
+
+      for(--slast; slast != sfirst; --slast) {
+         const local_result_t r = (segmented_reverse_copy_bounded)
+            (traits::begin(slast), traits::end(slast), dst_first, dst_last, is_local_seg_t());
+         dst_first = r.second;
+         if(dst_first == dst_last)
+            return segduo<SegIter, DstIter>(traits::compose(slast, r.first), dst_first);
+      }
+
+      le = traits::end(sfirst);
+   }
+}
+
 } // namespace detail_algo
 
 //! Copies elements from [first, last) to the range beginning at \c result
@@ -270,6 +328,26 @@ BOOST_CONTAINER_FORCEINLINE OutIter segmented_reverse_copy(BidirIter first, Bidi
    typedef segmented_iterator_traits<BidirIter> traits;
    return detail_algo::segmented_reverse_copy_dispatch
       (first, last, result, typename traits::is_segmented_iterator());
+}
+
+//! Copies the elements of [first, last) in reverse order to [dst_first, dst_last)
+//! until one of the ranges ends: min(distance(first, last), distance(dst_first, dst_last))
+//! elements are copied. The source is read from the back, so the copied part is
+//! [r.first, last). Returns r.first and the position after the last written
+//! element in the destination.
+//! Segmentation is exploited on both ranges.
+//!
+//! Note: \c dst_last must have the type of \c dst_first: the end of a
+//! segmented destination gives the last segment.
+template <class BidirIter, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<BidirIter, OutIter> segmented_reverse_copy
+   (BidirIter first, BidirIter last, OutIter dst_first, OutIter dst_last)
+{
+   typedef segmented_iterator_traits<BidirIter> traits;
+   const segduo<BidirIter, OutIter> r = detail_algo::segmented_reverse_copy_bounded
+      (first, last, dst_first, dst_last, typename traits::is_segmented_iterator());
+   return std::pair<BidirIter, OutIter>(r.first, r.second);
 }
 
 } // namespace container
