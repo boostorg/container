@@ -22,7 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
-#include <utility>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {

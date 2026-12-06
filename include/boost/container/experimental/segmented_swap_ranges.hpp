@@ -28,7 +28,7 @@
 #include <boost/move/utility_core.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <cstddef>
-#include <utility>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {

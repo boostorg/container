@@ -21,6 +21,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/segmented_copy.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 #include <cstddef>
 
 namespace boost {

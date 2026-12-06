@@ -24,7 +24,7 @@
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <cstddef>
-#include <utility>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
