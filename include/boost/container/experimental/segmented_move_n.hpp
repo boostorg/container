@@ -21,6 +21,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/segmented_copy_n.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 #include <cstddef>
 
 namespace boost {
@@ -57,6 +58,27 @@ InIter segmented_move_n_source(InIter first, Size count, OutIter result)
    //See segmented_copy_n for the conversion to std::size_t
    return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
       typename traits::is_segmented_iterator()).first;
+}
+
+//! Moves elements from the range beginning at \c first to [dst_first, dst_last)
+//! until \c count elements are moved or the destination ends:
+//! min(count, distance(dst_first, dst_last)) elements are moved. Returns the
+//! positions after the last moved element in both ranges. If \c count is not
+//! positive, does nothing and returns \c first and \c dst_first.
+//!
+//! Note: \c dst_last must have the type of \c dst_first: the end of a
+//! segmented destination gives the last segment.
+template <class InIter, class Size, class OutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, OutIter> segmented_move_n(InIter first, Size count, OutIter dst_first, OutIter dst_last)
+{
+   typedef segmented_iterator_traits<InIter> traits;
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return std::pair<InIter, OutIter>(first, dst_first);
+   //See segmented_copy_n for the conversion to std::size_t
+   const segtrio<InIter, OutIter, std::size_t> r = detail_algo::segmented_copy_n_bounded<true>
+      (first, static_cast<std::size_t>(count), dst_first, dst_last, typename traits::is_segmented_iterator());
+   return std::pair<InIter, OutIter>(r.first, r.second);
 }
 
 } // namespace container
