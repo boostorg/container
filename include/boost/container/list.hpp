@@ -412,8 +412,10 @@ class list
       const iterator last1 = this->end();
       for ( ; first1 != last1 && first != last; ++first1, ++first)
          *first1 = *first;
-      if (first == last)
-         this->erase(first1, last1);
+      if (first == last){
+         if (first1 != last1)
+            this->erase(first1, last1);
+      }
       else{
          this->insert(last1, first, last);
       }
