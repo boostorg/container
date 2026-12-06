@@ -392,7 +392,7 @@ bool one_level_allocator_propagation_test()
 
       ContainerWrapper c(::boost::move(c2), allocator_type(SimpleAllocator<value_type>(5)));
 
-      if(!test_value_and_state_equals(*c.begin(), 41, 5))
+      if(c.size() != 1u || !test_value_and_state_equals(*c.begin(), 41, 5))
          return false;
 
       {
@@ -414,7 +414,7 @@ bool one_level_allocator_propagation_test()
 
       ContainerWrapper c(c2, allocator_type(SimpleAllocator<value_type>(5)));
 
-      if(!test_value_and_state_equals(*c.begin(), 41, 5))
+      if(c.size() != 1u || !test_value_and_state_equals(*c.begin(), 41, 5))
          return false;
 
       {
