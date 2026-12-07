@@ -142,6 +142,29 @@ struct unreachable_sentinel_t
    BOOST_CONTAINER_FORCEINLINE friend bool operator!=(unreachable_sentinel_t, const It&) { return true; }
 };
 
+//Second range of an algorithm that has a form with one input range and a
+//form with two input ranges (e.g. the unary and binary transform). The form
+//with one range calls the implementation of the form with two ranges with
+//[null_iterator(), unreachable_sentinel_t) as the second range, and the
+//leaves overload their element operation on this type. It is an iterator with
+//no state and the traits of a random-access iterator, so the random-access
+//leaves can be used. It is not segmented, and ++ and + do nothing.
+//Its pointer is a null void*, so the leaves that convert iterators to raw
+//pointers get a void* and overload their element operation on void*.
+struct null_iterator
+{
+   typedef std::random_access_iterator_tag   iterator_category;
+   typedef null_iterator                     value_type;
+   typedef std::ptrdiff_t                    difference_type;
+   typedef void*                             pointer;
+   typedef const null_iterator&              reference;
+
+   BOOST_CONTAINER_FORCEINLINE pointer operator->() const { return pointer(); }
+   BOOST_CONTAINER_FORCEINLINE null_iterator& operator++() { return *this; }
+   template <class Int>
+   BOOST_CONTAINER_FORCEINLINE null_iterator operator+(Int) const { return *this; }
+};
+
 //! Disambiguator tag passed by the dual-RA fast-path overload of certain
 //! bounded helpers (e.g. segmented_copy_if_dst_bounded,
 //! segmented_remove_copy_if_dst_bounded) when it has decided that the
