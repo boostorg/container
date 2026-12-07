@@ -249,7 +249,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<It1, It2, SegOutIt> segmented_transform_boun
       return segtrio<It1, It2, SegOutIt>(first1, first2, d_first);
 
    segment_iterator_d sfirst = traits_d::segment(d_first);
-   const typename bound_d_t::segment_type slast = bound_d_t::last_segment(d_last);
+   const typename bound_d_t::segment_type slast = bound_d_t::segment(d_last);
    local_iterator_d lb = traits_d::local(d_first);
 
    //One loop for both cases, so the leaf is inlined only once
@@ -286,7 +286,7 @@ segtrio<It1, SegIt2, OutIt> segmented_transform_bounded
       return segtrio<It1, SegIt2, OutIt>(first1, first2, d_first);
 
    segment_iterator2 sfirst = traits2::segment(first2);
-   const typename bound2_t::segment_type slast = bound2_t::last_segment(last2);
+   const typename bound2_t::segment_type slast = bound2_t::segment(last2);
    local_iterator2 lb = traits2::local(first2);
 
    //One loop for both cases, so the leaf is inlined only once

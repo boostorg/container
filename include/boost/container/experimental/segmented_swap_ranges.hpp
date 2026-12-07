@@ -149,7 +149,7 @@ BOOST_CONTAINER_FORCEINLINE segduo<It1, SegIt2> segmented_swap_ranges_bounded
 
    segment_iterator2 sfirst = traits2::segment(first2);
    typedef seg_dst_bound<traits2, Sent2>         bound2_t;
-   const typename bound2_t::segment_type slast = bound2_t::last_segment(last2);
+   const typename bound2_t::segment_type slast = bound2_t::segment(last2);
 
    local_iterator2 lb = traits2::local(first2);
 

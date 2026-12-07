@@ -144,7 +144,7 @@ BOOST_CONTAINER_FORCEINLINE segduo<SrcIt, SegDstIt> segmented_copy_bounded
       return segduo<SrcIt, SegDstIt>(first, d_first);
 
    segment_iterator_d sfirst = traits_d::segment(d_first);
-   const typename bound_d_t::segment_type slast = bound_d_t::last_segment(d_last);
+   const typename bound_d_t::segment_type slast = bound_d_t::segment(d_last);
    local_iterator_d lb = traits_d::local(d_first);
 
    //One loop for both cases, so the leaf is inlined only once

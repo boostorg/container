@@ -405,21 +405,21 @@ struct seg_is_bidir_range
    static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
 };
 
-//Bound of a segmented destination range: dst_last, an iterator of the range, or
-//unreachable_sentinel_t (no bound). With no bound there is no last segment
-//(unreachable_sentinel_t compares unequal to all segments) and each local
-//range ends at the end of its segment.
+//Bound of a segmented destination range: an iterator of the range (the end
+//of the range), or unreachable_sentinel_t (no bound). With no bound there is
+//no bound segment (unreachable_sentinel_t compares unequal to all segments)
+//and each local range ends at the end of its segment.
 template <class Traits, class DstSent>
 struct seg_dst_bound
 {
    typedef typename Traits::segment_iterator segment_type;
 
-   BOOST_CONTAINER_FORCEINLINE static segment_type last_segment(DstSent dst_last)
-   {  return Traits::segment(dst_last);  }
+   BOOST_CONTAINER_FORCEINLINE static segment_type segment(DstSent bound)
+   {  return Traits::segment(bound);  }
 
    BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end
-      (typename Traits::segment_iterator s, bool last_seg, DstSent dst_last)
-   {  return last_seg ? Traits::local(dst_last) : Traits::end(s);  }
+      (typename Traits::segment_iterator s, bool bound_seg, DstSent bound)
+   {  return bound_seg ? Traits::local(bound) : Traits::end(s);  }
 };
 
 template <class Traits>
@@ -427,7 +427,7 @@ struct seg_dst_bound<Traits, unreachable_sentinel_t>
 {
    typedef unreachable_sentinel_t segment_type;
 
-   BOOST_CONTAINER_FORCEINLINE static segment_type last_segment(unreachable_sentinel_t)
+   BOOST_CONTAINER_FORCEINLINE static segment_type segment(unreachable_sentinel_t)
    {  return segment_type();  }
 
    BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end

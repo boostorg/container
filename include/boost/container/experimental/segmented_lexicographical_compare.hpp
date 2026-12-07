@@ -205,12 +205,12 @@ bool segmented_lex_select
       return false;
 
    segment1_t       s1  = traits1::segment(first1);
-   const segment1_t ls1 = bound1::last_segment(last1);
+   const segment1_t ls1 = bound1::segment(last1);
    local1_t         p1  = traits1::local(first1);
    local1_t         e1  = bound1::local_end(s1, s1 == ls1, last1);
 
    segment2_t       s2  = traits2::segment(first2);
-   const segment2_t ls2 = bound2::last_segment(last2);
+   const segment2_t ls2 = bound2::segment(last2);
    local2_t         p2  = traits2::local(first2);
    local2_t         e2  = bound2::local_end(s2, s2 == ls2, last2);
 
