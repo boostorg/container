@@ -223,12 +223,8 @@ segtrio<Iter1, Iter2, SegDstIter> set_union_until_exhausts
       first2    = r.second;
       dst_local = r.third;
 
-      // Stop on source exhaustion, not on "the segment did not fill": when
-      // the output ends exactly on a segment boundary both hold at once, and
-      // stepping dst_seg then walks off the end of the destination.  compose()
-      // normalises a local iterator sitting on the segment end, the same way
-      // segmented_copy_dst_dispatch relies on.  fourth already answers that
-      // question, and gives source exhaustion priority on such a tie.
+      // Stop on source exhaustion, not on "the segment did not fill".
+      // fourth already answers that question.
       if(BOOST_UNLIKELY(r.fourth)) {
          return result_t(first1, first2, dst_traits::compose(dst_seg, dst_local));
       }
