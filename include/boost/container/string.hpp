@@ -21,6 +21,13 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
+
+#ifdef BOOST_MSVC
+//False positive: the optimizer does not see that a string that uses the
+//internal buffer always changes to a dynamic buffer when it grows
+#pragma warning (disable : 4789) // buffer will be overrun
+#endif
+
 #include <boost/container/container_fwd.hpp>
 // container
 #include <boost/container/allocator_traits.hpp>
