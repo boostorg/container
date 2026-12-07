@@ -36,9 +36,10 @@ template <class BidirIter, class BidirOutIter>
 BOOST_CONTAINER_FORCEINLINE
 BidirOutIter segmented_move_backward(BidirIter first, BidirIter last, BidirOutIter d_last)
 {
-   typedef segmented_iterator_traits<BidirIter> traits;
-   return detail_algo::segmented_copy_backward_dispatch<true>(first, last, d_last,
-      typename traits::is_segmented_iterator());
+   return detail_algo::segmented_copy_backward_bounded<true>
+      ( first, last, d_last, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).second;
 }
 
 } // namespace container

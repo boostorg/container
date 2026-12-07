@@ -405,10 +405,8 @@ struct seg_is_bidir_range
    static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
 };
 
-//Bound of a segmented destination range: an iterator of the range (the end
-//of the range), or unreachable_sentinel_t (no bound). With no bound there is
-//no bound segment (unreachable_sentinel_t compares unequal to all segments)
-//and each local range ends at the end of its segment.
+//Bound of a segmented destination range: an iterator of the range, or
+//unreachable_sentinel_t (no bound).
 template <class Traits, class DstSent>
 struct seg_dst_bound
 {
@@ -420,6 +418,10 @@ struct seg_dst_bound
    BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end
       (typename Traits::segment_iterator s, bool bound_seg, DstSent bound)
    {  return bound_seg ? Traits::local(bound) : Traits::end(s);  }
+
+   BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_begin
+      (typename Traits::segment_iterator s, bool bound_seg, DstSent bound)
+   {  return bound_seg ? Traits::local(bound) : Traits::begin(s);  }
 };
 
 template <class Traits>
@@ -433,10 +435,14 @@ struct seg_dst_bound<Traits, unreachable_sentinel_t>
    BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_end
       (typename Traits::segment_iterator s, bool, unreachable_sentinel_t)
    {  return Traits::end(s);  }
+
+   BOOST_CONTAINER_FORCEINLINE static typename Traits::local_iterator local_begin
+      (typename Traits::segment_iterator s, bool, unreachable_sentinel_t)
+   {  return Traits::begin(s);  }
 };
 
 //Number of elements that a random-access leaf processes: the length of the
-//shorter range, or of the first range when the destination has no bound
+//shorter range, or of the source when the destination has no bound.
 template <class RASrcIter, class RADstIter>
 BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
    (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last)
@@ -450,6 +456,11 @@ BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type
 template <class RASrcIter, class RADstIter>
 BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
    (RASrcIter first, RASrcIter last, RADstIter, unreachable_sentinel_t)
+{  return last - first;  }
+
+template <class RASrcIter, class RADstIter>
+BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
+   (RASrcIter first, RASrcIter last, unreachable_sentinel_t, RADstIter)
 {  return last - first;  }
 
 } // namespace detail_algo
