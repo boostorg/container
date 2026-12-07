@@ -678,10 +678,19 @@ bool test_move_assignment_move_constructs_extra_elements() { return true; }
 //small_vector<T, 0> has no internal elements, but it has the alignment of the
 //internal storage: with an over-aligned T (or the inplace_alignment option) the
 //internal storage computation asserted on construction
+#if defined(BOOST_MSVC)
+#pragma warning(push)
+#pragma warning(disable : 4324) // structure was padded due to alignment specifier
+#endif
+
 struct BOOST_ALIGNMENT(32) aligned_32
 {
    int v;
 };
+
+#if defined(BOOST_MSVC)
+#pragma warning(pop)
+#endif
 
 template<class SmallVector>
 bool test_zero_capacity_alignment()
