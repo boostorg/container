@@ -398,6 +398,16 @@ struct seg_is_bidir_range
    static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
 };
 
+//True when two input ranges and the output are random-access ranges and the
+//input ranges end with iterators (not sentinels)
+template <class It1, class Sent1, class It2, class Sent2, class OutIt>
+struct seg_is_ra_srcs_dst
+{
+   static const bool value = dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
+      && dtl::is_same<It2, Sent2>::value && seg_is_ra_iterator<It2>::value
+      && seg_is_ra_iterator<OutIt>::value;
+};
+
 //Bound of a segmented destination range: an iterator of the range, or
 //unreachable_sentinel_t (no bound).
 template <class Traits, class DstSent>
