@@ -185,7 +185,6 @@ segmented_uninitialized_copy_n_src_dst_bounded
    return segtrio<SrcIter, DstIter, std::size_t>(first, dst_first, std::size_t(0));
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class AllocTraits, bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
    typename iterator_disable_if_tag
@@ -214,16 +213,6 @@ segmented_uninitialized_copy_n_dst_bounded
       (ctx, first, last, n, dst_first, unreachable_sentinel_t());
    return segtrio<RASrcIter, RADstIter, std::size_t>(r.first, r.second, count - (n - r.third));
 }
-#else
-template <class AllocTraits, bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
-BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, std::size_t>
-segmented_uninitialized_copy_n_dst_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SrcIter first, SrcSent last, std::size_t count, DstIter dst_first, DstSent dst_last, const non_segmented_iterator_tag &)
-{
-   return (segmented_uninitialized_copy_n_src_dst_bounded<AllocTraits, Move>)(ctx, first, last, count, dst_first, dst_last);
-}
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 template <class AllocTraits, bool Move, class SrcIter, class SrcSent, class SegDstIter>
 segtrio<SrcIter, SegDstIter, std::size_t> segmented_uninitialized_copy_n_dst_bounded
@@ -320,7 +309,6 @@ segtrio<SrcIter, SegDstIter, std::size_t> segmented_uninitialized_copy_n_dst_dis
 // elements not constructed.
 //////////////////////////////////////////////////////////////////////////////
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class AllocTraits, bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segtrio<InIter, OutIter, std::size_t> >::type
@@ -337,13 +325,12 @@ uninitialized_copy_n_scan
       (ctx, first, unreachable_sentinel_t(), min_count, result, typename dst_traits::is_segmented_iterator());
    return segtrio<InIter, OutIter, std::size_t>(r.first, r.second, count - min_count);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Generic leaf: not used for random-access iterators when the random-access leaf is enabled
 template <class AllocTraits, bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<InIter>::value)
+   < !seg_is_ra_iterator<InIter>::value
    , segtrio<InIter, OutIter, std::size_t> >::type
 uninitialized_copy_n_scan
    ( segmented_uninitialized_ctx<AllocTraits> &ctx, InIter first, InIter last, std::size_t count

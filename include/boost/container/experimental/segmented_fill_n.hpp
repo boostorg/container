@@ -37,7 +37,7 @@ namespace detail_algo {
 template <class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<OutIter>::value)
+   < !seg_is_ra_iterator<OutIter>::value
    , segduo<OutIter, std::size_t> >::type
 fill_n_scan
    (OutIter first, OutIter last, std::size_t count, const T& value, non_segmented_iterator_tag)
@@ -49,7 +49,6 @@ fill_n_scan
    return segduo<OutIter, std::size_t>(first, count);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
@@ -76,7 +75,6 @@ fill_n_scan
       return segduo<OutIter, std::size_t>(first, std::size_t(0));
    }
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 template <class SegIt, class T>
 segduo<SegIt, std::size_t> fill_n_scan(SegIt first, SegIt last, std::size_t count, const T& value, segmented_iterator_tag)

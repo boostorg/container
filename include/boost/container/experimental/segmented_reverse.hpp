@@ -37,7 +37,7 @@ namespace detail_algo {
 template <class BidirIt>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<BidirIt>::value) >::type
+   < !seg_is_ra_iterator<BidirIt>::value >::type
    segmented_reverse_dispatch(BidirIt first, BidirIt last, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
@@ -46,8 +46,6 @@ typename algo_enable_if_c
       ++first;
    }
 }
-
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Swaps a[i] with b[n - 1 - i] for each i in [0, n). [a, a + n) and [b, b + n)
 //do not overlap, so the parameters are restrict and compilers can vectorize
@@ -104,7 +102,6 @@ typename algo_enable_if_c<seg_is_ra_iterator<RAIter>::value>::type
    (seg_reverse_swap_n)( first, last - pairs, pairs
                        , dtl::bool_<seg_is_restrict_swappable<RAIter, RAIter, seg_adl_swap_t>::value>());
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //////////////////////////////////////////////
 // segmented_reverse_disjoint_ranges: swaps elements between
@@ -117,7 +114,7 @@ typename algo_enable_if_c<seg_is_ra_iterator<RAIter>::value>::type
 template <class It>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<It>::value)
+   < !seg_is_ra_iterator<It>::value
    , segduo<It, It> >::type
    segmented_reverse_disjoint_ranges
    (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag)
@@ -131,7 +128,6 @@ typename algo_enable_if_c
    return segduo<It, It>(f, l);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class It>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<It>::value, segduo<It, It> >::type
@@ -147,7 +143,6 @@ typename algo_enable_if_c<seg_is_ra_iterator<It>::value, segduo<It, It> >::type
    (seg_reverse_swap_n)(f, l, n, dtl::bool_<seg_is_restrict_swappable<It, It, seg_adl_swap_t>::value>());
    return segduo<It, It>(f + n, l);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 template <class It>
 segduo<It, It> segmented_reverse_disjoint_ranges(It f, It f_end, It l_beg, It l, segmented_iterator_tag)

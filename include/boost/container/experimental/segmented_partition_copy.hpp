@@ -125,7 +125,6 @@ partition_copy_leaf
    return result_t(first, t_first, f_first, carry);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 // Random-access-source fast path (needs random-access outputs too).
 // Two loops: both outputs have room for a full block; residual with
 // per-write checks.  An unbounded output folds its capacity tests away via
@@ -205,7 +204,6 @@ partition_copy_leaf
    }
    return result_t(first, t_first, f_first, carry);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //////////////////////////////////////////////////////////////////////////////
 // Inner stage (out_false).  out_true has been reduced to a flat [t_first,

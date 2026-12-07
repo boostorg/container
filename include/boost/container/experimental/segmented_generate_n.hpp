@@ -33,7 +33,6 @@ OutIt segmented_generate_n(OutIt first, Size count, Generator gen);
 
 namespace detail_algo {
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
@@ -60,13 +59,12 @@ generate_n_scan
       return segduo<OutIter, std::size_t>(first, std::size_t(0));
    }
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Generic leaf: not used for random-access iterators when the random-access leaf is enabled
 template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<OutIter>::value)
+   < !seg_is_ra_iterator<OutIter>::value
    , segduo<OutIter, std::size_t> >::type
 generate_n_scan
    (OutIter first, OutIter last, std::size_t count, Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag)

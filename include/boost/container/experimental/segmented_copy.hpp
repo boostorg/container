@@ -53,8 +53,7 @@ namespace detail_algo {
 template <class SrcIt, class Sent, class DstIt>
 struct seg_is_ra_copy
 {
-   static const bool value = BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-      && dtl::is_same<SrcIt, Sent>::value
+   static const bool value = dtl::is_same<SrcIt, Sent>::value
       && seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
 };
 
@@ -103,7 +102,6 @@ segmented_copy_bounded
    return segduo<SrcIt, DstIt>(first + n, d_first);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 //Leaf: two random-access ranges. The number of elements is computed once,
 //so the loop has no end test for the destination.
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
@@ -124,7 +122,6 @@ segmented_copy_bounded
    }
    return segduo<RASrcIt, RADstIt>(first, d_first);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Non-segmented source, segmented destination: walks the destination segments
 template <bool Move, class SrcIt, class Sent, class SegDstIt, class DstSent>

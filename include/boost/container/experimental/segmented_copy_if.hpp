@@ -72,7 +72,6 @@ segmented_copy_if_dst_bounded
    return segtrio<SrcIter, DstIter, bool>(first, dst_first, carry);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <class RASrcIter, class RADstIter, class Pred>
 BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
    < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
@@ -125,7 +124,6 @@ segmented_copy_if_dst_bounded
    }
    return result_t(first, dst_first, carry);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 template <class SrcIter, class Sent, class SegDstIter, class Pred>
 segtrio<SrcIter, SegDstIter, bool> segmented_copy_if_dst_bounded

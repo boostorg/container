@@ -36,8 +36,7 @@ namespace detail_algo {
 template <class SrcIt, class DstIt>
 struct seg_is_ra_copy_backward
 {
-   static const bool value = BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-      && seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
+   static const bool value = seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
 };
 
 //Leaf: two non-segmented ranges
@@ -82,7 +81,6 @@ segmented_copy_backward_bounded
    return segduo<SrcIt, DstIt>(last, d_last);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 //Leaf: two random-access ranges. The number of elements is computed once,
 //so the loop has no end test for the destination.
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
@@ -104,7 +102,6 @@ segmented_copy_backward_bounded
    }
    return segduo<RASrcIt, RADstIt>(last, d_last);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Non-segmented source, segmented destination: walks the destination
 //segments from the last one

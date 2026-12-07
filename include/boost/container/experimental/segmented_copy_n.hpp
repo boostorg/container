@@ -84,7 +84,6 @@ segmented_copy_n_src_dst_bounded
    return segtrio<SrcIter, DstIter, std::size_t>(first, dst_first, std::size_t(0));
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
    typename iterator_disable_if_tag
@@ -111,15 +110,6 @@ segmented_copy_n_dst_bounded
       (first, last, n, dst_first, unreachable_sentinel_t());
    return segtrio<RASrcIter, RADstIter, std::size_t>(r.first, r.second, count - (n - r.third));
 }
-#else
-template <bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
-BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, std::size_t>
-segmented_copy_n_dst_bounded
-   (SrcIter first, SrcSent last, std::size_t count, DstIter dst_first, DstSent dst_last, const non_segmented_iterator_tag &)
-{
-   return (segmented_copy_n_src_dst_bounded<Move>)(first, last, count, dst_first, dst_last);
-}
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 template <bool Move, class SrcIter, class SrcSent, class SegDstIter>
 segtrio<SrcIter, SegDstIter, std::size_t> segmented_copy_n_dst_bounded
@@ -215,7 +205,6 @@ segtrio<SrcIter, SegDstIter, std::size_t> segmented_copy_n_dst_dispatch
 // not copied.
 //////////////////////////////////////////////////////////////////////////////
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segtrio<InIter, OutIter, std::size_t> >::type
@@ -232,13 +221,12 @@ copy_n_scan
       (first, unreachable_sentinel_t(), min_count, result, typename dst_traits::is_segmented_iterator());
    return segtrio<InIter, OutIter, std::size_t>(r.first, r.second, count - min_count);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Generic leaf: not used for random-access iterators when the random-access leaf is enabled
 template <bool Move, class InIter, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<InIter>::value)
+   < !seg_is_ra_iterator<InIter>::value
    , segtrio<InIter, OutIter, std::size_t> >::type
 copy_n_scan
    (InIter first, InIter last, std::size_t count, OutIter result, non_segmented_iterator_tag)
@@ -338,7 +326,6 @@ BOOST_CONTAINER_FORCEINLINE segduo<InIter, OutIter> segmented_copy_n_dispatch
 // and destination positions and the count of elements not copied.
 //////////////////////////////////////////////////////////////////////////////
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 template <bool Move, class InIter, class DstIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segtrio<InIter, DstIter, std::size_t> >::type
@@ -355,13 +342,12 @@ copy_n_bounded_scan
       , typename segmented_iterator_traits<DstIter>::is_segmented_iterator());
    return segtrio<InIter, DstIter, std::size_t>(r.first, r.second, count - (n - r.third));
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Generic leaf: not used for random-access iterators when the random-access leaf is enabled
 template <bool Move, class InIter, class DstIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !(BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS && seg_is_ra_iterator<InIter>::value)
+   < !seg_is_ra_iterator<InIter>::value
    , segtrio<InIter, DstIter, std::size_t> >::type
 copy_n_bounded_scan
    ( InIter first, InIter last, std::size_t count

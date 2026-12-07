@@ -92,8 +92,6 @@ BOOST_CONTAINER_FORCEINLINE segduo<It1, It2> segmented_swap_ranges_bounded
    return (segmented_swap_ranges_loop)(first1, last1, first2, last2);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-
 //Leaf: random-access ranges, when seg_is_restrict_swappable is true (memcpy-able types)
 template <class RAIt1, class RAIt2, class Sent2, class SwapTag>
 BOOST_CONTAINER_FORCEINLINE
@@ -130,8 +128,6 @@ segmented_swap_ranges_bounded
    return (segmented_swap_ranges_loop)
       (first1, first1 + (seg_ra_count)(first1, last1, first2, last2), first2, unreachable_sentinel_t());
 }
-
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Non-segmented first range, segmented second range
 template <class It1, class Sent1, class SegIt2, class Sent2, class SwapTag>

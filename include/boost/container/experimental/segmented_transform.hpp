@@ -64,13 +64,10 @@ BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
 template <class It1, class Sent1, class It2, class Sent2, class OutIt>
 struct seg_is_ra_transform
 {
-   static const bool value = BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-      && dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
+   static const bool value = dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
       && (dtl::is_same<It2, Sent2>::value || dtl::is_same<unreachable_sentinel_t, Sent2>::value)
       && seg_is_ra_iterator<It2>::value && seg_is_ra_iterator<OutIt>::value;
 };
-
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //True when an input range and the output start at the same address
 template <class S, class D>
@@ -174,16 +171,6 @@ segmented_transform_bounded
    return segtrio<RAIt1, RAIt2, RAOutIt>
       (first1 + n, first2 + difference_type2(n), d_first + out_difference_type(n));
 }
-
-#else    // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-
-template <class RAIt1, class RAIt2, class RAOutIt>
-struct seg_is_restrict_transform
-{
-   static const bool value = false;
-};
-
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Leaf: three non-segmented ranges
 template <class It1, class Sent1, class It2, class Sent2, class OutIt, class OutSent, class Op>

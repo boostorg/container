@@ -161,12 +161,7 @@ void test_uninitialized_copy_n_trivial()
    c0 = alloc_cnt().constructs;
    BOOST_TEST(segmented_uninitialized_copy_n<allocator_traits<alloc_t> >
       (a, src.begin(), 7, dst.begin()) == dst.end());
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
    BOOST_TEST_EQ(alloc_cnt().constructs - c0, 0);
-#else
-   //Without the random-access leaves, each element is constructed
-   BOOST_TEST_EQ(alloc_cnt().constructs - c0, 7);
-#endif
    i = 1;
    for(test_detail::seg_vector<int>::iterator it = dst.begin(); it != dst.end(); ++it, ++i)
       BOOST_TEST_EQ(*it, i);

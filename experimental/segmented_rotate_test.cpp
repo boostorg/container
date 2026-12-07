@@ -430,10 +430,8 @@ void test_rotate_restrict_swap()
       const cont_t::iterator r = segmented_rotate
          (d, d + std::ptrdiff_t(mid), d + std::ptrdiff_t(n));
       BOOST_TEST(r == d + std::ptrdiff_t(n - mid));
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
       //The restrict loop is a random-access leaf
       BOOST_TEST_EQ(rotate_adl_swapped::swaps, 0u);
-#endif
       for(std::size_t i = 0; i != n; ++i)
          BOOST_TEST_EQ(d[std::ptrdiff_t(i)].v, int((i + mid) % n));
       BOOST_TEST_EQ(d[std::ptrdiff_t(n)].v, int(n));

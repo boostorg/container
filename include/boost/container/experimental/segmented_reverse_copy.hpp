@@ -49,8 +49,7 @@ namespace detail_algo {
 template <class SrcIt, class DstIt>
 struct seg_is_ra_reverse_copy
 {
-   static const bool value = BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-      && seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
+   static const bool value = seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
 };
 
 //Leaf: two non-segmented ranges
@@ -73,8 +72,6 @@ segmented_reverse_copy_bounded
    }
    return segduo<BidirIt, DstIt>(last, d_first);
 }
-
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Copies (Move=false) or moves (Move=true) [s, s + n) to [d, d + n) in reverse
 //order. The ranges do not overlap, so the parameters are restrict and compilers
@@ -143,8 +140,6 @@ segmented_reverse_copy_bounded
    }
    return segduo<RASrcIt, RADstIt>(last, d_first);
 }
-
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
 //Non-segmented source, segmented destination: walks the destination segments
 template <class BidirIt, class SegDstIt, class DstSent>
