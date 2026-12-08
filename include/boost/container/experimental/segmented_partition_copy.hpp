@@ -88,14 +88,19 @@ partition_copy_leaf
    // away, so the flat path is unchanged.
    typedef segquartet<SrcIter, TIter, FIter, unsigned> result_t;
 
-   //The caller gives a carry only with a range of that output that has room
+   //With a carry and no room in its output, return at once: the walkers of a
+   //segmented output start with an empty range
    if(carry == 1u) {
+      if(BOOST_UNLIKELY(t_first == t_last))
+         return result_t(first, t_first, f_first, carry);
       *t_first = *first;
       ++t_first;
       ++first;
       carry = 0u;
    }
    else if(carry == 2u) {
+      if(BOOST_UNLIKELY(f_first == f_last))
+         return result_t(first, t_first, f_first, carry);
       *f_first = *first;
       ++f_first;
       ++first;
@@ -144,14 +149,19 @@ partition_copy_leaf
    typedef segquartet<RASrcIter, TIter, FIter, unsigned> result_t;
    const difference_type block_size = 16;
 
-   //The caller gives a carry only with a range of that output that has room
+   //With a carry and no room in its output, return at once: the walkers of a
+   //segmented output start with an empty range
    if(carry == 1u) {
+      if(BOOST_UNLIKELY(t_first == t_last))
+         return result_t(first, t_first, f_first, carry);
       *t_first = *first;
       ++t_first;
       ++first;
       carry = 0u;
    }
    else if(carry == 2u) {
+      if(BOOST_UNLIKELY(f_first == f_last))
+         return result_t(first, t_first, f_first, carry);
       *f_first = *first;
       ++f_first;
       ++first;
@@ -209,233 +219,129 @@ partition_copy_leaf
 // Inner stage (out_false).  out_true has been reduced to a flat [t_first,
 // t_last) partner by the outer stage (t_last real when out_true is segmented,
 // unreachable when it is flat).  The carry received from the outer stage is
-// passed to the first leaf call.
+// passed to the first leaf call.  f_last is unreachable_sentinel_t when
+// out_false has no end.
 //////////////////////////////////////////////////////////////////////////////
 
-// out_false local flat: out_false is a flat bounded range, hand both to the
-// leaf (the out_true partner end may still be a sentinel when out_true is flat).
-template <class SrcIter, class Sent, class TIter, class TSent, class FIter,
+// out_false local flat: hand both outputs to the leaf.
+template <class SrcIter, class Sent, class TIter, class TSent, class FIter, class FSent,
           class Pred>
 BOOST_CONTAINER_FORCEINLINE
 segquartet<SrcIter, TIter, FIter, unsigned>
 partition_copy_false_bounded
-   (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first, FIter f_last,
+   (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first, FSent f_last,
     Pred pred, unsigned carry, non_segmented_iterator_tag)
 {
    return (partition_copy_leaf)(first, last, t_first, t_last, f_first, f_last, pred, carry);
 }
 
-// out_false local segmented (nested): walk the bounded [f_first, f_last) span,
-// recursing on the local structure and threading the source and the out_true
-// partner.  A false carry continues in the next sub-segment; any other stop
-// (source drained, true carry) is handed back to the outer stage.
-template <class SrcIter, class Sent, class TIter, class TSent, class SegFIter,
+// out_false segmented: walks the out_false segments, recursing on the local
+// structure and threading the source and the out_true partner.  A false carry
+// continues in the rest of the first segment, then in the next ones.  Any
+// other stop (source drained, true carry) is handed back to the outer stage.
+// The first local range is empty: the end of the first segment is computed
+// only when an element must be written.  If nothing is written, the segment
+// can be singular (e.g. begin() of an empty deque).
+template <class SrcIter, class Sent, class TIter, class TSent, class SegFIter, class FSent,
           class Pred>
 segquartet<SrcIter, TIter, SegFIter, unsigned>
 partition_copy_false_bounded
-   (SrcIter first, Sent last, TIter t_first, TSent t_last, SegFIter f_first, SegFIter f_last,
+   (SrcIter first, Sent last, TIter t_first, TSent t_last, SegFIter f_first, FSent f_last,
     Pred pred, unsigned carry, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegFIter> ftr;
    typedef typename ftr::local_iterator        floc_t;
    typedef typename ftr::segment_iterator      fseg_t;
    typedef typename segmented_iterator_traits<floc_t>::is_segmented_iterator floc_seg_t;
+   typedef seg_dst_bound<ftr, FSent>           fbound_t;
+   typedef segquartet<SrcIter, TIter, SegFIter, unsigned> result_t;
 
-   fseg_t       fsfirst = ftr::segment(f_first);
-   const fseg_t fslast  = ftr::segment(f_last);
-
+   fseg_t fs = ftr::segment(f_first);
+   const typename fbound_t::segment_type fslast = fbound_t::segment(f_last);
    floc_t fb = ftr::local(f_first);
+   floc_t fe = fb;
+   bool has_end = false;
 
    for(;;) {
-      const bool last_seg = fsfirst == fslast;
-      const floc_t fe = last_seg ? ftr::local(f_last) : ftr::end(fsfirst);
-      //Segments are never empty, but the range can end at the start of the last one
-      if(BOOST_UNLIKELY(carry == 2u && fb == fe))
-         return segquartet<SrcIter, TIter, SegFIter, unsigned>
-            (first, t_first, ftr::compose(fsfirst, fb), carry);
       const segquartet<SrcIter, TIter, floc_t, unsigned> r = (partition_copy_false_bounded)
          (first, last, t_first, t_last, fb, fe, pred, carry, floc_seg_t());
       first   = r.first;
       t_first = r.second;
       carry   = r.fourth;
-      if(carry != 2u || last_seg)
-         return segquartet<SrcIter, TIter, SegFIter, unsigned>
-            (first, t_first, ftr::compose(fsfirst, r.third), carry);
-      ++fsfirst;
-      fb = ftr::begin(fsfirst);
-   }
-}
-
-// out_false flat (driver): out_false has no end, hand it to the leaf as an
-// unbounded output alongside the (bounded or unbounded) out_true partner.
-// It stops only when the source is drained or with a true carry.
-template <class SrcIter, class Sent, class TIter, class TSent, class FIter,
-          class Pred>
-BOOST_CONTAINER_FORCEINLINE
-segtrio<SrcIter, TIter, FIter>
-partition_copy_false_dispatch
-   (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first,
-    Pred pred, unsigned carry, non_segmented_iterator_tag)
-{
-   const segquartet<SrcIter, TIter, FIter, unsigned> r = (partition_copy_leaf)
-      (first, last, t_first, t_last, f_first, unreachable_sentinel_t(), pred, carry);
-   return segtrio<SrcIter, TIter, FIter>(r.first, r.second, r.third);
-}
-
-// out_false segmented (driver): refill over out_false segments without an
-// overall end.  A false carry continues in the rest of the first segment, then
-// in the next ones.  Any other stop is handed back to the outer stage: then
-// first != last means a true carry.
-template <class SrcIter, class Sent, class TIter, class TSent, class SegFIter,
-          class Pred>
-segtrio<SrcIter, TIter, SegFIter>
-partition_copy_false_dispatch
-   (SrcIter first, Sent last, TIter t_first, TSent t_last, SegFIter f_first,
-    Pred pred, unsigned carry, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegFIter> ftr;
-   typedef typename ftr::local_iterator        floc_t;
-   typedef typename ftr::segment_iterator      fseg_t;
-   typedef typename segmented_iterator_traits<floc_t>::is_segmented_iterator floc_seg_t;
-
-   fseg_t fs    = ftr::segment(f_first);
-   floc_t f_lo  = ftr::local(f_first);
-   //The first range is empty: end() of the first segment is computed only when
-   //an element must be written.  If nothing is written, the segment can be
-   //singular (e.g. begin() of an empty deque).
-   floc_t f_end = f_lo;
-   bool bounded = false;
-
-   for(;;) {
-      const segquartet<SrcIter, TIter, floc_t, unsigned> r = (partition_copy_false_bounded)
-         (first, last, t_first, t_last, f_lo, f_end, pred, carry, floc_seg_t());
-      first   = r.first;
-      t_first = r.second;
-      carry   = r.fourth;
       if(BOOST_LIKELY(carry != 2u))
-         return segtrio<SrcIter, TIter, SegFIter>(first, t_first, ftr::compose(fs, r.third));
-      if(!bounded) {
-         bounded = true;
-      }
-      else {
+         return result_t(first, t_first, ftr::compose(fs, r.third), carry);
+      if(has_end) {
+         if(fs == fslast)
+            return result_t(first, t_first, ftr::compose(fs, r.third), carry);
          ++fs;
-         f_lo = ftr::begin(fs);
+         fb = ftr::begin(fs);
       }
-      f_end = ftr::end(fs);
+      has_end = true;
+      fe = fbound_t::local_end(fs, fs == fslast, f_last);
    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 // Outer stage (out_true).  out_false is threaded whole (its own segmentation is
 // resolved by the inner stage), so these functions never carry an out_false end.
-// The inner stage returns with source left only with a true carry.
+// The inner stage returns with source left only with a true carry.  t_last is
+// unreachable_sentinel_t when out_true has no end.
 //////////////////////////////////////////////////////////////////////////////
 
-// out_true local flat: out_true is now a flat bounded partner, peel out_false.
-template <class SrcIter, class Sent, class TIter, class FIter,
+// out_true local flat: out_true is now a flat partner, peel out_false.
+template <class SrcIter, class Sent, class TIter, class TSent, class FIter,
           class Pred, class FTag>
 BOOST_CONTAINER_FORCEINLINE
 segtrio<SrcIter, TIter, FIter>
 partition_copy_true_bounded
-   (SrcIter first, Sent last, TIter t_first, TIter t_last, FIter f_first,
+   (SrcIter first, Sent last, TIter t_first, TSent t_last, FIter f_first,
     Pred pred, unsigned carry, non_segmented_iterator_tag, FTag f_tag)
 {
-   return (partition_copy_false_dispatch)
-      (first, last, t_first, t_last, f_first, pred, carry, f_tag);
+   const segquartet<SrcIter, TIter, FIter, unsigned> r = (partition_copy_false_bounded)
+      (first, last, t_first, t_last, f_first, unreachable_sentinel_t(), pred, carry, f_tag);
+   return segtrio<SrcIter, TIter, FIter>(r.first, r.second, r.third);
 }
 
-// out_true local segmented (nested): walk the bounded [t_first, t_last) span,
-// recursing on the local structure.  A recursive call returns with source left
-// only with a true carry, which continues in the next sub-segment.
-template <class SrcIter, class Sent, class SegTIter, class FIter,
+// out_true segmented: walks the out_true segments, recursing on the local
+// structure.  A return with source left means a true carry, which continues in
+// the rest of the first segment, then in the next ones.  The first local range
+// is empty, as in the out_false walker.
+template <class SrcIter, class Sent, class SegTIter, class TSent, class FIter,
           class Pred, class FTag>
 segtrio<SrcIter, SegTIter, FIter>
 partition_copy_true_bounded
-   (SrcIter first, Sent last, SegTIter t_first, SegTIter t_last, FIter f_first,
+   (SrcIter first, Sent last, SegTIter t_first, TSent t_last, FIter f_first,
     Pred pred, unsigned carry, segmented_iterator_tag, FTag f_tag)
 {
    typedef segmented_iterator_traits<SegTIter> ttr;
    typedef typename ttr::local_iterator        tloc_t;
    typedef typename ttr::segment_iterator      tseg_t;
    typedef typename segmented_iterator_traits<tloc_t>::is_segmented_iterator tloc_seg_t;
+   typedef seg_dst_bound<ttr, TSent>           tbound_t;
+   typedef segtrio<SrcIter, SegTIter, FIter>   result_t;
 
-   tseg_t       tsfirst = ttr::segment(t_first);
-   const tseg_t tslast  = ttr::segment(t_last);
-
+   tseg_t ts = ttr::segment(t_first);
+   const typename tbound_t::segment_type tslast = tbound_t::segment(t_last);
    tloc_t tb = ttr::local(t_first);
+   tloc_t te = tb;
+   bool has_end = false;
 
    for(;;) {
-      const bool last_seg = tsfirst == tslast;
-      const tloc_t te = last_seg ? ttr::local(t_last) : ttr::end(tsfirst);
-      //Segments are never empty, but the range can end at the start of the last one
-      if(BOOST_UNLIKELY(carry == 1u && tb == te))
-         return segtrio<SrcIter, SegTIter, FIter>(first, ttr::compose(tsfirst, tb), f_first);
       const segtrio<SrcIter, tloc_t, FIter> r = (partition_copy_true_bounded)
          (first, last, tb, te, f_first, pred, carry, tloc_seg_t(), f_tag);
       first   = r.first;
       f_first = r.third;
-      if(first == last || last_seg)
-         return segtrio<SrcIter, SegTIter, FIter>(first, ttr::compose(tsfirst, r.second), f_first);
-      carry = 1u;
-      ++tsfirst;
-      tb = ttr::begin(tsfirst);
-   }
-}
-
-// out_true flat (driver): out_true has no end, peel out_false directly marking
-// out_true unbounded.
-template <class SrcIter, class Sent, class TIter, class FIter,
-          class Pred, class FTag>
-BOOST_CONTAINER_FORCEINLINE
-segtrio<SrcIter, TIter, FIter>
-partition_copy_true_dispatch
-   (SrcIter first, Sent last, TIter t_first, FIter f_first,
-    Pred pred, non_segmented_iterator_tag, FTag f_tag)
-{
-   return (partition_copy_false_dispatch)
-      (first, last, t_first, unreachable_sentinel_t(), f_first, pred, 0u, f_tag);
-}
-
-// out_true segmented (driver): refill over out_true segments without an overall
-// end.  A return with source left means a true carry, which continues in the
-// rest of the first segment, then in the next ones.
-template <class SrcIter, class Sent, class SegTIter, class FIter,
-          class Pred, class FTag>
-segtrio<SrcIter, SegTIter, FIter>
-partition_copy_true_dispatch
-   (SrcIter first, Sent last, SegTIter t_first, FIter f_first,
-    Pred pred, segmented_iterator_tag, FTag f_tag)
-{
-   typedef segmented_iterator_traits<SegTIter> ttr;
-   typedef typename ttr::local_iterator        tloc_t;
-   typedef typename ttr::segment_iterator      tseg_t;
-   typedef typename segmented_iterator_traits<tloc_t>::is_segmented_iterator tloc_seg_t;
-
-   tseg_t ts    = ttr::segment(t_first);
-   tloc_t t_lo  = ttr::local(t_first);
-   //The first range is empty: end() of the first segment is computed only when
-   //an element must be written.  If nothing is written, the segment can be
-   //singular (e.g. begin() of an empty deque).
-   tloc_t t_end = t_lo;
-   bool bounded = false;
-   unsigned carry = 0u;
-
-   for(;;) {
-      const segtrio<SrcIter, tloc_t, FIter> r = (partition_copy_true_bounded)
-         (first, last, t_lo, t_end, f_first, pred, carry, tloc_seg_t(), f_tag);
-      first   = r.first;
-      f_first = r.third;
       if(BOOST_LIKELY(first == last))
-         return segtrio<SrcIter, SegTIter, FIter>(first, ttr::compose(ts, r.second), f_first);
+         return result_t(first, ttr::compose(ts, r.second), f_first);
       carry = 1u;
-      if(!bounded) {
-         bounded = true;
-      }
-      else {
+      if(has_end) {
+         if(ts == tslast)
+            return result_t(first, ttr::compose(ts, r.second), f_first);
          ++ts;
-         t_lo = ttr::begin(ts);
+         tb = ttr::begin(ts);
       }
-      t_end = ttr::end(ts);
+      has_end = true;
+      te = tbound_t::local_end(ts, ts == tslast, t_last);
    }
 }
 
@@ -454,8 +360,8 @@ segmented_partition_copy_dispatch
 {
    typedef typename segmented_iterator_traits<OutIter1>::is_segmented_iterator t_seg_t;
    typedef typename segmented_iterator_traits<OutIter2>::is_segmented_iterator f_seg_t;
-   segtrio<InIter, OutIter1, OutIter2> r = (partition_copy_true_dispatch)
-      (first, last, out_true, out_false, pred, t_seg_t(), f_seg_t());
+   segtrio<InIter, OutIter1, OutIter2> r = (partition_copy_true_bounded)
+      (first, last, out_true, unreachable_sentinel_t(), out_false, pred, 0u, t_seg_t(), f_seg_t());
    return std::pair<OutIter1, OutIter2>(r.second, r.third);
 }
 

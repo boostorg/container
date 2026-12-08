@@ -58,7 +58,11 @@ set_symmetric_difference_dst_bounded_loop
 {
    //carry: 1 if *first1 is less than *first2, 2 if *first2 is less than *first1
    //(compared by the previous call, which stopped because its destination was
-   //full).  The caller gives a carry only with a range that has room.
+   //full).
+   //With a carry and no room, return at once: the walker of a segmented
+   //destination starts with an empty range
+   if(carry && BOOST_UNLIKELY(dst_first == dst_last))
+      return segquartet<Iter1, Iter2, DstIter, unsigned>(first1, first2, dst_first, carry);
    if(carry == 1u) {
       *dst_first = *first1; ++first1; ++dst_first;
       carry = 0u;
@@ -158,7 +162,11 @@ set_symmetric_difference_dst_bounded
 {
    //carry: 1 if *first1 is less than *first2, 2 if *first2 is less than *first1
    //(compared by the previous call, which stopped because its destination was
-   //full).  The caller gives a carry only with a range that has room.
+   //full).
+   //With a carry and no room, return at once: the walker of a segmented
+   //destination starts with an empty range
+   if(carry && BOOST_UNLIKELY(dst_first == dst_last))
+      return segquartet<RAIter1, RAIter2, DstIter, unsigned>(first1, first2, dst_first, carry);
    if(carry == 1u) {
       *dst_first = *first1; ++first1; ++dst_first;
       carry = 0u;
@@ -173,50 +181,60 @@ set_symmetric_difference_dst_bounded
       (r.first, last1, r.second, last2, r.third, dst_last, comp, 0u);
 }
 
+//Segmented destination: walks the destination segments.  The first local
+//range is empty: the end of the first segment is computed only when an
+//element must be written.  If nothing is written, the segment can be
+//singular (e.g. begin() of an empty deque).
 template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp>
+          class DstSent, class Comp>
 segquartet<Iter1, Iter2, SegDstIter, unsigned> set_symmetric_difference_dst_bounded
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
-    SegDstIter dst_first, SegDstIter dst_last, Comp comp, unsigned carry,
+    SegDstIter dst_first, DstSent dst_last, Comp comp, unsigned carry,
     segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegDstIter>  dst_traits;
    typedef typename dst_traits::local_iterator    dst_local_iterator;
    typedef typename dst_traits::segment_iterator  dst_segment_iterator;
    typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
+   typedef seg_dst_bound<dst_traits, DstSent>     bound_t;
    typedef segquartet<Iter1, Iter2, dst_local_iterator, unsigned>  local_result_t;
    typedef segquartet<Iter1, Iter2, SegDstIter, unsigned>          result_t;
 
-   dst_segment_iterator       sfirst = dst_traits::segment(dst_first);
-   const dst_segment_iterator slast  = dst_traits::segment(dst_last);
-
+   dst_segment_iterator sfirst = dst_traits::segment(dst_first);
+   const typename bound_t::segment_type slast = bound_t::segment(dst_last);
    dst_local_iterator db = dst_traits::local(dst_first);
+   dst_local_iterator de = db;
+   bool has_end = false;
 
+   //One loop for all the ranges, so the leaf is inlined only once
    for(;;) {
-      const bool last_seg = sfirst == slast;
-      const dst_local_iterator de = last_seg ? dst_traits::local(dst_last) : dst_traits::end(sfirst);
-      //Segments are never empty, but the range can end at the start of the last one
-      if(BOOST_UNLIKELY(carry && db == de))
-         return result_t(first1, first2, dst_traits::compose(sfirst, db), carry);
       const local_result_t r = (set_symmetric_difference_dst_bounded)
          ( first1, last1, first2, last2, db
          , de, comp, carry, dst_is_local_seg_t());
       first1 = r.first;
       first2 = r.second;
       carry  = r.fourth;
-      if(!carry || last_seg)
+      //Without a carry the leaf stopped because a source is exhausted
+      if(BOOST_LIKELY(!carry))
          return result_t(first1, first2, dst_traits::compose(sfirst, r.third), carry);
-      ++sfirst;
-      db = dst_traits::begin(sfirst);
+      //An element must be written: use the rest of the first segment, then the next ones
+      if(has_end) {
+         if(sfirst == slast)
+            return result_t(first1, first2, dst_traits::compose(sfirst, r.third), carry);
+         ++sfirst;
+         db = dst_traits::begin(sfirst);
+      }
+      has_end = true;
+      de = bound_t::local_end(sfirst, sfirst == slast, dst_last);
    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 // set_symmetric_difference_until_exhausts: writes the symmetric difference
-// into result until src1 or src2 is exhausted.  No residue draining.
-//
-// Non-segmented destination: single bounded call with unreachable_sentinel.
-// Segmented destination: walk dst segments, calling dst_bounded per segment.
+// into result until src1 or src2 is exhausted.  No residue draining.  The
+// destination has no end, so the destination tag selects the leaf or the
+// destination walker of set_symmetric_difference_dst_bounded with
+// unreachable_sentinel_t as the end.
 //////////////////////////////////////////////////////////////////////////////
 
 template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter,
@@ -226,62 +244,10 @@ segtrio<Iter1, Iter2, DstIter> set_symmetric_difference_until_exhausts
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, DstIter result, Comp comp,
     const Tag &)
 {
-   //An unbounded destination can only stop on source exhaustion, so the leaf's
-   //carry is a constant here and drops out.
    const segquartet<Iter1, Iter2, DstIter, unsigned> r = (set_symmetric_difference_dst_bounded)
       (first1, last1, first2, last2, result, unreachable_sentinel_t(),
-       comp, 0u, non_segmented_iterator_tag());
+       comp, 0u, Tag());
    return segtrio<Iter1, Iter2, DstIter>(r.first, r.second, r.third);
-}
-
-template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp>
-segtrio<Iter1, Iter2, SegDstIter> set_symmetric_difference_until_exhausts
-   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, SegDstIter result, Comp comp,
-    const segmented_iterator_tag &)
-{
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-   typedef segquartet<Iter1, Iter2, dst_local_iterator, unsigned>  bounded_t;
-   typedef segtrio<Iter1, Iter2, SegDstIter>          result_t;
-
-   if(BOOST_UNLIKELY(first1 == last1 || first2 == last2))
-      return result_t(first1, first2, result);
-
-   dst_segment_iterator dst_seg   = dst_traits::segment(result);
-   dst_local_iterator   dst_local = dst_traits::local(result);
-   //The first range is empty: end() of the first segment is computed only when
-   //an element must be written.  If nothing is written, the segment can be
-   //singular (e.g. begin() of an empty deque).
-   dst_local_iterator   dst_end   = dst_local;
-   bool bounded = false;
-   unsigned carry = 0u;
-
-   while(1) {
-      const bounded_t r = (set_symmetric_difference_dst_bounded)
-         (first1, last1, first2, last2, dst_local, dst_end, comp, carry,
-          dst_is_local_seg_t());
-      first1    = r.first;
-      first2    = r.second;
-      dst_local = r.third;
-      carry     = r.fourth;
-      //Without a carry the leaf stopped because a source is exhausted
-      if(BOOST_LIKELY(!carry))
-         return result_t(first1, first2, dst_traits::compose(dst_seg, dst_local));
-      //An element must be written and the dst range is full: use the rest of
-      //the first segment, then the next ones.  The leaf writes the carried
-      //element without comparing it again.
-      if(!bounded) {
-         bounded = true;
-      }
-      else {
-         ++dst_seg;
-         dst_local = dst_traits::begin(dst_seg);
-      }
-      dst_end = dst_traits::end(dst_seg);
-   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
