@@ -33,28 +33,15 @@ OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& 
 
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// Bounded destination helper: copies the elements not equal to value from the source into
-// [dst_first, dst_last).  It stops when the source is exhausted, or when an
-// element must be written and the destination is full: then it returns the
-// "carry" flag (third member) and `first` points to that element.  The caller
-// passes the flag back with the next destination range, and the element is
-// written without testing it again (exactly last - first comparisons).
-//
-// When dst_last is unreachable_sentinel_t the destination-full check
-// is optimised away, giving the same code as an unbounded loop.
-//
-// Move (first template parameter): true = move, false = copy.
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SrcIter, class Sent, class DstIter, class DstSent, class T, class DstTag>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!DstTag::value, segtrio<SrcIter, DstIter, bool> >::type
-segmented_remove_copy_dst_bounded
-   (SrcIter first, Sent last, DstIter dst_first, DstSent dst_last, const T& value, bool carry, DstTag)
+//Leaf: generic iterators
+template <bool Move, class SrcIter, class Sent, class DstIter, class DstSent, class T>
+BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_remove_copy_bounded
+   ( SrcIter first, Sent last, DstIter dst_first, DstSent dst_last, const T& value, bool carry
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   //The caller gives a carry only with a range that has room
    if(carry) {
+      if(BOOST_UNLIKELY(dst_first == dst_last))
+         return segtrio<SrcIter, DstIter, bool>(first, dst_first, true);
       transfer_op<Move>::apply(*dst_first, *first);
       ++dst_first;
       ++first;
@@ -75,20 +62,23 @@ segmented_remove_copy_dst_bounded
    return segtrio<SrcIter, DstIter, bool>(first, dst_first, carry);
 }
 
+//Leaf: two random-access ranges.  Blocks that fit in both ranges have no
+//test for the destination end.
 template <bool Move, class RASrcIter, class RADstIter, class T>
 BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
    < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
    , segtrio<RASrcIter, RADstIter, bool> >::type
-segmented_remove_copy_dst_bounded
-   (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, const T& value, bool carry,
-    const non_segmented_iterator_tag &)
+segmented_remove_copy_bounded
+   ( RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, const T& value, bool carry
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   //Same carry contract as the generic leaf
    typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
    typedef segtrio<RASrcIter, RADstIter, bool> result_t;
    const difference_type block_size = 16;
 
    if(carry) {
+      if(BOOST_UNLIKELY(dst_first == dst_last))
+         return result_t(first, dst_first, true);
       transfer_op<Move>::apply(*dst_first, *first);
       ++dst_first;
       ++first;
@@ -128,132 +118,88 @@ segmented_remove_copy_dst_bounded
    return result_t(first, dst_first, carry);
 }
 
-template <bool Move, class SrcIter, class Sent, class SegDstIter, class T>
-segtrio<SrcIter, SegDstIter, bool> segmented_remove_copy_dst_bounded
-   (SrcIter first, Sent last, SegDstIter dst_first, SegDstIter dst_last, const T& value, bool carry,
-    segmented_iterator_tag)
+//Non-segmented source, segmented destination: walks the destination segments.
+//The first local range is empty: the end of the first segment is computed
+//only when an element must be written.  If nothing is written, the segment
+//can be singular (e.g. begin() of an empty deque).
+template <bool Move, class SrcIter, class Sent, class SegDstIter, class DstSent, class T>
+segtrio<SrcIter, SegDstIter, bool> segmented_remove_copy_bounded
+   ( SrcIter first, Sent last, SegDstIter dst_first, DstSent dst_last, const T& value, bool carry
+   , non_segmented_iterator_tag, segmented_iterator_tag)
 {
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
+   typedef segmented_iterator_traits<SegDstIter>  traits_d;
+   typedef typename traits_d::local_iterator      local_iterator_d;
+   typedef typename traits_d::segment_iterator    segment_iterator_d;
+   typedef typename segmented_iterator_traits<local_iterator_d>::is_segmented_iterator is_local_seg_d_t;
+   typedef seg_dst_bound<traits_d, DstSent>       bound_d_t;
+   typedef segtrio<SrcIter, local_iterator_d, bool> local_result_t;
+   typedef segtrio<SrcIter, SegDstIter, bool>     result_t;
 
-   dst_segment_iterator       dsfirst = dst_traits::segment(dst_first);
-   const dst_segment_iterator dslast  = dst_traits::segment(dst_last);
+   segment_iterator_d sfirst = traits_d::segment(dst_first);
+   const typename bound_d_t::segment_type slast = bound_d_t::segment(dst_last);
+   local_iterator_d lb = traits_d::local(dst_first);
+   local_iterator_d le = lb;
+   bool has_end = false;
 
-   dst_local_iterator db = dst_traits::local(dst_first);
-
-   for(;;) {
-      const bool last_seg = dsfirst == dslast;
-      const dst_local_iterator de = last_seg ? dst_traits::local(dst_last) : dst_traits::end(dsfirst);
-      //Segments are never empty, but the range can end at the start of the last one
-      if(BOOST_UNLIKELY(carry && db == de))
-         return segtrio<SrcIter, SegDstIter, bool>(first, dst_traits::compose(dsfirst, db), true);
-      const segtrio<SrcIter, dst_local_iterator, bool> r = (segmented_remove_copy_dst_bounded<Move>)
-         (first, last, db, de, value, carry, dst_is_local_seg_t());
-      first = r.first;
-      carry = r.third;
-      if(!carry || last_seg)
-         return segtrio<SrcIter, SegDstIter, bool>(first, dst_traits::compose(dsfirst, r.second), carry);
-      ++dsfirst;
-      db = dst_traits::begin(dsfirst);
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// Destination dispatch
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SrcIter, class Sent, class DstIter, class T>
-BOOST_CONTAINER_FORCEINLINE DstIter segmented_remove_copy_dst_dispatch
-   (SrcIter first, Sent last, DstIter result, const T& value,
-    const non_segmented_iterator_tag &)
-{
-   return (segmented_remove_copy_dst_bounded<Move>)
-      (first, last, result, unreachable_sentinel_t(), value, false, non_segmented_iterator_tag()).second;
-}
-
-template <bool Move, class SrcIter, class Sent, class SegDstIter, class T>
-SegDstIter segmented_remove_copy_dst_dispatch
-   (SrcIter first, Sent last, SegDstIter result, const T& value,
-    const segmented_iterator_tag &)
-{
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-
-   dst_segment_iterator dst_seg   = dst_traits::segment(result);
-   dst_local_iterator   dst_local = dst_traits::local(result);
-   //The first range is empty: end() of the first segment is computed only when
-   //an element must be written.  If nothing is written, the segment can be
-   //singular (e.g. begin() of an empty deque).
-   dst_local_iterator   dst_end   = dst_local;
-   bool bounded = false;
-   bool carry   = false;
-
-   for(;;) {
-      const segtrio<SrcIter, dst_local_iterator, bool> r = (segmented_remove_copy_dst_bounded<Move>)
-         (first, last, dst_local, dst_end, value, carry, dst_is_local_seg_t());
+   //One loop for all the ranges, so the leaf is inlined only once
+   while(true) {
+      const local_result_t r = (segmented_remove_copy_bounded<Move>)
+         (first, last, lb, le, value, carry, non_segmented_iterator_tag(), is_local_seg_d_t());
       first = r.first;
       carry = r.third;
       if(BOOST_LIKELY(!carry))
-         return dst_traits::compose(dst_seg, r.second);
+         return result_t(first, traits_d::compose(sfirst, r.second), false);
       //An element must be written: use the rest of the first segment, then the next ones
-      if(!bounded) {
-         bounded = true;
+      if(has_end) {
+         if(sfirst == slast)
+            return result_t(first, traits_d::compose(sfirst, r.second), true);
+         ++sfirst;
+         lb = traits_d::begin(sfirst);
       }
-      else {
-         ++dst_seg;
-         dst_local = dst_traits::begin(dst_seg);
-      }
-      dst_end = dst_traits::end(dst_seg);
+      has_end = true;
+      le = bound_d_t::local_end(sfirst, sfirst == slast, dst_last);
    }
 }
 
-//////////////////////////////////////////////////////////////////////////////
-// Source dispatch
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SrcIter, class Sent, class OutIter, class T, class Tag>
-BOOST_CONTAINER_FORCEINLINE 
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, SrcIter>::value, OutIter>::type
-segmented_remove_copy_dispatch
-   (SrcIter first, Sent last, OutIter result, const T& value, Tag)
+//Segmented source: walks the source segments.  Each local range is written
+//to the destination, segmented or not, until the destination is full.
+//The callers never pass a carry with a segmented source.
+template <bool Move, class SegIter, class DstIter, class DstSent, class T, class SegD>
+segtrio<SegIter, DstIter, bool> segmented_remove_copy_bounded
+   ( SegIter first, SegIter last, DstIter dst_first, DstSent dst_last, const T& value, bool
+   , segmented_iterator_tag, SegD)
 {
-   typedef segmented_iterator_traits<OutIter> dst_traits;
-   return (segmented_remove_copy_dst_dispatch<Move>)
-      (first, last, result, value, typename dst_traits::is_segmented_iterator());
-}
+   typedef segmented_iterator_traits<SegIter>     traits;
+   typedef typename traits::local_iterator        local_iterator;
+   typedef typename traits::segment_iterator      segment_iterator;
+   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
+   typedef segtrio<local_iterator, DstIter, bool> local_result_t;
+   typedef segtrio<SegIter, DstIter, bool>        result_t;
 
-template <bool Move, class SegIter, class OutIter, class T>
-OutIter segmented_remove_copy_dispatch
-   (SegIter first, SegIter last, OutIter result, const T& value, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIter>  src_traits;
-   typedef typename src_traits::local_iterator   src_local_iterator;
-   typedef typename src_traits::segment_iterator src_segment_iterator;
-   typedef typename segmented_iterator_traits<src_local_iterator>::is_segmented_iterator src_is_local_seg_t;
+   segment_iterator       sfirst = traits::segment(first);
+   const segment_iterator slast  = traits::segment(last);
+   local_iterator         lb     = traits::local(first);
 
-   src_segment_iterator sfirst = src_traits::segment(first);
-   const src_segment_iterator slast  = src_traits::segment(last);
-
-   src_local_iterator lb = src_traits::local(first);
-
-   for(;;) {
+   while(true) {
       const bool last_seg = sfirst == slast;
-      const src_local_iterator le = last_seg ? src_traits::local(last) : src_traits::end(sfirst);
-      result = (segmented_remove_copy_dispatch<Move>)
-         (lb, le, result, value, src_is_local_seg_t());
-      if(BOOST_UNLIKELY(last_seg))
-         return result;
+      const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
+      {
+         const local_result_t r = (segmented_remove_copy_bounded<Move>)
+            (lb, le, dst_first, dst_last, value, false, is_local_seg_t(), SegD());
+         dst_first = r.second;
+         if(last_seg || r.third)
+            return result_t(traits::compose(sfirst, r.first), dst_first, r.third);
+      }
 
-      for(++sfirst; sfirst != slast; ++sfirst)
-         result = (segmented_remove_copy_dispatch<Move>)
-            (src_traits::begin(sfirst), src_traits::end(sfirst), result, value, src_is_local_seg_t());
+      for(++sfirst; sfirst != slast; ++sfirst) {
+         const local_result_t r = (segmented_remove_copy_bounded<Move>)
+            (traits::begin(sfirst), traits::end(sfirst), dst_first, dst_last, value, false, is_local_seg_t(), SegD());
+         dst_first = r.second;
+         if(r.third)
+            return result_t(traits::compose(sfirst, r.first), dst_first, true);
+      }
 
-      lb = src_traits::begin(sfirst);
+      lb = traits::begin(sfirst);
    }
 }
 
@@ -266,10 +212,11 @@ template <class InIter, class Sent, class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& value)
 {
-   typedef segmented_iterator_traits<InIter> traits;
+   typedef typename detail_algo::sent_filter<InIter, Sent>::seg_t seg_t;
+   typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
    const typename detail_algo::seg_local_value<T>::type v = value;
-   return detail_algo::segmented_remove_copy_dispatch<false>
-      (first, last, result, v, typename traits::is_segmented_iterator());
+   return detail_algo::segmented_remove_copy_bounded<false>
+      (first, last, result, unreachable_sentinel_t(), v, false, seg_t(), seg_d_t()).second;
 }
 
 } // namespace container

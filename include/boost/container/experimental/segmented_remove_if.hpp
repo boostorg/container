@@ -42,9 +42,10 @@ FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
    FwdIt next = first;
    ++next;
 
-   return detail_algo::segmented_remove_copy_if_dispatch<true>
-      (next, last, first, pred,
-       typename traits::is_segmented_iterator());
+   return detail_algo::segmented_remove_copy_if_bounded<true>
+      (next, last, first, unreachable_sentinel_t(), pred, false,
+       typename detail_algo::sent_filter<FwdIt, Sent>::seg_t(),
+       typename traits::is_segmented_iterator()).second;
 }
 
 } // namespace container

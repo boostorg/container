@@ -43,9 +43,10 @@ FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
    FwdIt next = first;
    ++next;
 
-   return detail_algo::segmented_remove_copy_dispatch<true>
-      (next, last, first, v,
-       typename traits::is_segmented_iterator());
+   return detail_algo::segmented_remove_copy_bounded<true>
+      (next, last, first, unreachable_sentinel_t(), v, false,
+       typename detail_algo::sent_filter<FwdIt, Sent>::seg_t(),
+       typename traits::is_segmented_iterator()).second;
 }
 
 } // namespace container
