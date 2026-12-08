@@ -32,19 +32,12 @@ BidirOutIter segmented_copy_backward(BidirIter first, BidirIter last, BidirOutIt
 
 namespace detail_algo {
 
-//True when the two ranges use a random-access leaf
-template <class SrcIt, class DstIt>
-struct seg_is_ra_copy_backward
-{
-   static const bool value = seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
-};
-
 //Leaf: two non-segmented ranges
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_copy_backward<SrcIt, DstIt>::value
-      && !seg_is_memtransfer_assignable<Move, SrcIt, DstIt>::value
+   < !seg_is_ra_src_dst<SrcIt, SrcIt, DstIt>::value
+      && !seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_backward_bounded
    ( SrcIt first, SrcIt last, DstIt d_last, DstSent d_first
@@ -66,7 +59,7 @@ segmented_copy_backward_bounded
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_memtransfer_assignable<Move, SrcIt, DstIt>::value
+   < seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_backward_bounded
    ( SrcIt first, SrcIt last, DstIt d_last, DstSent d_first
@@ -86,8 +79,8 @@ segmented_copy_backward_bounded
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_copy_backward<RASrcIt, RADstIt>::value
-      && !seg_is_memtransfer_assignable<Move, RASrcIt, RADstIt>::value
+   < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
+      && !seg_is_memmove_src_dst<Move, RASrcIt, RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
 segmented_copy_backward_bounded
    ( RASrcIt first, RASrcIt last, RADstIt d_last, DstSent d_first

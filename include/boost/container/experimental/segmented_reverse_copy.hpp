@@ -32,31 +32,11 @@ OutIter segmented_reverse_copy(BidirIter first, BidirIter last, OutIter result);
 
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// segmented_reverse_copy_bounded copies [first, last) in reverse order to
-// [d_first, d_last) until one of the ranges ends. The source is read from the
-// back. Returns the start of the copied part of the source ([.first, last)
-// was copied) and the end position in the destination. d_last is
-// unreachable_sentinel_t when the destination has no end.
-// Seg and SegD tell if the ranges are segmented:
-// - Segmented source: walks its segments from the last to the first.
-// - Non-segmented source, segmented destination: walks the destination
-//   segments.
-// - Two non-segmented ranges: the leaves.
-//////////////////////////////////////////////////////////////////////////////
-
-//True when the two ranges use a random-access leaf
-template <class SrcIt, class DstIt>
-struct seg_is_ra_reverse_copy
-{
-   static const bool value = seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
-};
-
 //Leaf: two non-segmented ranges
 template <class BidirIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_reverse_copy<BidirIt, DstIt>::value
+   < !seg_is_ra_src_dst<BidirIt, BidirIt, DstIt>::value
    , segduo<BidirIt, DstIt> >::type
 segmented_reverse_copy_bounded
    ( BidirIt first, BidirIt last, DstIt d_first, DstSent d_last
@@ -90,15 +70,15 @@ BOOST_CONTAINER_FORCEINLINE void seg_restrict_reverse_copy_n
 template <class RASrcIt, class RADstIt>
 struct seg_is_restrict_reverse_copyable
 {
-   static const bool value = seg_is_ra_iterator<RADstIt>::value
-      && seg_is_memtransfer_assignable<dtl::is_move_iterator<RASrcIt>::value, RASrcIt, RADstIt>::value;
+   static const bool value =
+      seg_is_memtransfer_assignable<dtl::is_move_iterator<RASrcIt>::value, RASrcIt, RADstIt>::value;
 };
 
 //Leaf: two random-access ranges, when seg_is_restrict_reverse_copyable is true
 template <class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_reverse_copy<RASrcIt, RADstIt>::value
+   < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && seg_is_restrict_reverse_copyable<RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
 segmented_reverse_copy_bounded
@@ -124,7 +104,7 @@ segmented_reverse_copy_bounded
 template <class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_reverse_copy<RASrcIt, RADstIt>::value
+   < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && !seg_is_restrict_reverse_copyable<RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
 segmented_reverse_copy_bounded

@@ -32,22 +32,6 @@ OutIter segmented_transform(InIter first, Sent last, OutIter result, UnaryOp op)
 
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// segmented_transform_bounded writes op(*first1, *first2) to the output until
-// one of the three ranges ends, and returns the positions in the three
-// ranges. d_last is unreachable_sentinel_t when the output has no end.
-// Seg1, Seg2 and SegD tell if the ranges are segmented (Seg1 and Seg2 are
-// non_segmented_iterator_tag when last1 or last2 is a sentinel):
-// - Segmented first range: walks its segments.
-// - Non-segmented first range, segmented second range: walks the segments of
-//   the second range.
-// - Non-segmented input ranges, segmented output: walks the output segments.
-// - Three non-segmented ranges: the leaves.
-//
-// The unary transform uses the same functions: the second range is
-// [null_iterator(), unreachable_sentinel_t) and op(*first1) is written.
-//////////////////////////////////////////////////////////////////////////////
-
 //Writes op(*first1, *first2) to *d_first
 template <class OutIt, class It1, class It2, class Op>
 BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
@@ -59,15 +43,6 @@ template <class OutIt, class It1, class Op>
 BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
    (const OutIt &d_first, const It1 &first1, const null_iterator &, Op &op)
 {  *d_first = op(*first1);  }
-
-//True when the three ranges use a random-access leaf
-template <class It1, class Sent1, class It2, class Sent2, class OutIt>
-struct seg_is_ra_transform
-{
-   static const bool value = dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
-      && (dtl::is_same<It2, Sent2>::value || dtl::is_same<unreachable_sentinel_t, Sent2>::value)
-      && seg_is_ra_iterator<It2>::value && seg_is_ra_iterator<OutIt>::value;
-};
 
 //True when an input range and the output start at the same address
 template <class S, class D>
@@ -137,7 +112,7 @@ struct seg_is_restrict_transform
 template <class RAIt1, class RAIt2, class Sent2, class RAOutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_transform<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
+   < seg_is_ra_srcs_dst<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
       && seg_is_restrict_transform<RAIt1, RAIt2, RAOutIt>::value
    , segtrio<RAIt1, RAIt2, RAOutIt> >::type
 segmented_transform_bounded
@@ -176,7 +151,7 @@ segmented_transform_bounded
 template <class It1, class Sent1, class It2, class Sent2, class OutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_transform<It1, Sent1, It2, Sent2, OutIt>::value
+   < !seg_is_ra_srcs_dst<It1, Sent1, It2, Sent2, OutIt>::value
    , segtrio<It1, It2, OutIt> >::type
 segmented_transform_bounded
    ( It1 first1, Sent1 last1, It2 first2, Sent2 last2, OutIt d_first, OutSent d_last, Op op
@@ -198,7 +173,7 @@ segmented_transform_bounded
 template <class RAIt1, class RAIt2, class Sent2, class RAOutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_transform<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
+   < seg_is_ra_srcs_dst<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
       && !seg_is_restrict_transform<RAIt1, RAIt2, RAOutIt>::value
    , segtrio<RAIt1, RAIt2, RAOutIt> >::type
 segmented_transform_bounded

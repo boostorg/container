@@ -408,14 +408,13 @@ struct seg_is_ra_src_dst
       && seg_is_ra_iterator<DstIt>::value;
 };
 
-//True when two input ranges and the output are random-access ranges and the
-//input ranges end with iterators (not sentinels)
+//Two random-access input ranges (ended by an iterator or by
+//unreachable_sentinel_t) and a random-access output
 template <class It1, class Sent1, class It2, class Sent2, class OutIt>
 struct seg_is_ra_srcs_dst
 {
-   static const bool value = dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
-      && dtl::is_same<It2, Sent2>::value && seg_is_ra_iterator<It2>::value
-      && seg_is_ra_iterator<OutIt>::value;
+   static const bool value = seg_is_ra_range<It1, Sent1>::value
+      && seg_is_ra_src_dst<It2, Sent2, OutIt>::value;
 };
 
 //The elements of [first, last) are copied (Move=false) or moved (Move=true)

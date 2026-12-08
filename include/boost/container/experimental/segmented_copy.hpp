@@ -34,43 +34,12 @@ template <class InIter, class Sent, class OutIter>
 std::pair<InIter, OutIter> segmented_copy(InIter first, Sent last, OutIter dst_first, OutIter dst_last);
 
 namespace detail_algo {
-
-//////////////////////////////////////////////////////////////////////////////
-// segmented_copy_bounded copies (Move=false) or moves (Move=true) the
-// elements of [first, last) to [d_first, d_last) until one of the ranges
-// ends, and returns the positions in both ranges. segmented_copy and
-// segmented_move share it. d_last is unreachable_sentinel_t when the
-// destination has no end.
-// Seg and SegD tell if the ranges are segmented (Seg is
-// non_segmented_iterator_tag when last is a sentinel):
-// - Segmented source: walks its segments.
-// - Non-segmented source, segmented destination: walks the destination
-//   segments.
-// - Two non-segmented ranges: the leaves.
-//////////////////////////////////////////////////////////////////////////////
-
-//True when the two ranges use a random-access leaf
-template <class SrcIt, class Sent, class DstIt>
-struct seg_is_ra_copy
-{
-   static const bool value = dtl::is_same<SrcIt, Sent>::value
-      && seg_is_ra_iterator<SrcIt>::value && seg_is_ra_iterator<DstIt>::value;
-};
-
-//True when the elements are transferred with memmove: contiguous ranges and
-//a trivially copy (or move) assignable type
-template <bool Move, class SrcIt, class Sent, class DstIt>
-struct seg_is_memmove_copy
-{
-   static const bool value = dtl::is_same<SrcIt, Sent>::value
-      && seg_is_memtransfer_assignable<Move, SrcIt, DstIt>::value;
-};
-
+   
 //Leaf: two non-segmented ranges
 template <bool Move, class SrcIt, class Sent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_copy<SrcIt, Sent, DstIt>::value && !seg_is_memmove_copy<Move, SrcIt, Sent, DstIt>::value
+   < !seg_is_ra_src_dst<SrcIt, Sent, DstIt>::value && !seg_is_memmove_src_dst<Move, SrcIt, Sent, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_bounded
    ( SrcIt first, Sent last, DstIt d_first, DstSent d_last
@@ -90,7 +59,7 @@ segmented_copy_bounded
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_memmove_copy<Move, SrcIt, SrcIt, DstIt>::value
+   < seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_bounded
    ( SrcIt first, SrcIt last, DstIt d_first, DstSent d_last
@@ -107,8 +76,8 @@ segmented_copy_bounded
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_copy<RASrcIt, RASrcIt, RADstIt>::value
-      && !seg_is_memmove_copy<Move, RASrcIt, RASrcIt, RADstIt>::value
+   < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
+      && !seg_is_memmove_src_dst<Move, RASrcIt, RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
 segmented_copy_bounded
    ( RASrcIt first, RASrcIt last, RADstIt d_first, DstSent d_last
