@@ -36,12 +36,13 @@ template <class InIter, class Size, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 OutIter segmented_move_n(InIter first, Size count, OutIter result)
 {
-   typedef segmented_iterator_traits<InIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return result;
    //See segmented_copy_n for the conversion to std::size_t
-   return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
-      typename traits::is_segmented_iterator()).second;
+   return detail_algo::segmented_copy_n_bounded<true>
+      ( first, unreachable_sentinel_t(), static_cast<std::size_t>(count), result, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<InIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator()).second;
 }
 
 //! Moves \c count elements from the range beginning at \c first to the
@@ -52,12 +53,13 @@ template <class InIter, class Size, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 InIter segmented_move_n_source(InIter first, Size count, OutIter result)
 {
-   typedef segmented_iterator_traits<InIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return first;
    //See segmented_copy_n for the conversion to std::size_t
-   return detail_algo::segmented_copy_n_dispatch<true>(first, static_cast<std::size_t>(count), result,
-      typename traits::is_segmented_iterator()).first;
+   return detail_algo::segmented_copy_n_bounded<true>
+      ( first, unreachable_sentinel_t(), static_cast<std::size_t>(count), result, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<InIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator()).first;
 }
 
 //! Moves elements from the range beginning at \c first to [dst_first, dst_last)
@@ -72,12 +74,13 @@ template <class InIter, class Size, class OutIter>
 BOOST_CONTAINER_FORCEINLINE
 std::pair<InIter, OutIter> segmented_move_n(InIter first, Size count, OutIter dst_first, OutIter dst_last)
 {
-   typedef segmented_iterator_traits<InIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return std::pair<InIter, OutIter>(first, dst_first);
    //See segmented_copy_n for the conversion to std::size_t
    const segtrio<InIter, OutIter, std::size_t> r = detail_algo::segmented_copy_n_bounded<true>
-      (first, static_cast<std::size_t>(count), dst_first, dst_last, typename traits::is_segmented_iterator());
+      ( first, unreachable_sentinel_t(), static_cast<std::size_t>(count), dst_first, dst_last
+      , typename segmented_iterator_traits<InIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator());
    return std::pair<InIter, OutIter>(r.first, r.second);
 }
 

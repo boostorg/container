@@ -33,292 +33,174 @@ BidirOutIter segmented_copy_backward_n(BidirIter last, Size count, BidirOutIter 
 
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// The functions below copy (Move=false) or move (Move=true) the elements:
-// segmented_copy_backward_n and segmented_move_backward_n share them.
-// They walk both ranges from the end: each one receives the end of a range
-// ("last") and the lower bound of the walk ("first").
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
-// Bounded helper: copies up to n elements that end at last into the range
-// that ends at dst_last, stopping when n reaches zero, the source reaches
-// first or the destination reaches dst_first.  Returns
-// segtrio<SrcIter, DstIter, std::size_t> with the final positions of both
-// iterators and the count of elements not copied.
-//
-// When first and dst_first are unreachable_sentinel_t the bound checks are
-// optimised away, giving the same code as an unbounded loop.
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
-BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, std::size_t>
-segmented_copy_backward_n_src_dst_bounded
-   (SrcIter last, SrcSent first, std::size_t n, DstIter dst_last, DstSent dst_first)
+//Loop of the leaves: copies at most count elements and stops when one of the
+//ranges reaches its bound
+template <bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
+BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, DstIt, std::size_t>
+segmented_copy_backward_n_loop
+   (SrcIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   while(n) {
-      if(BOOST_UNLIKELY(dst_last == dst_first || last == first))
+   while(count) {
+      if(BOOST_UNLIKELY(d_last == d_first || last == first))
          break;
-      --dst_last;
+      --d_last;
       --last;
-      transfer_it_op<Move>::apply(dst_last, last);
-      --n;
+      transfer_it_op<Move>::apply(d_last, last);
+      --count;
    }
-
-   return segtrio<SrcIter, DstIter, std::size_t>(last, dst_last, n);
+   return segtrio<SrcIt, DstIt, std::size_t>(last, d_last, count);
 }
 
-//Neither range is bounded, so all n elements are copied: when both iterators
-//are contiguous and the elements are trivially copy (or move) assignable,
-//a single memmove copies them (the ranges can overlap).
-template <bool Move, class SrcIter, class DstIter>
+//Leaf: two non-segmented ranges, the source is not a random-access range
+template <bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_memtransfer_assignable<Move, SrcIter, DstIter>::value
-   , segtrio<SrcIter, DstIter, std::size_t> >::type
-segmented_copy_backward_n_src_dst_bounded
-   (SrcIter last, unreachable_sentinel_t, std::size_t n, DstIter dst_last, unreachable_sentinel_t)
+   < !seg_is_ra_range<SrcIt, SrcSent>::value
+   , segtrio<SrcIt, DstIt, std::size_t> >::type
+segmented_copy_backward_n_bounded
+   ( SrcIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   typedef typename iterator_traits<SrcIter>::difference_type src_difference_type;
-   typedef typename iterator_traits<DstIter>::difference_type dst_difference_type;
-   last     -= static_cast<src_difference_type>(n);
-   dst_last -= static_cast<dst_difference_type>(n);
-   (void)dtl::memmove_n(last, n, dst_last);
-   return segtrio<SrcIter, DstIter, std::size_t>(last, dst_last, std::size_t(0));
+   return (segmented_copy_backward_n_loop<Move>)(last, first, count, d_last, d_first);
 }
 
-template <bool Move, class SrcIter, class SrcSent, class DstIter, class DstSent>
+//Leaf: random-access source, other destination. count is limited to the
+//source length, so the loop has no bound test for the source.
+template <bool Move, class RASrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-   typename iterator_disable_if_tag
-      <DstIter, std::random_access_iterator_tag, segtrio<SrcIter, DstIter, std::size_t> >::type
-segmented_copy_backward_n_dst_bounded
-   (SrcIter last, SrcSent first, std::size_t count, DstIter dst_last, DstSent dst_first, const non_segmented_iterator_tag &)
+typename algo_enable_if_c
+   < seg_is_ra_range<RASrcIt, SrcSent>::value && !seg_is_ra_iterator<DstIt>::value
+   , segtrio<RASrcIt, DstIt, std::size_t> >::type
+segmented_copy_backward_n_bounded
+   ( RASrcIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   return (segmented_copy_backward_n_src_dst_bounded<Move>)(last, first, count, dst_last, dst_first);
+   const std::size_t n = (seg_ra_count_n)(count, first, last);
+   const segtrio<RASrcIt, DstIt, std::size_t> r = (segmented_copy_backward_n_loop<Move>)
+      (last, unreachable_sentinel_t(), n, d_last, d_first);
+   return segtrio<RASrcIt, DstIt, std::size_t>(r.first, r.second, count - (n - r.third));
 }
 
-template <bool Move, class RASrcIter, class SrcSent, class RADstIter>
+//Leaf: contiguous ranges and trivially assignable elements, one memmove
+//(the ranges can overlap)
+template <bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename iterator_enable_if_tag
-   <RADstIter, std::random_access_iterator_tag, segtrio<RASrcIter, RADstIter, std::size_t> >::type
-segmented_copy_backward_n_dst_bounded
-   (RASrcIter last, SrcSent first, std::size_t count, RADstIter dst_last, RADstIter dst_first, const non_segmented_iterator_tag &)
+typename algo_enable_if_c
+   < seg_is_memmove_src_dst<Move, SrcIt, SrcSent, DstIt>::value
+   , segtrio<SrcIt, DstIt, std::size_t> >::type
+segmented_copy_backward_n_bounded
+   ( SrcIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   //count and the segment length are std::size_t (see segmented_copy_backward_n): no truncation
-   const std::size_t dst_n = static_cast<std::size_t>(dst_last - dst_first);
-   const std::size_t n = count < dst_n ? count : dst_n;
-   //The inner helper may exit early if last == first (bounded src), so
-   //count is adjusted by the number of elements actually written.
-   const segtrio<RASrcIter, RADstIter, std::size_t> r = (segmented_copy_backward_n_src_dst_bounded<Move>)
-      (last, first, n, dst_last, unreachable_sentinel_t());
-   return segtrio<RASrcIter, RADstIter, std::size_t>(r.first, r.second, count - (n - r.third));
+   typedef typename iterator_traits<SrcIt>::difference_type src_difference_type;
+   typedef typename iterator_traits<DstIt>::difference_type dst_difference_type;
+   const std::size_t n = (seg_ra_count_n)((seg_ra_count_n)(count, first, last), d_first, d_last);
+   last   -= static_cast<src_difference_type>(n);
+   d_last -= static_cast<dst_difference_type>(n);
+   (void)dtl::memmove_n(last, n, d_last);
+   return segtrio<SrcIt, DstIt, std::size_t>(last, d_last, count - n);
 }
 
-//Walks the segments of [dst_first, dst_last) from the last one
-template <bool Move, class SrcIter, class SrcSent, class SegDstIter>
-segtrio<SrcIter, SegDstIter, std::size_t> segmented_copy_backward_n_dst_bounded
-   (SrcIter last, SrcSent first, std::size_t count, SegDstIter dst_last, SegDstIter dst_first, const segmented_iterator_tag &)
+//Leaf: two random-access ranges. The number of elements is computed once,
+//so the loop has no bound tests.
+template <bool Move, class RASrcIt, class SrcSent, class RADstIt, class DstSent>
+BOOST_CONTAINER_FORCEINLINE
+typename algo_enable_if_c
+   < seg_is_ra_src_dst<RASrcIt, SrcSent, RADstIt>::value
+      && !seg_is_memmove_src_dst<Move, RASrcIt, SrcSent, RADstIt>::value
+   , segtrio<RASrcIt, RADstIt, std::size_t> >::type
+segmented_copy_backward_n_bounded
+   ( RASrcIt last, SrcSent first, std::size_t count, RADstIt d_last, DstSent d_first
+   , non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-   typedef segtrio<SrcIter, dst_local_iterator, std::size_t> local_result_t;
-   typedef segtrio<SrcIter, SegDstIter, std::size_t>         result_t;
-
-   dst_segment_iterator       sdlast  = dst_traits::segment(dst_last);
-   const dst_segment_iterator sdfirst = dst_traits::segment(dst_first);
-
-   dst_local_iterator de = dst_traits::local(dst_last);
-
-   for(;;) {
-      const bool first_seg = sdlast == sdfirst;
-      const dst_local_iterator db = first_seg ? dst_traits::local(dst_first) : dst_traits::begin(sdlast);
-      {
-         const local_result_t r = (segmented_copy_backward_n_dst_bounded<Move>)
-            (last, first, count, de, db, dst_is_local_seg_t());
-         last  = r.first;
-         count = r.third;
-         if (first_seg || BOOST_UNLIKELY(count == 0 || last == first))
-            return result_t(last, dst_traits::compose(sdlast, r.second), count);
-      }
-
-      for (--sdlast; sdlast != sdfirst; --sdlast) {
-         const local_result_t r = (segmented_copy_backward_n_dst_bounded<Move>)
-            (last, first, count, dst_traits::end(sdlast), dst_traits::begin(sdlast), dst_is_local_seg_t());
-         last  = r.first;
-         count = r.third;
-         if (BOOST_UNLIKELY(count == 0 || last == first))
-            return result_t(last, dst_traits::compose(sdlast, r.second), count);
-      }
-
-      de = dst_traits::end(sdlast);
+   const std::size_t n = (seg_ra_count_n)((seg_ra_count_n)(count, first, last), d_first, d_last);
+   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
+   for(std::size_t i = n; i; --i) {
+      --d_last;
+      --last;
+      transfer_it_op<Move>::apply(d_last, last);
    }
+   return segtrio<RASrcIt, RADstIt, std::size_t>(last, d_last, count - n);
 }
 
-//////////////////////////////////////////////////////////////////////////////
-// Destination dispatch: routes to bounded helper and returns the source and
-// destination positions and the count of elements not copied.
-// Non-segmented destination: single unbounded call (unreachable_sentinel_t).
-// Segmented destination: loop over destination segments, bounded per segment.
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SrcIter, class SrcSent, class DstIter>
-BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, std::size_t> segmented_copy_backward_n_dst_dispatch
-   (SrcIter last, SrcSent first, std::size_t count, DstIter d_last, const non_segmented_iterator_tag &)
+//Non-segmented source, segmented destination: walks the destination
+//segments from the last one
+template <bool Move, class SrcIt, class SrcSent, class SegDstIt, class DstSent>
+BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, SegDstIt, std::size_t> segmented_copy_backward_n_bounded
+   ( SrcIt last, SrcSent first, std::size_t count, SegDstIt d_last, DstSent d_first
+   , non_segmented_iterator_tag, segmented_iterator_tag)
 {
-   return (segmented_copy_backward_n_src_dst_bounded<Move>)
-      (last, first, count, d_last, unreachable_sentinel_t());
-}
+   typedef segmented_iterator_traits<SegDstIt>   traits_d;
+   typedef typename traits_d::local_iterator     local_iterator_d;
+   typedef typename traits_d::segment_iterator   segment_iterator_d;
+   typedef typename segmented_iterator_traits<local_iterator_d>::is_segmented_iterator is_local_seg_d_t;
+   typedef seg_dst_bound<traits_d, DstSent>      bound_d_t;
+   typedef segtrio<SrcIt, local_iterator_d, std::size_t>  local_result_t;
+   typedef segtrio<SrcIt, SegDstIt, std::size_t>          result_t;
 
-template <bool Move, class SrcIter, class SrcSent, class SegDstIter>
-segtrio<SrcIter, SegDstIter, std::size_t> segmented_copy_backward_n_dst_dispatch
-   (SrcIter last, SrcSent first, std::size_t count, SegDstIter d_last, const segmented_iterator_tag &)
-{
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
+   //With nothing to copy, the segment of d_last can be singular (e.g. end() of an empty deque)
+   if(BOOST_UNLIKELY(!count || last == first || d_last == d_first))
+      return result_t(last, d_last, count);
 
-   if(BOOST_UNLIKELY(!count))
-      return segtrio<SrcIter, SegDstIter, std::size_t>(last, d_last, count);
+   segment_iterator_d slast = traits_d::segment(d_last);
+   const typename bound_d_t::segment_type sfirst = bound_d_t::segment(d_first);
+   local_iterator_d le = traits_d::local(d_last);
 
-   dst_segment_iterator dst_seg   = dst_traits::segment(d_last);
-   dst_local_iterator   dst_local = dst_traits::local(d_last);
-
-   while(1) {
-      const segtrio<SrcIter, dst_local_iterator, std::size_t> r = (segmented_copy_backward_n_dst_bounded<Move>)
-         (last, first, count, dst_local, dst_traits::begin(dst_seg), dst_is_local_seg_t());
+   //One loop for both cases, so the leaf is inlined only once
+   while(true) {
+      const bool first_seg = slast == sfirst;
+      const local_result_t r = (segmented_copy_backward_n_bounded<Move>)
+         ( last, first, count, le, bound_d_t::local_begin(slast, first_seg, d_first)
+         , non_segmented_iterator_tag(), is_local_seg_d_t());
       last  = r.first;
       count = r.third;
-      //Exit when count is satisfied or the source range is exhausted
-      //(see segmented_copy_n_dst_dispatch).
-      if(BOOST_UNLIKELY(count == 0 || last == first))
-         return segtrio<SrcIter, SegDstIter, std::size_t>(last, dst_traits::compose(dst_seg, r.second), count);
-      --dst_seg;
-      dst_local = dst_traits::end(dst_seg);
+      if(first_seg || BOOST_UNLIKELY(!count || last == first))
+         return result_t(last, traits_d::compose(slast, r.second), count);
+      --slast;
+      le = traits_d::end(slast);
    }
 }
 
-//////////////////////////////////////////////////////////////////////////////
-// copy_backward_n_scan: scans the source segments of [first, last) from the
-// last one, clipping to both segment boundaries and count, then delegates to
-// the destination dispatch layer.  Returns the source and destination
-// positions and the count of elements not copied.
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class InIter, class OutIter>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<InIter>::value, segtrio<InIter, OutIter, std::size_t> >::type
-copy_backward_n_scan
-   ( InIter first, InIter last, std::size_t count
-   , OutIter d_last, non_segmented_iterator_tag)
+//Segmented source: each local range, from the last one, is copied to the
+//destination, segmented or not, until count is zero or the destination
+//reaches its bound. first is an iterator of the range or
+//unreachable_sentinel_t (then each local range starts at the begin of its
+//segment).
+template <bool Move, class SegIt, class SrcSent, class DstIt, class DstSent, class SegD>
+segtrio<SegIt, DstIt, std::size_t> segmented_copy_backward_n_bounded
+   ( SegIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first
+   , segmented_iterator_tag, SegD)
 {
-   //count and the segment length are std::size_t (see segmented_copy_backward_n): no truncation
-   const std::size_t range_sz = static_cast<std::size_t>(last - first);
-   const std::size_t min_count = count <= range_sz ? count : range_sz;
-   typedef segmented_iterator_traits<OutIter> dst_traits;
-   //The source is not bounded, so all min_count elements are copied
-   const segtrio<InIter, OutIter, std::size_t> r = (segmented_copy_backward_n_dst_dispatch<Move>)
-      (last, unreachable_sentinel_t(), min_count, d_last, typename dst_traits::is_segmented_iterator());
-   return segtrio<InIter, OutIter, std::size_t>(r.first, r.second, count - min_count);
-}
-
-//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
-template <bool Move, class InIter, class OutIter>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
-   < !seg_is_ra_iterator<InIter>::value
-   , segtrio<InIter, OutIter, std::size_t> >::type
-copy_backward_n_scan
-   (InIter first, InIter last, std::size_t count, OutIter d_last, non_segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<OutIter> dst_traits;
-   return (segmented_copy_backward_n_dst_dispatch<Move>)
-      (last, first, count, d_last, typename dst_traits::is_segmented_iterator());
-}
-
-template <bool Move, class SegIt, class OutIter>
-segtrio<SegIt, OutIter, std::size_t> copy_backward_n_scan
-   (SegIt first, SegIt last, std::size_t count, OutIter d_last, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIt>                                            traits;
-   typedef typename traits::local_iterator                                             local_iterator;
-   typedef typename traits::segment_iterator                                           segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-   typedef segtrio<local_iterator, OutIter, std::size_t>                               local_result_t;
-   typedef segtrio<SegIt, OutIter, std::size_t>                                        result_t;
-
-   segment_iterator       scur   = traits::segment(last);
-   const segment_iterator sfirst = traits::segment(first);
-   local_iterator         lcur   = traits::local(last);
-
-   for(;;) {
-      //Partial segments (last and first) share this call site
-      const bool first_seg = scur == sfirst;
-      const local_iterator lb = first_seg ? traits::local(first) : traits::begin(scur);
-      {
-         const local_result_t r = (copy_backward_n_scan<Move>)(lb, lcur, count, d_last, is_local_seg_t());
-         d_last = r.second;
-         count  = r.third;
-         if (first_seg || BOOST_UNLIKELY(!count))
-            return result_t(traits::compose(scur, r.first), d_last, count);
-      }
-
-      //Middle segments keep their own call site: begin/end both come from
-      //scur, so the leaf can be specialised for full segments
-      for (--scur; scur != sfirst; --scur) {
-         const local_result_t r = (copy_backward_n_scan<Move>)(traits::begin(scur), traits::end(scur), count, d_last, is_local_seg_t());
-         d_last = r.second;
-         count  = r.third;
-         if (BOOST_UNLIKELY(!count))
-            return result_t(traits::compose(scur, r.first), d_last, count);
-      }
-
-      lcur = traits::end(scur);
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// Source dispatch: walks the source segments from the one of last and
-// returns the beginning of the source range and of the destination range
-//////////////////////////////////////////////////////////////////////////////
-
-template <bool Move, class SegIter, class OutIter>
-segduo<SegIter, OutIter> segmented_copy_backward_n_dispatch
-   (SegIter last, std::size_t count, OutIter d_last, const segmented_iterator_tag &)
-{
-   typedef segmented_iterator_traits<SegIter> traits;
-   typedef typename traits::local_iterator   local_iterator;
-   typedef typename traits::segment_iterator segment_iterator;
+   typedef segmented_iterator_traits<SegIt>      traits;
+   typedef typename traits::local_iterator       local_iterator;
+   typedef typename traits::segment_iterator     segment_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
+   typedef seg_dst_bound<traits, SrcSent>        bound_t;
+   typedef segtrio<local_iterator, DstIt, std::size_t>  local_result_t;
+   typedef segtrio<SegIt, DstIt, std::size_t>           result_t;
 
-   if(BOOST_UNLIKELY(!count)) return segduo<SegIter, OutIter>(last, d_last);
+   //With nothing to copy, the segment of last can be singular (e.g. end() of an empty deque)
+   if(BOOST_UNLIKELY(!count || last == first || d_last == d_first))
+      return result_t(last, d_last, count);
 
-   segment_iterator scur = traits::segment(last);
-   local_iterator   lcur = traits::local(last);
+   segment_iterator slast = traits::segment(last);
+   const typename bound_t::segment_type sfirst = bound_t::segment(first);
+   local_iterator le = traits::local(last);
 
-   while(1) {
-      const segtrio<local_iterator, OutIter, std::size_t> r = (copy_backward_n_scan<Move>)(traits::begin(scur), lcur, count, d_last, is_local_seg_t());
+   //One loop for both cases, so the leaf is inlined only once
+   while(true) {
+      const bool first_seg = slast == sfirst;
+      const local_result_t r = (segmented_copy_backward_n_bounded<Move>)
+         ( le, bound_t::local_begin(slast, first_seg, first), count, d_last, d_first
+         , is_local_seg_t(), SegD());
       d_last = r.second;
       count  = r.third;
-
-      if(BOOST_UNLIKELY(count == 0))
-         return segduo<SegIter, OutIter>(traits::compose(scur, r.first), d_last);
-      --scur;
-      lcur = traits::end(scur);
+      if(first_seg || BOOST_UNLIKELY(!count || d_last == d_first))
+         return result_t(traits::compose(slast, r.first), d_last, count);
+      --slast;
+      le = traits::end(slast);
    }
-}
-
-template <bool Move, class InIter, class OutIter>
-BOOST_CONTAINER_FORCEINLINE segduo<InIter, OutIter> segmented_copy_backward_n_dispatch
-   (InIter last, std::size_t count, OutIter d_last, const non_segmented_iterator_tag &)
-{
-   typedef segmented_iterator_traits<OutIter> dst_traits;
-   const segtrio<InIter, OutIter, std::size_t> r = (segmented_copy_backward_n_dst_dispatch<Move>)
-      (last, unreachable_sentinel_t(), count, d_last, typename dst_traits::is_segmented_iterator());
-   return segduo<InIter, OutIter>(r.first, r.second);
 }
 
 } // namespace detail_algo
@@ -334,13 +216,14 @@ template <class BidirIter, class Size, class BidirOutIter>
 BOOST_CONTAINER_FORCEINLINE
 BidirOutIter segmented_copy_backward_n(BidirIter last, Size count, BidirOutIter d_last)
 {
-   typedef segmented_iterator_traits<BidirIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return d_last;
    //A valid count is not bigger than the range, so it fits in std::size_t. The internal
    //functions use only std::size_t: a segment length converted to a narrower Size is truncated.
-   return detail_algo::segmented_copy_backward_n_dispatch<false>(last, static_cast<std::size_t>(count), d_last,
-      typename traits::is_segmented_iterator()).second;
+   return detail_algo::segmented_copy_backward_n_bounded<false>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).second;
 }
 
 //! Copies the \c count elements that end at \c last to the range that ends at
@@ -351,12 +234,13 @@ template <class BidirIter, class Size, class BidirOutIter>
 BOOST_CONTAINER_FORCEINLINE
 BidirIter segmented_copy_backward_n_source(BidirIter last, Size count, BidirOutIter d_last)
 {
-   typedef segmented_iterator_traits<BidirIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return last;
    //See segmented_copy_backward_n for the conversion to std::size_t
-   return detail_algo::segmented_copy_backward_n_dispatch<false>(last, static_cast<std::size_t>(count), d_last,
-      typename traits::is_segmented_iterator()).first;
+   return detail_algo::segmented_copy_backward_n_bounded<false>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).first;
 }
 
 } // namespace container

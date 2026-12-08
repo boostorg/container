@@ -384,11 +384,13 @@ struct seg_is_bidir_iterator
                           || seg_is_ra_iterator<It>::value;
 };
 
-//[first, last) is closed by an iterator of the same type, with random access
+//[first, last) is a random-access range: last is an iterator of the same type
+//or unreachable_sentinel_t (a range with no end)
 template <class It, class Sent>
 struct seg_is_ra_range
 {
-   static const bool value = dtl::is_same<It, Sent>::value && seg_is_ra_iterator<It>::value;
+   static const bool value = seg_is_ra_iterator<It>::value
+      && (dtl::is_same<It, Sent>::value || dtl::is_same<unreachable_sentinel_t, Sent>::value);
 };
 
 //[first, last) can be walked backwards: last is an iterator of the same type
@@ -396,6 +398,14 @@ template <class It, class Sent>
 struct seg_is_bidir_range
 {
    static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
+};
+
+//[first, last) is a random-access range and DstIt is a random-access iterator
+template <class SrcIt, class SrcSent, class DstIt>
+struct seg_is_ra_src_dst
+{
+   static const bool value = seg_is_ra_range<SrcIt, SrcSent>::value
+      && seg_is_ra_iterator<DstIt>::value;
 };
 
 //True when two input ranges and the output are random-access ranges and the
@@ -406,6 +416,16 @@ struct seg_is_ra_srcs_dst
    static const bool value = dtl::is_same<It1, Sent1>::value && seg_is_ra_iterator<It1>::value
       && dtl::is_same<It2, Sent2>::value && seg_is_ra_iterator<It2>::value
       && seg_is_ra_iterator<OutIt>::value;
+};
+
+//The elements of [first, last) are copied (Move=false) or moved (Move=true)
+//to DstIt with memmove: last is an iterator or unreachable_sentinel_t and
+//seg_is_memtransfer_assignable is true
+template <bool Move, class SrcIt, class SrcSent, class DstIt>
+struct seg_is_memmove_src_dst
+{
+   static const bool value = seg_is_ra_range<SrcIt, SrcSent>::value
+      && seg_is_memtransfer_assignable<Move, SrcIt, DstIt>::value;
 };
 
 //Bound of a segmented destination range: an iterator of the range, or
@@ -465,6 +485,24 @@ template <class RASrcIter, class RADstIter>
 BOOST_CONTAINER_FORCEINLINE typename iterator_traits<RASrcIter>::difference_type seg_ra_count
    (RASrcIter first, RASrcIter last, unreachable_sentinel_t, RADstIter)
 {  return last - first;  }
+
+//Number of elements of count that a random-access leaf processes in
+//[first, last): min(count, last - first), or count when the range has no
+//bound (unreachable_sentinel_t replaces first or last)
+template <class RAIter>
+BOOST_CONTAINER_FORCEINLINE std::size_t seg_ra_count_n(std::size_t count, RAIter first, RAIter last)
+{
+   const std::size_t n = static_cast<std::size_t>(last - first);
+   return count < n ? count : n;
+}
+
+template <class RAIter>
+BOOST_CONTAINER_FORCEINLINE std::size_t seg_ra_count_n(std::size_t count, RAIter, unreachable_sentinel_t)
+{  return count;  }
+
+template <class RAIter>
+BOOST_CONTAINER_FORCEINLINE std::size_t seg_ra_count_n(std::size_t count, unreachable_sentinel_t, RAIter)
+{  return count;  }
 
 } // namespace detail_algo
 

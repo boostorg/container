@@ -37,12 +37,13 @@ template <class BidirIter, class Size, class BidirOutIter>
 BOOST_CONTAINER_FORCEINLINE
 BidirOutIter segmented_move_backward_n(BidirIter last, Size count, BidirOutIter d_last)
 {
-   typedef segmented_iterator_traits<BidirIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return d_last;
    //See segmented_copy_backward_n for the conversion to std::size_t
-   return detail_algo::segmented_copy_backward_n_dispatch<true>(last, static_cast<std::size_t>(count), d_last,
-      typename traits::is_segmented_iterator()).second;
+   return detail_algo::segmented_copy_backward_n_bounded<true>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).second;
 }
 
 //! Moves the \c count elements that end at \c last to the range that ends at
@@ -53,12 +54,13 @@ template <class BidirIter, class Size, class BidirOutIter>
 BOOST_CONTAINER_FORCEINLINE
 BidirIter segmented_move_backward_n_source(BidirIter last, Size count, BidirOutIter d_last)
 {
-   typedef segmented_iterator_traits<BidirIter> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return last;
    //See segmented_copy_backward_n for the conversion to std::size_t
-   return detail_algo::segmented_copy_backward_n_dispatch<true>(last, static_cast<std::size_t>(count), d_last,
-      typename traits::is_segmented_iterator()).first;
+   return detail_algo::segmented_copy_backward_n_bounded<true>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, unreachable_sentinel_t()
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).first;
 }
 
 } // namespace container
