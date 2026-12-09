@@ -61,6 +61,13 @@
 //insert paths are inlined: the call is on a dead branch, but the compiler
 //still sees a null buffer pointer.
 #  pragma GCC diagnostic ignored "-Wnonnull"
+//GCC 14 -O3 for 32-bit targets reports a spurious -Wrestrict on memmove once
+//the bounded segmented algorithms are inlined: it cannot prove that the
+//element count is not negative, so it assumes a size of 2^31 bytes or more
+//(more than PTRDIFF_MAX). Only a 32-bit size_t gives this warning.
+#  if defined(BOOST_GCC) && (BOOST_GCC >= 70000) && defined(__SIZEOF_SIZE_T__) && (__SIZEOF_SIZE_T__ == 4)
+#     pragma GCC diagnostic ignored "-Wrestrict"
+#  endif
 #endif
 
 namespace boost {
