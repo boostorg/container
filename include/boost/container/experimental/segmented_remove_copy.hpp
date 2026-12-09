@@ -22,6 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 #include <boost/move/utility_core.hpp>
 #include <cstddef>
 
@@ -30,6 +31,10 @@ namespace container {
 
 template <class InIter, class Sent, class OutIter, class T>
 OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& value);
+
+template <class InIter, class Sent, class OutIter, class T>
+std::pair<InIter, OutIter> segmented_remove_copy
+   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, const T& value);
 
 namespace detail_algo {
 
@@ -217,6 +222,28 @@ OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& 
    const typename detail_algo::seg_local_value<T>::type v = value;
    return detail_algo::segmented_remove_copy_bounded<false>
       (first, last, result, unreachable_sentinel_t(), v, false, seg_t(), seg_d_t()).second;
+}
+
+//! Copies the elements of [first, last) that are not equal to \c value to
+//! [dst_first, dst_last) until the source ends or the destination is full.
+//! Returns the position in the source of the first element that is not
+//! processed (last if all are processed) and the position after the last
+//! written element. When the destination is full, the returned source
+//! position is the first element that must still be written, so a call
+//! with the returned positions and a new destination continues the copy.
+//!
+//! Note: \c dst_last must have the type of \c dst_first.
+template <class InIter, class Sent, class OutIter, class T>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, OutIter> segmented_remove_copy
+   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, const T& value)
+{
+   typedef typename detail_algo::sent_filter<InIter, Sent>::seg_t seg_t;
+   typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
+   const typename detail_algo::seg_local_value<T>::type v = value;
+   const segtrio<InIter, OutIter, bool> r = detail_algo::segmented_remove_copy_bounded<false>
+      (first, last, dst_first, dst_last, v, false, seg_t(), seg_d_t());
+   return std::pair<InIter, OutIter>(r.first, r.second);
 }
 
 } // namespace container

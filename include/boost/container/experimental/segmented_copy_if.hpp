@@ -22,6 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 #include <cstddef>
 
 namespace boost {
@@ -29,6 +30,10 @@ namespace container {
 
 template <class InIter, class Sent, class OutIter, class Pred>
 OutIter segmented_copy_if(InIter first, Sent last, OutIter result, Pred pred);
+
+template <class InIter, class Sent, class OutIter, class Pred>
+std::pair<InIter, OutIter> segmented_copy_if
+   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, Pred pred);
 
 namespace detail_algo {
 
@@ -216,6 +221,27 @@ OutIter segmented_copy_if(InIter first, Sent last, OutIter result, Pred pred)
    typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
    return detail_algo::segmented_copy_if_bounded
       (first, last, result, unreachable_sentinel_t(), pred, false, seg_t(), seg_d_t()).second;
+}
+
+//! Copies the elements of [first, last) that satisfy \c pred to
+//! [dst_first, dst_last) until the source ends or the destination is full.
+//! Returns the position in the source of the first element that is not
+//! processed (last if all are processed) and the position after the last
+//! written element. When the destination is full, the returned source
+//! position is the first element that must still be written, so a call
+//! with the returned positions and a new destination continues the copy.
+//!
+//! Note: \c dst_last must have the type of \c dst_first.
+template <class InIter, class Sent, class OutIter, class Pred>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, OutIter> segmented_copy_if
+   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, Pred pred)
+{
+   typedef typename detail_algo::sent_filter<InIter, Sent>::seg_t seg_t;
+   typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
+   const segtrio<InIter, OutIter, bool> r = detail_algo::segmented_copy_if_bounded
+      (first, last, dst_first, dst_last, pred, false, seg_t(), seg_d_t());
+   return std::pair<InIter, OutIter>(r.first, r.second);
 }
 
 } // namespace container

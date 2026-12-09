@@ -33,6 +33,34 @@ void test_set_union_basic()
    BOOST_TEST_EQ(out[4], 6);
    BOOST_TEST_EQ(out[5], 7);
    BOOST_TEST_EQ(out[6], 8);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops right after the equivalent pair 3
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, a + 4, b, b + 5, out2.begin(), out2.begin() + 3);
+      BOOST_TEST(rb.first == a + 2);
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {1, 2, 3};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, a + 4, b, b + 5, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == a + 4);
+      BOOST_TEST(rb.second == b + 5);
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 5, 6, 7, 8};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], 0);
+   }
 }
 
 void test_set_union_empty_first()
@@ -49,6 +77,34 @@ void test_set_union_empty_first()
    BOOST_TEST_EQ(out[0], 1);
    BOOST_TEST_EQ(out[1], 2);
    BOOST_TEST_EQ(out[2], 3);
+
+   //Bounded destination: the destination ends first
+   {
+      //The first source is empty from the start
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(3, 0);
+      const trio_t rb = segmented_set_union(empty, empty, b, b + 3, out2.begin(), out2.begin() + 2);
+      BOOST_TEST(rb.first == empty);
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 2);
+      const int bexp[] = {1, 2};
+      for(std::size_t i = 0; i < 2u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(5, 0);
+      const trio_t rb = segmented_set_union(empty, empty, b, b + 3, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == empty);
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {1, 2, 3};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_set_union_empty_second()
@@ -65,6 +121,34 @@ void test_set_union_empty_second()
    BOOST_TEST_EQ(out[0], 1);
    BOOST_TEST_EQ(out[1], 2);
    BOOST_TEST_EQ(out[2], 3);
+
+   //Bounded destination: the destination ends first
+   {
+      //The second source is empty from the start
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(3, 0);
+      const trio_t rb = segmented_set_union(a, a + 3, empty, empty, out2.begin(), out2.begin() + 2);
+      BOOST_TEST(rb.first == a + 2);
+      BOOST_TEST(rb.second == empty);
+      BOOST_TEST(rb.third == out2.begin() + 2);
+      const int bexp[] = {1, 2};
+      for(std::size_t i = 0; i < 2u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(5, 0);
+      const trio_t rb = segmented_set_union(a, a + 3, empty, empty, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == a + 3);
+      BOOST_TEST(rb.second == empty);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {1, 2, 3};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_set_union_disjoint()
@@ -84,6 +168,34 @@ void test_set_union_disjoint()
    BOOST_TEST_EQ(out[3], 4);
    BOOST_TEST_EQ(out[4], 5);
    BOOST_TEST_EQ(out[5], 6);
+
+   //Bounded destination: the destination ends first
+   {
+      //The first source ends when the destination fills
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(6, 0);
+      const trio_t rb = segmented_set_union(a, a + 3, b, b + 3, out2.begin(), out2.begin() + 5);
+      BOOST_TEST(rb.first == a + 3);
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 5);
+      const int bexp[] = {1, 2, 3, 4, 5};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[5], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(8, 0);
+      const trio_t rb = segmented_set_union(a, a + 3, b, b + 3, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == a + 3);
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 6);
+      const int bexp[] = {1, 2, 3, 4, 5, 6};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[6], 0);
+   }
 }
 
 struct greater_int
@@ -109,6 +221,34 @@ void test_set_union_with_comp()
    BOOST_TEST_EQ(out[4], 3);
    BOOST_TEST_EQ(out[5], 2);
    BOOST_TEST_EQ(out[6], 1);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops right after the equivalent pair 7
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, a + 4, b, b + 5, out2.begin(), out2.begin() + 2, greater_int());
+      BOOST_TEST(rb.first == a + 1);
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 2);
+      const int bexp[] = {8, 7};
+      for(std::size_t i = 0; i < 2u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, a + 4, b, b + 5, out2.begin(), out2.end(), greater_int());
+      BOOST_TEST(rb.first == a + 4);
+      BOOST_TEST(rb.second == b + 5);
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {8, 7, 6, 5, 3, 2, 1};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], 0);
+   }
 }
 
 void test_set_union_segmented_input()
@@ -133,6 +273,34 @@ void test_set_union_segmented_input()
    BOOST_TEST_EQ(out[3], 5);
    BOOST_TEST_EQ(out[4], 6);
    BOOST_TEST_EQ(out[5], 7);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops inside the second segment of the first source
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(7, 0);
+      const trio_t rb = segmented_set_union(sv.begin(), sv.end(), b, b + 3, out2.begin(), out2.begin() + 4);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 4);
+      const int bexp[] = {1, 2, 3, 5};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(8, 0);
+      const trio_t rb = segmented_set_union(sv.begin(), sv.end(), b, b + 3, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 6);
+      const int bexp[] = {1, 2, 3, 5, 6, 7};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[6], 0);
+   }
 }
 
 void test_set_union_sentinel_segmented()
@@ -158,6 +326,36 @@ void test_set_union_sentinel_segmented()
    BOOST_TEST_EQ(out[3], 5);
    BOOST_TEST_EQ(out[4], 6);
    BOOST_TEST_EQ(out[5], 7);
+
+   //Bounded destination: the destination ends first
+   {
+      //The second source ends when the destination fills
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(7, 0);
+      const trio_t rb = segmented_set_union(sv.begin(), test_detail::make_sentinel(sv.end()),
+                                          b, test_detail::make_sentinel(b + 3), out2.begin(), out2.begin() + 5);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 5);
+      const int bexp[] = {1, 2, 3, 5, 6};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[5], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(8, 0);
+      const trio_t rb = segmented_set_union(sv.begin(), test_detail::make_sentinel(sv.end()),
+                                          b, test_detail::make_sentinel(b + 3), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 6);
+      const int bexp[] = {1, 2, 3, 5, 6, 7};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[6], 0);
+   }
 }
 
 void test_set_union_sentinel_non_segmented()
@@ -179,6 +377,35 @@ void test_set_union_sentinel_non_segmented()
    BOOST_TEST_EQ(out[4], 6);
    BOOST_TEST_EQ(out[5], 7);
    BOOST_TEST_EQ(out[6], 8);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, test_detail::make_sentinel(a + 4),
+                                          b, test_detail::make_sentinel(b + 5), out2.begin(), out2.begin() + 5);
+      BOOST_TEST(rb.first == a + 3);
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 5);
+      const int bexp[] = {1, 2, 3, 5, 6};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[5], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(9, 0);
+      const trio_t rb = segmented_set_union(a, test_detail::make_sentinel(a + 4),
+                                          b, test_detail::make_sentinel(b + 5), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == a + 4);
+      BOOST_TEST(rb.second == b + 5);
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 5, 6, 7, 8};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], 0);
+   }
 }
 
 void test_set_union_seg2()
@@ -203,6 +430,34 @@ void test_set_union_seg2()
    BOOST_TEST_EQ(out[3], 5);
    BOOST_TEST_EQ(out[4], 6);
    BOOST_TEST_EQ(out[5], 7);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops right after the equivalent pair 3
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(8, 0);
+      const trio_t rb = segmented_set_union(sv2.begin(), sv2.end(), b, b + 4, out2.begin(), out2.begin() + 3);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 2));
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {1, 2, 3};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(8, 0);
+      const trio_t rb = segmented_set_union(sv2.begin(), sv2.end(), b, b + 4, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv2.end());
+      BOOST_TEST(rb.second == b + 4);
+      BOOST_TEST(rb.third == out2.begin() + 6);
+      const int bexp[] = {1, 2, 3, 5, 6, 7};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[6], 0);
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -239,6 +494,35 @@ void test_set_union_single_segment_input1()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < 12; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          b, b + 5, out2.begin(), out2.begin() + 3);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 4));
+      BOOST_TEST(rb.second == b + 2);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {1, 2, 3};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          b, b + 5, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == b + 5);
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], -1);
+   }
 }
 
 // M4: flat first input, single-segment second input.
@@ -260,6 +544,35 @@ void test_set_union_single_segment_input2()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < 12; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<int*, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(a, a + 5,
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.begin() + 5);
+      BOOST_TEST(rb.first == a + 4);
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 4));
+      BOOST_TEST(rb.third == out2.begin() + 5);
+      const int bexp[] = {1, 2, 3, 4, 5};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[5], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<int*, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(a, a + 5,
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == a + 5);
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], -1);
+   }
 }
 
 // M4: both inputs single-segment.
@@ -283,6 +596,36 @@ void test_set_union_single_segment_both_inputs()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < 12; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //The first source ends with the equivalent pair 8 when the destination fills
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.begin() + 6);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.third == out2.begin() + 6);
+      const int bexp[] = {1, 2, 3, 4, 5, 8};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[6], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], -1);
+   }
 }
 
 // M1: multi-segment inputs, single-segment segmented output.
@@ -314,6 +657,37 @@ void test_set_union_single_segment_output()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(sv1.begin(), sv1.end(), sv2.begin(), sv2.end(), out2.begin(), test_detail::iter_at(out2, 4));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 4));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[4], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(sv1.begin(), sv1.end(), sv2.begin(), sv2.end(), out2.begin(), test_detail::iter_at(out2, 10));
+      BOOST_TEST(rb.first == sv1.end());
+      BOOST_TEST(rb.second == sv2.end());
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 7));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[7], -1);
+   }
 }
 
 // M3: single-segment inputs and single-segment output.
@@ -341,6 +715,40 @@ void test_set_union_single_segment_inputs_and_output()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops right after the equivalent pair 2
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 2));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 2));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 2));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2};
+      for(std::size_t i = 0; i < 2u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[2], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 9));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 7));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[7], -1);
+   }
 }
 
 // M2: single-segment inputs, multi-segment output; the written range crosses
@@ -371,6 +779,44 @@ void test_set_union_single_segment_inputs_multi_output()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //The bound is inside the second segment and the first source ends there
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(3, -1);
+      out2.add_segment(4, -1);
+      out2.add_segment(5, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 6));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 6));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 8};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[6], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(3, -1);
+      out2.add_segment(4, -1);
+      out2.add_segment(5, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 10));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 7));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[7], -1);
+   }
 }
 
 // The first input is exhausted well before the second, so the tail of the
@@ -399,6 +845,40 @@ void test_set_union_single_segment_first_input_exhausted()
    int expected[] = {1, 2, 3, 4, 5, 6, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //The first source is already empty when the destination fills
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(10, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 3),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 4));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 4));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 4));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[4], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(10, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 3),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 6));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 6};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[6], -1);
+   }
 }
 
 // Mirror image: the second input is exhausted first.
@@ -426,6 +906,40 @@ void test_set_union_single_segment_second_input_exhausted()
    int expected[] = {1, 2, 3, 4, 5, 6, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //The second source is already empty when the destination fills
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(10, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 3), out2.begin(), test_detail::iter_at(out2, 4));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 4));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 4));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[4], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(10, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 3), out2.begin(), test_detail::iter_at(out2, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 6));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {1, 2, 3, 4, 5, 6};
+      for(std::size_t i = 0; i < 6u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[6], -1);
+   }
 }
 
 // S5 and S6: one outer segment holding several inner segments, and one outer
@@ -449,6 +963,35 @@ void test_set_union_single_segment_seg2_inputs()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < 12; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(sv1.begin(), test_detail::iter_at(sv1, 5),
+                                          sv2.begin(), test_detail::iter_at(sv2, 5), out2.begin(), out2.begin() + 4);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.third == out2.begin() + 4);
+      const int bexp[] = {1, 2, 3, 4};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[4], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(sv1.begin(), test_detail::iter_at(sv1, 5),
+                                          sv2.begin(), test_detail::iter_at(sv2, 5), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 5));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], -1);
+   }
 }
 
 // S3: an empty first input positioned mid-segment.
@@ -470,6 +1013,33 @@ void test_set_union_single_segment_empty_input()
    int expected[] = {2, 3, 4, -1, -1, -1};
    for(std::size_t i = 0; i < 6; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(6, -1);
+      const trio_t rb = segmented_set_union(mid, mid, b, b + 3, out2.begin(), out2.begin() + 1);
+      BOOST_TEST(rb.first == mid);
+      BOOST_TEST(rb.second == b + 1);
+      BOOST_TEST(rb.third == out2.begin() + 1);
+      const int bexp[] = {2};
+      for(std::size_t i = 0; i < 1u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[1], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, int*, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(6, -1);
+      const trio_t rb = segmented_set_union(mid, mid, b, b + 3, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == mid);
+      BOOST_TEST(rb.second == b + 3);
+      BOOST_TEST(rb.third == out2.begin() + 3);
+      const int bexp[] = {2, 3, 4};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[3], -1);
+   }
 }
 
 // S4: single-segment sub-ranges closed by sentinels.
@@ -493,6 +1063,37 @@ void test_set_union_single_segment_sentinel()
    int expected[] = {1, 2, 3, 4, 5, 8, 9, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < 12; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::make_sentinel(test_detail::iter_at(sv1, 6)),
+                                          test_detail::iter_at(sv2, 1), test_detail::make_sentinel(test_detail::iter_at(sv2, 6)),
+                                          out2.begin(), out2.begin() + 5);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 5));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 4));
+      BOOST_TEST(rb.third == out2.begin() + 5);
+      const int bexp[] = {1, 2, 3, 4, 5};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[5], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> trio_t;
+      boost::container::vector<int> out2(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::make_sentinel(test_detail::iter_at(sv1, 6)),
+                                          test_detail::iter_at(sv2, 1), test_detail::make_sentinel(test_detail::iter_at(sv2, 6)),
+                                          out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == out2.begin() + 7);
+      const int bexp[] = {1, 2, 3, 4, 5, 8, 9};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+      BOOST_TEST_EQ(out2[7], -1);
+   }
 }
 
 // The comparator-taking overload on single-segment inputs and output.
@@ -521,6 +1122,40 @@ void test_set_union_single_segment_with_comp()
    int expected[] = {9, 8, 5, 4, 3, 2, 1, -1, -1, -1, -1, -1};
    for(std::size_t i = 0; i < got.size(); ++i)
       BOOST_TEST_EQ(got[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      //Stops right after the equivalent pair 8
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 2), greater_int());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 2));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 2));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {9, 8};
+      for(std::size_t i = 0; i < 2u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[2], -1);
+   }
+   //Bounded destination: the sources end first
+   {
+      typedef segtrio<test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator, test_detail::seg_vector<int>::iterator> trio_t;
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(12, -1);
+      const trio_t rb = segmented_set_union(test_detail::iter_at(sv1, 1), test_detail::iter_at(sv1, 6),
+                                          test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), test_detail::iter_at(out2, 10), greater_int());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv1, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.third == test_detail::iter_at(out2, 7));
+      const boost::container::vector<int> bgot = test_detail::flatten_all_ints(out2);
+      const int bexp[] = {9, 8, 5, 4, 3, 2, 1};
+      for(std::size_t i = 0; i < 7u; ++i)
+         BOOST_TEST_EQ(bgot[i], bexp[i]);
+      BOOST_TEST_EQ(bgot[7], -1);
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -659,6 +1294,76 @@ struct set_union_shape_check
    }
 };
 
+//////////////////////////////////////////////////////////////////////////////
+// Bounded destination.
+//
+// Every destination size from 0 to the size of the result + 1 is used.  The
+// first call writes as many elements as fit.  A second call from the returned
+// source positions into a new destination must write the rest.
+//////////////////////////////////////////////////////////////////////////////
+
+struct set_union_bounded_shape_check
+{
+   template<class C1, class C2, class C3>
+   void operator()(C1& c1, std::size_t n1, const char* s1,
+                   C2& c2, std::size_t n2, const char* s2,
+                   C3& c3, std::size_t n3, const char* s3) const
+   {
+      typedef typename C1::iterator iter1_t;
+      typedef typename C2::iterator iter2_t;
+      typedef typename C3::iterator iter3_t;
+      typedef boost::container::vector<int>::iterator rest_iter_t;
+
+      const boost::container::vector<int> f1 = test_detail::flatten_n_ints(c1, n1);
+      const boost::container::vector<int> f2 = test_detail::flatten_n_ints(c2, n2);
+      boost::container::vector<int> ref;
+      {
+         std::size_t i = 0, j = 0;
+         while(i != f1.size() && j != f2.size()) {
+            if(f1[i] < f2[j])      ref.push_back(f1[i++]);
+            else if(f2[j] < f1[i]) ref.push_back(f2[j++]);
+            else                   { ref.push_back(f1[i++]); ++j; }
+         }
+         for(; i != f1.size(); ++i) ref.push_back(f1[i]);
+         for(; j != f2.size(); ++j) ref.push_back(f2[j]);
+      }
+      const std::size_t k = ref.size() < n3 ? ref.size() : n3;
+
+      const segtrio<iter1_t, iter2_t, iter3_t> r = segmented_set_union
+         ( c1.begin(), test_detail::iter_at(c1, n1)
+         , c2.begin(), test_detail::iter_at(c2, n2)
+         , c3.begin(), test_detail::iter_at(c3, n3));
+
+      BOOST_TEST(r.third == test_detail::iter_at(c3, k));
+      const boost::container::vector<int> got = test_detail::flatten_n_ints(c3, n3);
+      BOOST_TEST_EQ(got.size(), n3);
+      for(std::size_t i = 0; i != n3 && i != got.size(); ++i)
+         BOOST_TEST_EQ(got[i], i < k ? ref[i] : -1);
+      BOOST_TEST(test_detail::filler_intact(c1, n1, -999));
+      BOOST_TEST(test_detail::filler_intact(c2, n2, -999));
+      BOOST_TEST(test_detail::filler_intact(c3, n3, -999));
+      if(k == ref.size()) {
+         BOOST_TEST(r.first == test_detail::iter_at(c1, n1));
+         BOOST_TEST(r.second == test_detail::iter_at(c2, n2));
+      }
+
+      //The last element of rest is a guard
+      boost::container::vector<int> rest(ref.size() - k + 1u, -1);
+      const segtrio<iter1_t, iter2_t, rest_iter_t> r2 = segmented_set_union
+         ( r.first, test_detail::iter_at(c1, n1)
+         , r.second, test_detail::iter_at(c2, n2)
+         , rest.begin(), rest.end() - 1);
+      BOOST_TEST(r2.first == test_detail::iter_at(c1, n1));
+      BOOST_TEST(r2.second == test_detail::iter_at(c2, n2));
+      BOOST_TEST(r2.third == rest.end() - 1);
+      for(std::size_t i = k; i != ref.size(); ++i)
+         BOOST_TEST_EQ(rest[i - k], ref[i]);
+      BOOST_TEST_EQ(rest.back(), -1);
+
+      BOOST_TEST(s1 != 0 && s2 != 0 && s3 != 0);
+   }
+};
+
 void test_set_union_shape_matrix()
 {
    // Sorted, with duplicates inside each range and shared between them.
@@ -673,6 +1378,12 @@ void test_set_union_shape_matrix()
       for(std::size_t e = 0; e != sizeof(extras)/sizeof(extras[0]); ++e) {
          test_detail::for_each_shape2_all_fwd_and_better<int, int>
             (v1, pairs[p][0], v2, pairs[p][1], -999, set_union_shape_check(extras[e]));
+      }
+      //Bounded destination: every size from 0 to the size of the result + 1
+      for(std::size_t n3 = 0; n3 <= pairs[p][0] + pairs[p][1] + 1u; ++n3) {
+         boost::container::vector<int> bfill(n3 ? n3 : 1u, -1);
+         test_detail::for_each_shape3_all_fwd_and_better<int, int, int>
+            (v1, pairs[p][0], v2, pairs[p][1], &bfill[0], n3, -999, set_union_bounded_shape_check());
       }
    }
 }

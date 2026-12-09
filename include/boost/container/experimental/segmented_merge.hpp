@@ -36,6 +36,16 @@ template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
 OutIter segmented_merge
    (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result);
 
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
+segtrio<InIter1, InIter2, OutIter> segmented_merge
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last, Comp comp);
+
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
+segtrio<InIter1, InIter2, OutIter> segmented_merge
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last);
+
 namespace detail_algo {
 
 //Loop of the non-segmented destination. The random-access overload also
@@ -311,6 +321,43 @@ inline OutIter segmented_merge
 {
    return boost::container::segmented_merge
       (first1, last1, first2, last2, result, detail_algo::segmented_default_less());
+}
+
+//! Merges [first1, last1) and [first2, last2) into
+//! [dst_first, dst_last) until both sources end or the destination is full.
+//! Returns the positions after the last processed element of both sources
+//! and after the last written element. A call with the returned positions
+//! and a new destination continues the merge.
+//!
+//! Note: \c dst_last must have the type of \c dst_first.
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
+inline segtrio<InIter1, InIter2, OutIter> segmented_merge
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last, Comp comp)
+{
+   typedef detail_algo::sent_filter<InIter1, Sent1> sf1;
+   typedef detail_algo::sent_filter<InIter2, Sent2> sf2;
+   const segquartet<InIter1, InIter2, OutIter, bool> r = detail_algo::merge_bounded
+      ( first1, last1, first2, last2, dst_first, dst_last, comp
+      , typename sf1::seg_t(), typename sf2::seg_t()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator());
+   //At most one source has elements left when the destination is not full.
+   //When it is full, the copy writes no element.
+   if(r.first != last1) {
+      const std::pair<InIter1, OutIter> p = (segmented_copy)(r.first, last1, r.third, dst_last);
+      return segtrio<InIter1, InIter2, OutIter>(p.first, r.second, p.second);
+   }
+   const std::pair<InIter2, OutIter> p = (segmented_copy)(r.second, last2, r.third, dst_last);
+   return segtrio<InIter1, InIter2, OutIter>(r.first, p.first, p.second);
+}
+
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
+inline segtrio<InIter1, InIter2, OutIter> segmented_merge
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last)
+{
+   return boost::container::segmented_merge
+      (first1, last1, first2, last2, dst_first, dst_last, detail_algo::segmented_default_less());
 }
 
 } // namespace container

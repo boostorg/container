@@ -34,6 +34,29 @@ void test_remove_copy_segmented()
    BOOST_TEST_EQ(count, 4u);
    for(std::size_t i = 0; i < count; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(8, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.begin() + 3, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 6));
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      for(std::size_t i = 0; i < 3; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      for(std::size_t i = 0; i < 4; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
 }
 
 void test_remove_copy_empty()
@@ -42,6 +65,20 @@ void test_remove_copy_empty()
    boost::container::vector<int> out;
    boost::container::vector<int>::iterator r = segmented_remove_copy(sv.begin(), sv.end(), out.begin(), 0);
    BOOST_TEST(r == out.begin());
+
+   //Bounded destination
+   {
+      boost::container::vector<int> out2(2, 7);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.end(), 0);
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.begin());
+      BOOST_TEST_EQ(out2[0], 7);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> r2 =
+         segmented_remove_copy(sv.begin(), sv.end(), out.begin(), out.end(), 0);
+      BOOST_TEST(r2.first == sv.end());
+      BOOST_TEST(r2.second == out.begin());
+   }
 }
 
 void test_remove_copy_none_removed()
@@ -56,6 +93,30 @@ void test_remove_copy_none_removed()
    BOOST_TEST_EQ(out[0], 1);
    BOOST_TEST_EQ(out[1], 3);
    BOOST_TEST_EQ(out[2], 5);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(3, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 2));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(5, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 5);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_remove_copy_non_segmented()
@@ -70,6 +131,30 @@ void test_remove_copy_non_segmented()
    BOOST_TEST_EQ(out[0], 1);
    BOOST_TEST_EQ(out[1], 3);
    BOOST_TEST_EQ(out[2], 4);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(v.begin(), v.end(), out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == v.begin() + 4);
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(v.begin(), v.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == v.end());
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 4);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_remove_copy_sentinel_segmented()
@@ -90,6 +175,29 @@ void test_remove_copy_sentinel_segmented()
    BOOST_TEST_EQ(count, 4u);
    for(std::size_t i = 0; i < count; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(8, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), test_detail::make_sentinel(sv.end()), out2.begin(), out2.begin() + 3, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 6));
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      for(std::size_t i = 0; i < 3; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), test_detail::make_sentinel(sv.end()), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      for(std::size_t i = 0; i < 4; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
 }
 
 void test_remove_copy_sentinel_non_segmented()
@@ -104,6 +212,30 @@ void test_remove_copy_sentinel_non_segmented()
    BOOST_TEST_EQ(out[0], 1);
    BOOST_TEST_EQ(out[1], 3);
    BOOST_TEST_EQ(out[2], 4);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(v.begin(), test_detail::make_sentinel(v.end()), out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == v.begin() + 4);
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(v.begin(), test_detail::make_sentinel(v.end()), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == v.end());
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 4);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_remove_copy_seg2()
@@ -124,6 +256,29 @@ void test_remove_copy_seg2()
    BOOST_TEST_EQ(count, 4u);
    for(std::size_t i = 0; i < count; ++i)
       BOOST_TEST_EQ(out[i], expected[i]);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(8, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv2.begin(), sv2.end(), out2.begin(), out2.begin() + 3, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      for(std::size_t i = 0; i < 3; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv2.begin(), sv2.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == sv2.end());
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      for(std::size_t i = 0; i < 4; ++i)
+         BOOST_TEST_EQ(out2[i], expected[i]);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
 }
 
 void test_remove_copy_single_segment_whole()
@@ -141,6 +296,32 @@ void test_remove_copy_single_segment_whole()
    BOOST_TEST_EQ(out[2], 4);
    BOOST_TEST_EQ(out[3], 6);
    BOOST_TEST_EQ(out[4], 0);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.begin() + 3, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 4);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(sv.begin(), sv.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 3);
+      BOOST_TEST_EQ(out2[2], 4);
+      BOOST_TEST_EQ(out2[3], 6);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
 }
 
 void test_remove_copy_single_segment_interior()
@@ -158,6 +339,39 @@ void test_remove_copy_single_segment_interior()
    BOOST_TEST_EQ(out[1], 4);
    BOOST_TEST_EQ(out[2], 0);
    BOOST_TEST_EQ(out[3], 0);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5), out2.begin(), out2.begin() + 1, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == out2.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: exact fit, the trailing removed element is still consumed
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5), out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
 }
 
 void test_remove_copy_single_segment_empty_mid()
@@ -174,6 +388,20 @@ void test_remove_copy_single_segment_empty_mid()
    BOOST_TEST_EQ(out[0], 99);
    BOOST_TEST_EQ(out[1], 99);
    BOOST_TEST_EQ(out[2], 99);
+
+   //Bounded destination: nothing to copy
+   {
+      boost::container::vector<int> out2(3, 99);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(mid, mid, out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == mid);
+      BOOST_TEST(rb.second == out2.begin());
+      BOOST_TEST_EQ(out2[0], 99);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> r2 =
+         segmented_remove_copy(mid, mid, out2.begin(), out2.begin(), 2);
+      BOOST_TEST(r2.first == mid);
+      BOOST_TEST(r2.second == out2.begin());
+   }
 }
 
 void test_remove_copy_single_segment_sentinel()
@@ -191,6 +419,28 @@ void test_remove_copy_single_segment_sentinel()
    BOOST_TEST_EQ(out[0], 3);
    BOOST_TEST_EQ(out[1], 4);
    BOOST_TEST_EQ(out[2], 0);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::make_sentinel(test_detail::iter_at(sv, 5)), out2.begin(), out2.begin() + 1, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == out2.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::make_sentinel(test_detail::iter_at(sv, 5)), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
 }
 
 void test_remove_copy_single_segment_seg2_outer()
@@ -214,6 +464,30 @@ void test_remove_copy_single_segment_seg2_outer()
    BOOST_TEST_EQ(out[1], 4);
    BOOST_TEST_EQ(out[2], 6);
    BOOST_TEST_EQ(out[3], 0);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(8, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.begin() + 2, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(8, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 6);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_remove_copy_single_segment_seg2_both()
@@ -232,6 +506,28 @@ void test_remove_copy_single_segment_seg2_both()
    BOOST_TEST_EQ(out[0], 3);
    BOOST_TEST_EQ(out[1], 4);
    BOOST_TEST_EQ(out[2], 0);
+
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 5), out2.begin(), out2.begin() + 1, 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.second == out2.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> rb =
+         segmented_remove_copy(test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 5), out2.begin(), out2.end(), 2);
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 3);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+   }
 }
 
 void test_remove_copy_single_segment_src_multi_dst()
@@ -253,6 +549,50 @@ void test_remove_copy_single_segment_src_multi_dst()
    for(int i = 0; i < 4; ++i, ++it)
       BOOST_TEST_EQ(*it, expected[i]);
    BOOST_TEST_EQ(*it, 0);
+
+   //Bounded destination: the destination ends first, inside the second segment
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      const std::pair<iter_t, iter_t> r2 =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 7), out2.begin(), test_detail::iter_at(out2, 3), 2);
+      BOOST_TEST(r2.first == test_detail::iter_at(sv, 6));
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 3));
+      iter_t it2 = out2.begin();
+      for(int i = 0; i < 3; ++i, ++it2)
+         BOOST_TEST_EQ(*it2, expected[i]);
+      BOOST_TEST_EQ(*it2, 0);
+   }
+   //Bounded destination: the destination ends first, at a segment boundary
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      const std::pair<iter_t, iter_t> r2 =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 7), out2.begin(), test_detail::iter_at(out2, 2), 2);
+      BOOST_TEST(r2.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 2));
+      iter_t it2 = out2.begin();
+      for(int i = 0; i < 2; ++i, ++it2)
+         BOOST_TEST_EQ(*it2, expected[i]);
+      BOOST_TEST_EQ(*it2, 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(2, 0);
+      const std::pair<iter_t, iter_t> r2 =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 7), out2.begin(), out2.end(), 2);
+      BOOST_TEST(r2.first == test_detail::iter_at(sv, 7));
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 4));
+      iter_t it2 = out2.begin();
+      for(int i = 0; i < 4; ++i, ++it2)
+         BOOST_TEST_EQ(*it2, expected[i]);
+      BOOST_TEST_EQ(*it2, 0);
+   }
 }
 
 void test_remove_copy_single_segment_src_and_dst()
@@ -273,6 +613,32 @@ void test_remove_copy_single_segment_src_and_dst()
    BOOST_TEST_EQ(*it, 4); ++it;
    BOOST_TEST_EQ(*it, 0); ++it;
    BOOST_TEST_EQ(*it, 0);
+
+   //Bounded destination: the destination ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(4, 0);
+      const std::pair<iter_t, iter_t> r2 =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5), out2.begin(), test_detail::iter_at(out2, 1), 2);
+      BOOST_TEST(r2.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 1));
+      iter_t it2 = out2.begin();
+      BOOST_TEST_EQ(*it2, 3); ++it2;
+      BOOST_TEST_EQ(*it2, 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(4, 0);
+      const std::pair<iter_t, iter_t> r2 =
+         segmented_remove_copy(test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5), out2.begin(), out2.end(), 2);
+      BOOST_TEST(r2.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 2));
+      iter_t it2 = out2.begin();
+      BOOST_TEST_EQ(*it2, 3); ++it2;
+      BOOST_TEST_EQ(*it2, 4); ++it2;
+      BOOST_TEST_EQ(*it2, 0);
+   }
 }
 
 void test_remove_copy_single_segment_dst_from_flat()
@@ -293,6 +659,34 @@ void test_remove_copy_single_segment_dst_from_flat()
    BOOST_TEST_EQ(*it, 4); ++it;
    BOOST_TEST_EQ(*it, 0); ++it;
    BOOST_TEST_EQ(*it, 0);
+
+   //Bounded destination: the destination ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, iter_t> r2 =
+         segmented_remove_copy(v.begin(), v.end(), out2.begin(), test_detail::iter_at(out2, 2), 2);
+      BOOST_TEST(r2.first == v.begin() + 4);
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 2));
+      iter_t it2 = out2.begin();
+      BOOST_TEST_EQ(*it2, 1); ++it2;
+      BOOST_TEST_EQ(*it2, 3); ++it2;
+      BOOST_TEST_EQ(*it2, 0);
+   }
+   //Bounded destination: the source ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(5, 0);
+      const std::pair<boost::container::vector<int>::iterator, iter_t> r2 =
+         segmented_remove_copy(v.begin(), v.end(), out2.begin(), out2.end(), 2);
+      BOOST_TEST(r2.first == v.end());
+      BOOST_TEST(r2.second == test_detail::iter_at(out2, 3));
+      iter_t it2 = out2.begin();
+      BOOST_TEST_EQ(*it2, 1); ++it2;
+      BOOST_TEST_EQ(*it2, 3); ++it2;
+      BOOST_TEST_EQ(*it2, 4); ++it2;
+      BOOST_TEST_EQ(*it2, 0);
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -363,6 +757,65 @@ struct remove_copy_shape_check
    }
 };
 
+//////////////////////////////////////////////////////////////////////////////
+// Bounded destination.
+//
+// Every destination size from 0 to m + 2 is used, m being the number of
+// elements to write.  The first call writes min(m, n_dst) elements and returns
+// the source position of the first element it could not write.  A second call
+// from that position into a new destination must write the rest.
+//////////////////////////////////////////////////////////////////////////////
+
+struct remove_copy_bounded_shape_check
+{
+   template<class CSrc, class CDst>
+   void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
+                   CDst& dst, std::size_t n_dst, const char* dst_spec) const
+   {
+      typedef typename CSrc::iterator src_iter_t;
+      typedef typename CDst::iterator dst_iter_t;
+      typedef boost::container::vector<int>::iterator rest_iter_t;
+
+      const boost::container::vector<int> in = test_detail::flatten_n_ints(src, n_src);
+      boost::container::vector<int> ref;
+      boost::container::vector<std::size_t> pos;   //source index of each written element
+      for(std::size_t i = 0; i != n_src; ++i) {
+         if(in[i] != shape_removed) {
+            ref.push_back(in[i]);
+            pos.push_back(i);
+         }
+      }
+      const std::size_t k = ref.size() < n_dst ? ref.size() : n_dst;
+      const std::size_t src_stop = k < ref.size() ? pos[k] : n_src;
+
+      const std::pair<src_iter_t, dst_iter_t> r = segmented_remove_copy
+         ( src.begin(), test_detail::iter_at(src, n_src)
+         , dst.begin(), test_detail::iter_at(dst, n_dst), shape_removed);
+
+      BOOST_TEST(r.first == test_detail::iter_at(src, src_stop));
+      BOOST_TEST(r.second == test_detail::iter_at(dst, k));
+      BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
+      BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
+
+      const boost::container::vector<int> got = test_detail::flatten_n_ints(dst, n_dst);
+      BOOST_TEST_EQ(got.size(), n_dst);
+      for(std::size_t i = 0; i != n_dst; ++i)
+         BOOST_TEST_EQ(got[i], i < k ? ref[i] : shape_fill);
+
+      //The last element of rest is a guard
+      boost::container::vector<int> rest(ref.size() - k + 1u, shape_fill);
+      const std::pair<src_iter_t, rest_iter_t> r2 = segmented_remove_copy
+         (r.first, test_detail::iter_at(src, n_src), rest.begin(), rest.end() - 1, shape_removed);
+      BOOST_TEST(r2.first == test_detail::iter_at(src, n_src));
+      BOOST_TEST(r2.second == rest.end() - 1);
+      for(std::size_t i = k; i != ref.size(); ++i)
+         BOOST_TEST_EQ(rest[i - k], ref[i]);
+      BOOST_TEST_EQ(rest.back(), shape_fill);
+
+      BOOST_TEST(src_spec != 0 && dst_spec != 0);
+   }
+};
+
 void test_remove_copy_shape_matrix()
 {
    // Interleaved removals, a leading and a trailing removal, nothing removed
@@ -385,6 +838,9 @@ void test_remove_copy_shape_matrix()
             (sets[s], n_src, shape_dst_vals, m, shape_filler, remove_copy_shape_check());
          test_detail::for_each_shape2_all_fwd_and_better<int, int>
             (sets[s], n_src, shape_dst_vals, m + 3u, shape_filler, remove_copy_shape_check());
+         for(std::size_t n_dst = 0; n_dst <= m + 2u; ++n_dst)
+            test_detail::for_each_shape2_all_fwd_and_better<int, int>
+               (sets[s], n_src, shape_dst_vals, n_dst, shape_filler, remove_copy_bounded_shape_check());
       }
    }
 }
@@ -561,6 +1017,24 @@ void test_remove_copy_empty_deque_output()
    boost::container::vector<int> v(10, 1);
    boost::container::deque<int> e;
    BOOST_TEST(boost::container::segmented_remove_copy(v.begin(), v.end(), e.begin(), 1) == e.begin());
+
+   //Bounded destination: the empty deque is [begin(), end()). Every element is
+   //removed, so the whole source is consumed
+   {
+      const std::pair<boost::container::vector<int>::iterator, boost::container::deque<int>::iterator> rb =
+         boost::container::segmented_remove_copy(v.begin(), v.end(), e.begin(), e.end(), 1);
+      BOOST_TEST(rb.first == v.end());
+      BOOST_TEST(rb.second == e.begin());
+      BOOST_TEST(e.empty());
+   }
+   //No element is removed, so the scan stops at the first element
+   {
+      const std::pair<boost::container::vector<int>::iterator, boost::container::deque<int>::iterator> rb =
+         boost::container::segmented_remove_copy(v.begin(), v.end(), e.begin(), e.end(), 0);
+      BOOST_TEST(rb.first == v.begin());
+      BOOST_TEST(rb.second == e.begin());
+      BOOST_TEST(e.empty());
+   }
 }
 
 //The value is an element of the output range. Scalar values are copied to a
