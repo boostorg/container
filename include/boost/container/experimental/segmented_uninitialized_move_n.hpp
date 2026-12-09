@@ -47,7 +47,7 @@ FwdIter segmented_uninitialized_move_n
       return result;
    //See segmented_uninitialized_copy_n for the conversion to std::size_t
    return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, true>
-      (a, first, static_cast<std::size_t>(count), result).second;
+      (a, first, static_cast<std::size_t>(count), result, unreachable_sentinel_t()).second;
 }
 
 //! Constructs in the uninitialized range beginning at \c result the \c count
@@ -63,7 +63,29 @@ InIter segmented_uninitialized_move_n_source
       return first;
    //See segmented_uninitialized_copy_n for the conversion to std::size_t
    return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, true>
-      (a, first, static_cast<std::size_t>(count), result).first;
+      (a, first, static_cast<std::size_t>(count), result, unreachable_sentinel_t()).first;
+}
+
+//! Constructs in the uninitialized range [d_first, d_last) objects moved from the
+//! elements beginning at \c first until \c count elements are constructed
+//! or the destination ends:
+//! min(count, distance(d_first, d_last)) elements are constructed. Returns the
+//! positions after the last used element in both ranges. If \c count is not
+//! positive, does nothing and returns \c first and \c d_first. If a
+//! construction throws, the elements already constructed are destroyed.
+//!
+//! Note: \c d_last must have the type of \c d_first.
+template <class AllocTraits, class InIter, class Size, class FwdIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, FwdIter> segmented_uninitialized_move_n
+   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter d_first, FwdIter d_last)
+{
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return std::pair<InIter, FwdIter>(first, d_first);
+   //See segmented_uninitialized_copy_n for the conversion to std::size_t
+   const segduo<InIter, FwdIter> r = detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, true>
+      (a, first, static_cast<std::size_t>(count), d_first, d_last);
+   return std::pair<InIter, FwdIter>(r.first, r.second);
 }
 
 } // namespace container

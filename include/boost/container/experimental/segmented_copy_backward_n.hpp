@@ -24,12 +24,17 @@
 #include <cstddef>
 #include <boost/container/detail/std_fwd.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
 
 template <class BidirIter, class Size, class BidirOutIter>
 BidirOutIter segmented_copy_backward_n(BidirIter last, Size count, BidirOutIter d_last);
+
+template <class BidirIter, class Size, class BidirOutIter>
+std::pair<BidirIter, BidirOutIter> segmented_copy_backward_n
+   (BidirIter last, Size count, BidirOutIter d_first, BidirOutIter d_last);
 
 namespace detail_algo {
 
@@ -241,6 +246,30 @@ BidirIter segmented_copy_backward_n_source(BidirIter last, Size count, BidirOutI
       ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, unreachable_sentinel_t()
       , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
       , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).first;
+}
+
+//! Copies the \c count elements that end at \c last to [d_first, d_last), from
+//! the last element to the first one, until \c count elements are copied or
+//! the destination reaches its beginning:
+//! min(count, distance(d_first, d_last)) elements are copied. Returns the
+//! position of the first copied element in the source and in the destination.
+//! If \c count is not positive, does nothing and returns \c last and
+//! \c d_last.
+//!
+//! Note: \c d_first must have the type of \c d_last.
+template <class BidirIter, class Size, class BidirOutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<BidirIter, BidirOutIter> segmented_copy_backward_n
+   (BidirIter last, Size count, BidirOutIter d_first, BidirOutIter d_last)
+{
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return std::pair<BidirIter, BidirOutIter>(last, d_last);
+   //See segmented_copy_backward_n for the conversion to std::size_t
+   const segtrio<BidirIter, BidirOutIter, std::size_t> r = detail_algo::segmented_copy_backward_n_bounded<false>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, d_first
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator());
+   return std::pair<BidirIter, BidirOutIter>(r.first, r.second);
 }
 
 } // namespace container

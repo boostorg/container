@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <boost/container/detail/std_fwd.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
@@ -56,6 +57,10 @@ struct segmented_construct_is_placement_new< ::boost::container::allocator_trait
 template <class AllocTraits, class InIter, class Size, class FwdIter>
 FwdIter segmented_uninitialized_copy_n
    (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter result);
+
+template <class AllocTraits, class InIter, class Size, class FwdIter>
+std::pair<InIter, FwdIter> segmented_uninitialized_copy_n
+   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter d_first, FwdIter d_last);
 
 namespace detail_algo {
 
@@ -324,17 +329,18 @@ segtrio<SegIt, DstIt, std::size_t> segmented_uninitialized_copy_n_bounded
    }
 }
 
-//Entry point: count is not zero. Returns the end of the source range and the
-//end of the destination range. If a construction throws, the elements
-//constructed by the leaf calls that returned are destroyed.
-template <class AllocTraits, bool Move, class InIter, class FwdIter>
+//Entry point: count is not zero. d_last is the end of the destination or
+//unreachable_sentinel_t. Returns the positions after the last used element in
+//both ranges. If a construction throws, the elements constructed by the leaf
+//calls that returned are destroyed.
+template <class AllocTraits, bool Move, class InIter, class FwdIter, class DstSent>
 segduo<InIter, FwdIter> segmented_uninitialized_copy_n_impl
-   (typename AllocTraits::allocator_type &a, InIter first, std::size_t count, FwdIter result)
+   (typename AllocTraits::allocator_type &a, InIter first, std::size_t count, FwdIter result, DstSent d_last)
 {
    segmented_uninitialized_ctx<AllocTraits> ctx(a);
    segmented_destroy_n_guard<AllocTraits, FwdIter> guard(a, result, ctx.done);
    const segtrio<InIter, FwdIter, std::size_t> r = (segmented_uninitialized_copy_n_bounded<AllocTraits, Move>)
-      ( ctx, first, unreachable_sentinel_t(), count, result, unreachable_sentinel_t()
+      ( ctx, first, unreachable_sentinel_t(), count, result, d_last
       , typename segmented_iterator_traits<InIter>::is_segmented_iterator()
       , typename segmented_iterator_traits<FwdIter>::is_segmented_iterator());
    guard.release();
@@ -366,7 +372,7 @@ FwdIter segmented_uninitialized_copy_n
    //A valid count is not bigger than the range, so it fits in std::size_t. The internal
    //functions use only std::size_t: a segment length converted to a narrower Size is truncated.
    return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, false>
-      (a, first, static_cast<std::size_t>(count), result).second;
+      (a, first, static_cast<std::size_t>(count), result, unreachable_sentinel_t()).second;
 }
 
 //! Constructs in the uninitialized range beginning at \c result copies of the
@@ -382,7 +388,29 @@ InIter segmented_uninitialized_copy_n_source
       return first;
    //See segmented_uninitialized_copy_n for the conversion to std::size_t
    return detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, false>
-      (a, first, static_cast<std::size_t>(count), result).first;
+      (a, first, static_cast<std::size_t>(count), result, unreachable_sentinel_t()).first;
+}
+
+//! Constructs in the uninitialized range [d_first, d_last) copies of the
+//! elements beginning at \c first until \c count elements are constructed
+//! or the destination ends:
+//! min(count, distance(d_first, d_last)) elements are constructed. Returns the
+//! positions after the last used element in both ranges. If \c count is not
+//! positive, does nothing and returns \c first and \c d_first. If a
+//! construction throws, the elements already constructed are destroyed.
+//!
+//! Note: \c d_last must have the type of \c d_first.
+template <class AllocTraits, class InIter, class Size, class FwdIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<InIter, FwdIter> segmented_uninitialized_copy_n
+   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter d_first, FwdIter d_last)
+{
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return std::pair<InIter, FwdIter>(first, d_first);
+   //See segmented_uninitialized_copy_n for the conversion to std::size_t
+   const segduo<InIter, FwdIter> r = detail_algo::segmented_uninitialized_copy_n_impl<AllocTraits, false>
+      (a, first, static_cast<std::size_t>(count), d_first, d_last);
+   return std::pair<InIter, FwdIter>(r.first, r.second);
 }
 
 } // namespace container

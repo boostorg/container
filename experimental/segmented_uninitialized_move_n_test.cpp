@@ -66,6 +66,71 @@ void test_uninitialized_move_n_seg_to_seg()
       BOOST_TEST_EQ(it->value(), i);
    for(tracked_segv::iterator it = src.begin(); it != src.end(); ++it)
       BOOST_TEST_EQ(it->value(), -1);
+
+   //Bounded destination: the destination ends first
+   {
+      tracked_segv src2;
+      fill_src(src2);
+      const int blive0 = tracked_cnt().live;
+      segmented_destroy_n<tracked_traits_t>(a, dst.begin(), 10);
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> rb = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, src2.begin(), 10, dst.begin(), test_detail::iter_at(dst, 6));
+      BOOST_TEST(rb.first == test_detail::iter_at(src2, 6));
+      BOOST_TEST(rb.second == test_detail::iter_at(dst, 6));
+      BOOST_TEST_EQ(tracked_cnt().live, blive0 - 4);
+      int j = 1;
+      for(tracked_segv::iterator it = dst.begin(); it != rb.second; ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      BOOST_TEST_EQ(j, 7);
+      const int bexp[] = {-1, -1, -1, -1, -1, -1, 7, 8, 9, 10};
+      j = 0;
+      for(tracked_segv::iterator it = src2.begin(); it != src2.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), bexp[j]);
+
+      //A second call constructs the remaining elements
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> br = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, rb.first, 4, rb.second, dst.end());
+      BOOST_TEST(br.first == src2.end());
+      BOOST_TEST(br.second == dst.end());
+      BOOST_TEST_EQ(tracked_cnt().live, blive0);
+      j = 1;
+      for(tracked_segv::iterator it = dst.begin(); it != dst.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      for(tracked_segv::iterator it = src2.begin(); it != src2.end(); ++it)
+         BOOST_TEST_EQ(it->value(), -1);
+   }
+   //Bounded destination: count ends first
+   {
+      tracked_segv src2;
+      fill_src(src2);
+      const int blive0 = tracked_cnt().live;
+      segmented_destroy_n<tracked_traits_t>(a, dst.begin(), 10);
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> rb = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, src2.begin(), 7, dst.begin(), dst.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(src2, 7));
+      BOOST_TEST(rb.second == test_detail::iter_at(dst, 7));
+      BOOST_TEST_EQ(tracked_cnt().live, blive0 - 3);
+      int j = 1;
+      for(tracked_segv::iterator it = dst.begin(); it != rb.second; ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      BOOST_TEST_EQ(j, 8);
+      const int bexp[] = {-1, -1, -1, -1, -1, -1, -1, 8, 9, 10};
+      j = 0;
+      for(tracked_segv::iterator it = src2.begin(); it != src2.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), bexp[j]);
+
+      //A second call constructs the remaining elements
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> br = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, rb.first, 3, rb.second, dst.end());
+      BOOST_TEST(br.first == src2.end());
+      BOOST_TEST(br.second == dst.end());
+      BOOST_TEST_EQ(tracked_cnt().live, blive0);
+      j = 1;
+      for(tracked_segv::iterator it = dst.begin(); it != dst.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      for(tracked_segv::iterator it = src2.begin(); it != src2.end(); ++it)
+         BOOST_TEST_EQ(it->value(), -1);
+   }
 }
 
 #ifndef BOOST_NO_EXCEPTIONS
@@ -94,6 +159,73 @@ void test_uninitialized_move_n_throw()
    //Construct the elements again, so that dst can be destroyed
    segmented_uninitialized_move_n<tracked_traits_t>(a, src.begin(), 10, dst.begin());
    BOOST_TEST_EQ(tracked_cnt().live, live0);
+
+   //Bounded destination: the destination ends first
+   {
+      tracked_segv src2;
+      fill_src(src2);
+      const int blive0 = tracked_cnt().live;
+      //The two elements past d_last stay alive with other values
+      *test_detail::iter_at(dst, 8) = tracked(100);
+      *test_detail::iter_at(dst, 9) = tracked(101);
+      segmented_destroy_n<tracked_traits_t>(a, dst.begin(), 8);
+      BOOST_TEST_EQ(tracked_cnt().live, blive0 - 8);
+
+      //The 7th construction throws: the 6 elements already constructed, in
+      //two destination segments, are destroyed
+      tracked_cnt().throw_at = 7;
+      bool bcaught = false;
+      try {
+         segmented_uninitialized_move_n<tracked_traits_t>(a, src2.begin(), 10, dst.begin(), test_detail::iter_at(dst, 8));
+      }
+      catch(int) {
+         bcaught = true;
+      }
+      tracked_cnt().throw_at = 0;
+      BOOST_TEST(bcaught);
+      BOOST_TEST_EQ(tracked_cnt().live, blive0 - 8);
+      BOOST_TEST_EQ(test_detail::iter_at(dst, 8)->value(), 100);
+      BOOST_TEST_EQ(test_detail::iter_at(dst, 9)->value(), 101);
+
+      //Without a throw, the construction stops at d_last
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> rb = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, src2.begin(), 10, dst.begin(), test_detail::iter_at(dst, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(src2, 8));
+      BOOST_TEST(rb.second == test_detail::iter_at(dst, 8));
+      BOOST_TEST_EQ(tracked_cnt().live, blive0);
+      BOOST_TEST_EQ(test_detail::iter_at(src2, 8)->value(), 9);
+      BOOST_TEST_EQ(test_detail::iter_at(src2, 9)->value(), 10);
+      BOOST_TEST_EQ(test_detail::iter_at(dst, 8)->value(), 100);
+      BOOST_TEST_EQ(test_detail::iter_at(dst, 9)->value(), 101);
+   }
+   //Bounded destination: count ends first
+   {
+      tracked_segv src2;
+      fill_src(src2);
+      const int blive0 = tracked_cnt().live;
+      segmented_destroy_n<tracked_traits_t>(a, dst.begin(), 10);
+
+      //The 4th construction throws: the 3 elements already constructed, in
+      //two destination segments, are destroyed
+      tracked_cnt().throw_at = 4;
+      bool bcaught = false;
+      try {
+         segmented_uninitialized_move_n<tracked_traits_t>(a, src2.begin(), 5, dst.begin(), dst.end());
+      }
+      catch(int) {
+         bcaught = true;
+      }
+      tracked_cnt().throw_at = 0;
+      BOOST_TEST(bcaught);
+      BOOST_TEST_EQ(tracked_cnt().live, blive0 - 10);
+
+      //Construct the elements again, so that dst can be destroyed
+      const std::pair<tracked_segv::iterator, tracked_segv::iterator> rb = segmented_uninitialized_move_n<tracked_traits_t>
+         (a, src2.begin(), 10, dst.begin(), dst.end());
+      BOOST_TEST(rb.first == src2.end());
+      BOOST_TEST(rb.second == dst.end());
+      BOOST_TEST_EQ(tracked_cnt().live, blive0);
+   }
 }
 #endif
 
@@ -116,6 +248,67 @@ void test_uninitialized_move_n_move_only()
       BOOST_TEST_EQ(it->value(), i);
    for(std::size_t j = 0; j != in.size(); ++j)
       BOOST_TEST_EQ(in[j].value(), -1);
+
+   typedef boost::container::vector<movable_int>::iterator         vec_iter_t;
+   typedef test_detail::seg_vector<movable_int>::iterator          seg_iter_t;
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<movable_int> in2;
+      for(int j = 0; j != 9; ++j)
+         in2.push_back(movable_int(j + 1));
+      segmented_destroy_n<allocator_traits<alloc_t> >(a, out.begin(), 9);
+      const std::pair<vec_iter_t, seg_iter_t> rb = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+         (a, in2.begin(), 9, out.begin(), test_detail::iter_at(out, 6));
+      BOOST_TEST(rb.first == in2.begin() + 6);
+      BOOST_TEST(rb.second == test_detail::iter_at(out, 6));
+      int j = 1;
+      for(seg_iter_t it = out.begin(); it != rb.second; ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      BOOST_TEST_EQ(j, 7);
+      const int bexp[] = {-1, -1, -1, -1, -1, -1, 7, 8, 9};
+      for(std::size_t k = 0; k != in2.size(); ++k)
+         BOOST_TEST_EQ(in2[k].value(), bexp[k]);
+
+      //A second call constructs the remaining elements
+      const std::pair<vec_iter_t, seg_iter_t> br = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+         (a, rb.first, 3, rb.second, out.end());
+      BOOST_TEST(br.first == in2.end());
+      BOOST_TEST(br.second == out.end());
+      j = 1;
+      for(seg_iter_t it = out.begin(); it != out.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      for(std::size_t k = 0; k != in2.size(); ++k)
+         BOOST_TEST_EQ(in2[k].value(), -1);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<movable_int> in2;
+      for(int j = 0; j != 9; ++j)
+         in2.push_back(movable_int(j + 1));
+      segmented_destroy_n<allocator_traits<alloc_t> >(a, out.begin(), 9);
+      const std::pair<vec_iter_t, seg_iter_t> rb = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+         (a, in2.begin(), 5, out.begin(), out.end());
+      BOOST_TEST(rb.first == in2.begin() + 5);
+      BOOST_TEST(rb.second == test_detail::iter_at(out, 5));
+      int j = 1;
+      for(seg_iter_t it = out.begin(); it != rb.second; ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      BOOST_TEST_EQ(j, 6);
+      const int bexp[] = {-1, -1, -1, -1, -1, 6, 7, 8, 9};
+      for(std::size_t k = 0; k != in2.size(); ++k)
+         BOOST_TEST_EQ(in2[k].value(), bexp[k]);
+
+      //A second call constructs the remaining elements
+      const std::pair<vec_iter_t, seg_iter_t> br = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+         (a, rb.first, 4, rb.second, out.end());
+      BOOST_TEST(br.first == in2.end());
+      BOOST_TEST(br.second == out.end());
+      j = 1;
+      for(seg_iter_t it = out.begin(); it != out.end(); ++it, ++j)
+         BOOST_TEST_EQ(it->value(), j);
+      for(std::size_t k = 0; k != in2.size(); ++k)
+         BOOST_TEST_EQ(in2[k].value(), -1);
+   }
 }
 
 //Trivially copyable elements between deques (memmove by chunks)
@@ -133,6 +326,41 @@ void test_uninitialized_move_n_deque()
          BOOST_TEST(r == dst.begin() + std::ptrdiff_t(2*off + n));
          for(std::size_t i = 0; i != n; ++i)
             if(dst[2*off + i] != int(off + i)) { BOOST_TEST_EQ(dst[2*off + i], int(off + i)); break; }
+      }
+   }
+
+   typedef std::pair<deque<int>::iterator, deque<int>::iterator> deque_pair_t;
+   //Bounded destination: the destination ends first
+   for(std::size_t off = 0; off < 40; off += 13) {
+      for(std::size_t n = 1; n < 3000; n = n * 2 + 1) {
+         //The destination holds half of the count
+         const std::size_t bn = n/2u;
+         deque<int> src, dst(n + 2*off, -1);
+         for(std::size_t i = 0; i != n + off; ++i)
+            src.push_back(int(i));
+         const deque_pair_t rb = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+            ( a, src.begin() + std::ptrdiff_t(off), n
+            , dst.begin() + std::ptrdiff_t(2*off), dst.begin() + std::ptrdiff_t(2*off + bn));
+         BOOST_TEST(rb.first == src.begin() + std::ptrdiff_t(off + bn));
+         BOOST_TEST(rb.second == dst.begin() + std::ptrdiff_t(2*off + bn));
+         for(std::size_t i = 0; i != bn; ++i)
+            if(dst[2*off + i] != int(off + i)) { BOOST_TEST_EQ(dst[2*off + i], int(off + i)); break; }
+         BOOST_TEST_EQ(dst[2*off + bn], -1);
+      }
+   }
+   //Bounded destination: count ends first
+   for(std::size_t off = 0; off < 40; off += 13) {
+      for(std::size_t n = 1; n < 3000; n = n * 2 + 1) {
+         deque<int> src, dst(n + 2*off + 3, -1);
+         for(std::size_t i = 0; i != n + off; ++i)
+            src.push_back(int(i));
+         const deque_pair_t rb = segmented_uninitialized_move_n<allocator_traits<alloc_t> >
+            (a, src.begin() + std::ptrdiff_t(off), n, dst.begin() + std::ptrdiff_t(2*off), dst.end());
+         BOOST_TEST(rb.first == src.end());
+         BOOST_TEST(rb.second == dst.begin() + std::ptrdiff_t(2*off + n));
+         for(std::size_t i = 0; i != n; ++i)
+            if(dst[2*off + i] != int(off + i)) { BOOST_TEST_EQ(dst[2*off + i], int(off + i)); break; }
+         BOOST_TEST_EQ(dst[2*off + n], -1);
       }
    }
 }
@@ -208,6 +436,74 @@ struct uninitialized_move_n_shape_check
    }
 };
 
+//The destination [dst.begin(), iter_at(dst, n_dst)) can be shorter than the
+//count. A second call from the returned positions constructs the remaining
+//elements in a new destination.
+template<class AllocTraits>
+struct uninitialized_move_n_bounded_shape_check
+{
+   std::size_t cnt;
+   //Value of a source element after the move: -1 for movable_int,
+   //unchanged for int
+   bool moved_from_is_minus_one;
+
+   uninitialized_move_n_bounded_shape_check(std::size_t c, bool m)
+      : cnt(c), moved_from_is_minus_one(m) {}
+
+   template<class CSrc, class CDst>
+   void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
+                   CDst& dst, std::size_t n_dst, const char* dst_spec) const
+   {
+      typedef typename CSrc::iterator src_iter_t;
+      typedef typename CDst::iterator dst_iter_t;
+      typedef typename AllocTraits::allocator_type::value_type value_t;
+      typedef typename boost::container::vector<value_t>::iterator out2_iter_t;
+      //Elements constructed by the first call
+      const std::size_t m = cnt < n_dst ? cnt : n_dst;
+
+      const boost::container::vector<int> ref = test_detail::flatten_n_ints(src, n_src);
+
+      typename AllocTraits::allocator_type a;
+      const std::pair<src_iter_t, dst_iter_t> rb = segmented_uninitialized_move_n<AllocTraits>
+         (a, src.begin(), static_cast<std::ptrdiff_t>(cnt), dst.begin(), test_detail::iter_at(dst, n_dst));
+      BOOST_TEST(rb.first == test_detail::iter_at(src, m));
+      BOOST_TEST(rb.second == test_detail::iter_at(dst, m));
+      BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
+      BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
+
+      const boost::container::vector<int> got = test_detail::flatten_n_ints(dst, n_dst);
+      BOOST_TEST_EQ(got.size(), n_dst);
+      for(std::size_t i = 0; i != n_dst; ++i)
+         BOOST_TEST_EQ(got[i], i < m ? ref[i] : shape_fill);
+
+      const boost::container::vector<int> src_mid = test_detail::flatten_n_ints(src, n_src);
+      for(std::size_t i = 0; i != n_src; ++i)
+         BOOST_TEST_EQ(src_mid[i], (moved_from_is_minus_one && i < m) ? -1 : ref[i]);
+
+      //The remaining elements go to a new destination, followed by a guard
+      const std::size_t rem = cnt - m;
+      boost::container::vector<value_t> out2;
+      for(std::size_t i = 0; i != rem; ++i)
+         out2.push_back(value_t(shape_fill));
+      out2.push_back(value_t(shape_filler));
+      const out2_iter_t out2_last = out2.begin() + static_cast<std::ptrdiff_t>(rem);
+      const std::pair<src_iter_t, out2_iter_t> br = segmented_uninitialized_move_n<AllocTraits>
+         (a, rb.first, static_cast<std::ptrdiff_t>(rem), out2.begin(), out2_last);
+      BOOST_TEST(br.first == test_detail::iter_at(src, cnt));
+      BOOST_TEST(br.second == out2_last);
+      for(std::size_t i = 0; i != rem; ++i)
+         BOOST_TEST_EQ(test_detail::seg_value_of(out2[i]), ref[m + i]);
+      BOOST_TEST_EQ(test_detail::seg_value_of(out2[rem]), shape_filler);
+      BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
+
+      const boost::container::vector<int> src_after = test_detail::flatten_n_ints(src, n_src);
+      for(std::size_t i = 0; i != n_src; ++i)
+         BOOST_TEST_EQ(src_after[i], (moved_from_is_minus_one && i < cnt) ? -1 : ref[i]);
+
+      BOOST_TEST(src_spec != 0 && dst_spec != 0);
+   }
+};
+
 void test_uninitialized_move_n_shape_matrix()
 {
    typedef allocator_traits<new_allocator<int> >                                    int_traits_t;
@@ -236,6 +532,30 @@ void test_uninitialized_move_n_shape_matrix()
          test_detail::for_each_shape2_all_fwd_and_better<movable_int, movable_int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
              shape_filler, uninitialized_move_n_shape_check<movable_traits_t>(counts[c % 3u], true, c >= 3u));
+      }
+   }
+
+   //Bounded destination: every destination length from 0 to count + 2
+   static const std::size_t bsrc_sizes[] = { 0, 1, 2, 3, 5, 6 };
+
+   for(std::size_t i = 0; i != sizeof(bsrc_sizes)/sizeof(bsrc_sizes[0]); ++i) {
+      const std::size_t n_src = bsrc_sizes[i];
+      std::size_t counts[3];
+      counts[0] = n_src;
+      counts[1] = n_src/2u;
+      counts[2] = 0u;
+      for(std::size_t c = 0; c != 3u; ++c) {
+         for(std::size_t n_dst = 0; n_dst != counts[c] + 3u; ++n_dst) {
+            test_detail::for_each_shape2_all_fwd_and_better<int, int>
+               (shape_src_vals, n_src, shape_dst_vals, n_dst,
+                shape_filler, uninitialized_move_n_bounded_shape_check<int_traits_t>(counts[c], false));
+            test_detail::for_each_shape2_all_fwd_and_better<int, int>
+               (shape_src_vals, n_src, shape_dst_vals, n_dst,
+                shape_filler, uninitialized_move_n_bounded_shape_check<int_simple_traits_t>(counts[c], false));
+            test_detail::for_each_shape2_all_fwd_and_better<movable_int, movable_int>
+               (shape_src_vals, n_src, shape_dst_vals, n_dst,
+                shape_filler, uninitialized_move_n_bounded_shape_check<movable_traits_t>(counts[c], true));
+         }
       }
    }
 }

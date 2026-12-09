@@ -33,6 +33,38 @@ void test_copy_backward_n_full()
    BOOST_TEST_EQ(out[0], 0);
    for(int i = 1; i < 10; ++i)
       BOOST_TEST_EQ(out[static_cast<std::size_t>(i)], i);
+   typedef std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //Stops inside the second source segment
+      boost::container::vector<int> out2(10, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 9, out2.begin() + 5, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 4));
+      BOOST_TEST(rb.second == out2.begin() + 5);
+      for(int i = 5; i < 10; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i);
+      BOOST_TEST_EQ(out2[4], 0);
+   }
+   //Bounded destination: the destination ends at a segment boundary of the source
+   {
+      boost::container::vector<int> out2(10, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 9, out2.begin() + 6, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == out2.begin() + 6);
+      for(int i = 6; i < 10; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i);
+      BOOST_TEST_EQ(out2[5], 0);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(11, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 9, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv.begin());
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      for(int i = 2; i < 11; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i - 1);
+      BOOST_TEST_EQ(out2[1], 0);
+   }
 }
 
 void test_copy_backward_n_partial()
@@ -53,6 +85,28 @@ void test_copy_backward_n_partial()
       BOOST_TEST_EQ(out[static_cast<std::size_t>(i)], 0);
    for(int i = 4; i < 9; ++i)
       BOOST_TEST_EQ(out[static_cast<std::size_t>(i)], i + 1);
+   typedef std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //Stops inside the last source segment
+      boost::container::vector<int> out2(9, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 5, out2.begin() + 6, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 6));
+      BOOST_TEST(rb.second == out2.begin() + 6);
+      for(int i = 6; i < 9; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i + 1);
+      BOOST_TEST_EQ(out2[5], 0);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(9, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 5, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 4));
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      for(int i = 4; i < 9; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i + 1);
+      BOOST_TEST_EQ(out2[3], 0);
+   }
 }
 
 void test_copy_backward_n_zero()
@@ -66,6 +120,28 @@ void test_copy_backward_n_zero()
    BOOST_TEST_EQ(out[0], 99);
    BOOST_TEST_EQ(out[1], 99);
    BOOST_TEST_EQ(out[2], 99);
+   typedef std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(3, 99);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 3, out2.begin() + 1, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 1));
+      BOOST_TEST(rb.second == out2.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 99);
+      BOOST_TEST_EQ(out2[1], 2);
+      BOOST_TEST_EQ(out2[2], 3);
+   }
+   //Bounded destination: count ends first
+   {
+      //A zero count writes nothing
+      boost::container::vector<int> out2(3, 99);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 0, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv.end());
+      BOOST_TEST(rb.second == out2.end());
+      BOOST_TEST_EQ(out2[0], 99);
+      BOOST_TEST_EQ(out2[1], 99);
+      BOOST_TEST_EQ(out2[2], 99);
+   }
 }
 
 void test_copy_backward_n_non_segmented()
@@ -82,6 +158,26 @@ void test_copy_backward_n_non_segmented()
    BOOST_TEST_EQ(out[1], 0);
    BOOST_TEST_EQ(out[2], 2);
    BOOST_TEST_EQ(out[3], 3);
+   typedef std::pair<boost::container::vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const bpair_t rb = segmented_copy_backward_n(in.end(), 2, out2.begin() + 3, out2.end());
+      BOOST_TEST(rb.first == in.begin() + 2);
+      BOOST_TEST(rb.second == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[2], 0);
+      BOOST_TEST_EQ(out2[3], 3);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(4, 0);
+      const bpair_t rb = segmented_copy_backward_n(in.end(), 2, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == in.begin() + 1);
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      BOOST_TEST_EQ(out2[1], 0);
+      BOOST_TEST_EQ(out2[2], 2);
+      BOOST_TEST_EQ(out2[3], 3);
+   }
 }
 
 void test_copy_backward_n_seg2()
@@ -100,6 +196,28 @@ void test_copy_backward_n_seg2()
    BOOST_TEST(result == out.begin());
    for(int i = 0; i < 9; ++i)
       BOOST_TEST_EQ(out[static_cast<std::size_t>(i)], i + 1);
+   typedef std::pair<test_detail::seg2_vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //Stops inside the first source segment
+      boost::container::vector<int> out2(9, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv2.end(), 9, out2.begin() + 2, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv2, 2));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      for(int i = 2; i < 9; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i + 1);
+      BOOST_TEST_EQ(out2[1], 0);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(10, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv2.end(), 9, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv2.begin());
+      BOOST_TEST(rb.second == out2.begin() + 1);
+      for(int i = 1; i < 10; ++i)
+         BOOST_TEST_EQ(out2[static_cast<std::size_t>(i)], i);
+      BOOST_TEST_EQ(out2[0], 0);
+   }
 }
 
 void test_copy_backward_n_segmented_output()
@@ -124,6 +242,38 @@ void test_copy_backward_n_segmented_output()
    iter_t it = out.begin();
    for(int i = 0; i < 9; ++i, ++it)
       BOOST_TEST_EQ(*it, i + 1);
+   typedef std::pair<iter_t, iter_t> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //The bound is a segment boundary of the destination and the
+      //copy stops inside the second source segment
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(4, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(2, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 9, test_detail::iter_at(out2, 4), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 4));
+      BOOST_TEST(rb.second == test_detail::iter_at(out2, 4));
+      const int bexp[] = {0, 0, 0, 0, 5, 6, 7, 8, 9};
+      iter_t br = out2.begin();
+      for(std::size_t i = 0; i != 9; ++i, ++br)
+         BOOST_TEST_EQ(*br, bexp[i]);
+   }
+   //Bounded destination: count ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(4, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(2, 0);
+      out2.add_segment(2, 0);
+      const bpair_t rb = segmented_copy_backward_n(sv.end(), 9, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == sv.begin());
+      BOOST_TEST(rb.second == test_detail::iter_at(out2, 2));
+      const int bexp[] = {0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+      iter_t br = out2.begin();
+      for(std::size_t i = 0; i != 11; ++i, ++br)
+         BOOST_TEST_EQ(*br, bexp[i]);
+   }
 }
 
 void test_copy_backward_n_seg_to_seg_misaligned()
@@ -148,6 +298,53 @@ void test_copy_backward_n_seg_to_seg_misaligned()
    iter_t it = out.begin();
    for(std::size_t i = 0; i < 9; ++i, ++it)
       BOOST_TEST_EQ(*it, expected[i]);
+   typedef std::pair<iter_t, iter_t> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //Stops inside the first source segment
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(4, 0);
+      const bpair_t rb = segmented_copy_backward_n
+         (sv.end(), 6, test_detail::iter_at(out2, 3), test_detail::iter_at(out2, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(out2, 3));
+      const int bexp[] = {0, 0, 0, 4, 5, 6, 7, 8, 0};
+      iter_t br = out2.begin();
+      for(std::size_t i = 0; i < 9; ++i, ++br)
+         BOOST_TEST_EQ(*br, bexp[i]);
+   }
+   //Bounded destination: the destination ends at a segment boundary of the source
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(4, 0);
+      const bpair_t rb = segmented_copy_backward_n
+         (sv.end(), 6, test_detail::iter_at(out2, 5), test_detail::iter_at(out2, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == test_detail::iter_at(out2, 5));
+      const int bexp[] = {0, 0, 0, 0, 0, 6, 7, 8, 0};
+      iter_t br = out2.begin();
+      for(std::size_t i = 0; i < 9; ++i, ++br)
+         BOOST_TEST_EQ(*br, bexp[i]);
+   }
+   //Bounded destination: count ends first
+   {
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(2, 0);
+      out2.add_segment(3, 0);
+      out2.add_segment(4, 0);
+      const bpair_t rb = segmented_copy_backward_n
+         (sv.end(), 6, out2.begin(), test_detail::iter_at(out2, 8));
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 2));
+      BOOST_TEST(rb.second == test_detail::iter_at(out2, 2));
+      const int bexp[] = {0, 0, 3, 4, 5, 6, 7, 8, 0};
+      iter_t br = out2.begin();
+      for(std::size_t i = 0; i < 9; ++i, ++br)
+         BOOST_TEST_EQ(*br, bexp[i]);
+   }
 }
 
 void test_copy_backward_n_single_segment_interior()
@@ -167,6 +364,27 @@ void test_copy_backward_n_single_segment_interior()
    BOOST_TEST_EQ(out[3], 3);
    BOOST_TEST_EQ(out[4], 4);
    BOOST_TEST_EQ(out[5], 5);
+   typedef std::pair<test_detail::seg_vector<int>::iterator, boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const bpair_t rb = segmented_copy_backward_n(test_detail::iter_at(sv, 5), 4, out2.begin() + 4, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      const int bexp[] = {0, 0, 0, 0, 4, 5};
+      for(std::size_t i = 0; i != 6; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const bpair_t rb = segmented_copy_backward_n(test_detail::iter_at(sv, 5), 4, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 1));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      const int bexp[] = {0, 0, 2, 3, 4, 5};
+      for(std::size_t i = 0; i != 6; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+   }
 }
 
 void test_copy_backward_n_single_segment_bidir_cat()
@@ -186,6 +404,28 @@ void test_copy_backward_n_single_segment_bidir_cat()
    BOOST_TEST_EQ(out[3], 3);
    BOOST_TEST_EQ(out[4], 4);
    BOOST_TEST_EQ(out[5], 5);
+   typedef std::pair<test_detail::seg_vector<int, std::bidirectional_iterator_tag>::iterator
+                    , boost::container::vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const bpair_t rb = segmented_copy_backward_n(test_detail::iter_at(sv, 5), 4, out2.begin() + 4, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == out2.begin() + 4);
+      const int bexp[] = {0, 0, 0, 0, 4, 5};
+      for(std::size_t i = 0; i != 6; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+   }
+   //Bounded destination: count ends first
+   {
+      boost::container::vector<int> out2(6, 0);
+      const bpair_t rb = segmented_copy_backward_n(test_detail::iter_at(sv, 5), 4, out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(sv, 1));
+      BOOST_TEST(rb.second == out2.begin() + 2);
+      const int bexp[] = {0, 0, 2, 3, 4, 5};
+      for(std::size_t i = 0; i != 6; ++i)
+         BOOST_TEST_EQ(out2[i], bexp[i]);
+   }
 }
 
 //deque iterators: overlapping shifts across block ends
@@ -205,6 +445,37 @@ void test_copy_backward_n_deque()
                if(d[i] != expected) { BOOST_TEST_EQ(d[i], expected); break; }
             }
          }
+      }
+   }
+   typedef std::pair<deque<int>::iterator, deque<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //The source [600, 1500) goes to [700, 1600)
+      deque<int> d;
+      for(std::size_t i = 0; i != 2000u; ++i)
+         d.push_back(int(i));
+      deque<int> out2(2000u, -1);
+      const bpair_t rb = segmented_copy_backward_n(d.begin() + 1500, 1200, out2.begin() + 700, out2.begin() + 1600);
+      BOOST_TEST(rb.first == d.begin() + 600);
+      BOOST_TEST(rb.second == out2.begin() + 700);
+      for(std::size_t i = 0; i != out2.size(); ++i) {
+         const int bexp = (i >= 700u && i < 1600u) ? int(i - 100u) : -1;
+         if(out2[i] != bexp) { BOOST_TEST_EQ(out2[i], bexp); break; }
+      }
+   }
+   //Bounded destination: count ends first
+   {
+      //The source [300, 1500) goes to [400, 1600)
+      deque<int> d;
+      for(std::size_t i = 0; i != 2000u; ++i)
+         d.push_back(int(i));
+      deque<int> out2(2000u, -1);
+      const bpair_t rb = segmented_copy_backward_n(d.begin() + 1500, 1200, out2.begin() + 100, out2.begin() + 1600);
+      BOOST_TEST(rb.first == d.begin() + 300);
+      BOOST_TEST(rb.second == out2.begin() + 400);
+      for(std::size_t i = 0; i != out2.size(); ++i) {
+         const int bexp = (i >= 400u && i < 1600u) ? int(i - 100u) : -1;
+         if(out2[i] != bexp) { BOOST_TEST_EQ(out2[i], bexp); break; }
       }
    }
 }
@@ -276,6 +547,58 @@ struct copy_backward_n_shape_check
    }
 };
 
+//Calls the bounded overload with a destination that can be shorter than the
+//count, then copies the rest from the returned source position to a new
+//destination
+struct copy_backward_n_bounded_shape_check
+{
+   std::size_t cnt;
+
+   explicit copy_backward_n_bounded_shape_check(std::size_t c) : cnt(c) {}
+
+   template<class CSrc, class CDst>
+   void operator()(CSrc& src, std::size_t n_src, const char* src_spec,
+                   CDst& dst, std::size_t n_dst, const char* dst_spec) const
+   {
+      typedef typename CSrc::iterator src_iter_t;
+      typedef typename CDst::iterator dst_iter_t;
+      const std::size_t m   = cnt < n_dst ? cnt : n_dst;
+      const std::size_t off = n_dst - m;
+
+      const boost::container::vector<int> ref = test_detail::flatten_n_ints(src, n_src);
+
+      const std::pair<src_iter_t, dst_iter_t> rb = segmented_copy_backward_n
+         (test_detail::iter_at(src, n_src), static_cast<std::ptrdiff_t>(cnt), dst.begin(), test_detail::iter_at(dst, n_dst));
+      BOOST_TEST(rb.first == test_detail::iter_at(src, n_src - m));
+      BOOST_TEST(rb.second == test_detail::iter_at(dst, off));
+      BOOST_TEST(test_detail::filler_intact(src, n_src, shape_filler));
+      BOOST_TEST(test_detail::filler_intact(dst, n_dst, shape_filler));
+
+      const boost::container::vector<int> got = test_detail::flatten_n_ints(dst, n_dst);
+      BOOST_TEST_EQ(got.size(), n_dst);
+      for(std::size_t i = 0; i != n_dst; ++i)
+         BOOST_TEST_EQ(got[i], i < off ? shape_fill : ref[n_src - m + (i - off)]);
+
+      //The rest of the count, to a new destination with a guard element at its beginning
+      const std::size_t rest = cnt - m;
+      boost::container::vector<int> out2(rest + 1u, 0);
+      const std::pair<src_iter_t, boost::container::vector<int>::iterator> br = segmented_copy_backward_n
+         (rb.first, static_cast<std::ptrdiff_t>(rest), out2.begin(), out2.end());
+      BOOST_TEST(br.first == test_detail::iter_at(src, n_src - cnt));
+      BOOST_TEST(br.second == out2.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 0);
+      for(std::size_t i = 0; i != rest; ++i)
+         BOOST_TEST_EQ(out2[i + 1u], ref[n_src - cnt + i]);
+
+      // The source is read-only, so it has to come back unchanged.
+      const boost::container::vector<int> src_after = test_detail::flatten_n_ints(src, n_src);
+      for(std::size_t i = 0; i != n_src; ++i)
+         BOOST_TEST_EQ(src_after[i], ref[i]);
+
+      BOOST_TEST(src_spec != 0 && dst_spec != 0);
+   }
+};
+
 void test_copy_backward_n_shape_matrix()
 {
    static const std::size_t sizes[][2] =
@@ -294,6 +617,13 @@ void test_copy_backward_n_shape_matrix()
          test_detail::for_each_shape2_all_bidir_and_better<int, int>
             (shape_src_vals, n_src, shape_dst_vals, n_dst,
              shape_filler, copy_backward_n_shape_check(counts[c % 3u], c >= 3u));
+      //Bounded destination: every destination size from 0 to the count + 2
+      for(std::size_t c = 0; c != 3u; ++c) {
+         for(std::size_t bn_dst = 0; bn_dst != counts[c] + 3u; ++bn_dst)
+            test_detail::for_each_shape2_all_bidir_and_better<int, int>
+               (shape_src_vals, n_src, shape_dst_vals, bn_dst,
+                shape_filler, copy_backward_n_bounded_shape_check(counts[c]));
+      }
    }
 }
 
@@ -348,6 +678,44 @@ void test_copy_backward_n_negative_and_narrow_count()
       for(test_detail::seg_vector<int>::iterator it = sv.begin(); it != sv.end(); ++it, ++i)
          BOOST_TEST(*it == (i >= 500u ? int(i + 1u) : 0));
       BOOST_TEST(i == 600u);
+   }
+   typedef std::pair<test_detail::seg_vector<int>::iterator, vector<int>::iterator> bpair_t;
+   //Bounded destination: the destination ends first
+   {
+      //An unsigned char count: the last 50 elements of the second source segment
+      test_detail::seg_vector<int> src;
+      src.add_segment(300, 0);
+      src.add_segment(300, 0);
+      int k = 0;
+      for(test_detail::seg_vector<int>::iterator it = src.begin(); it != src.end(); ++it)
+         *it = ++k;
+      vector<int> out2(600u, 0);
+      const bpair_t rb = segmented_copy_backward_n(src.end(), static_cast<unsigned char>(100), out2.begin() + 550, out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(src, 550));
+      BOOST_TEST(rb.second == out2.begin() + 550);
+      for(std::size_t i = 0; i != out2.size(); ++i)
+         BOOST_TEST(out2[i] == (i >= 550u ? int(i + 1u) : 0));
+   }
+   //Bounded destination: count ends first
+   {
+      //A negative count does nothing. An unsigned char count of 200 with
+      //segments of 300 elements
+      test_detail::seg_vector<int> src;
+      src.add_segment(300, 0);
+      src.add_segment(300, 0);
+      int k = 0;
+      for(test_detail::seg_vector<int>::iterator it = src.begin(); it != src.end(); ++it)
+         *it = ++k;
+      vector<int> out2(600u, 0);
+      const bpair_t rn = segmented_copy_backward_n(src.end(), -1, out2.begin(), out2.end());
+      BOOST_TEST(rn.first == src.end());
+      BOOST_TEST(rn.second == out2.end());
+      BOOST_TEST(out2 == vector<int>(600u, 0));
+      const bpair_t rb = segmented_copy_backward_n(src.end(), static_cast<unsigned char>(200), out2.begin(), out2.end());
+      BOOST_TEST(rb.first == test_detail::iter_at(src, 400));
+      BOOST_TEST(rb.second == out2.begin() + 400);
+      for(std::size_t i = 0; i != out2.size(); ++i)
+         BOOST_TEST(out2[i] == (i >= 400u ? int(i + 1u) : 0));
    }
 }
 

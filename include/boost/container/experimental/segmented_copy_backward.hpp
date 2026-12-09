@@ -23,12 +23,17 @@
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/std_fwd.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
 
 template <class BidirIter, class BidirOutIter>
 BidirOutIter segmented_copy_backward(BidirIter first, BidirIter last, BidirOutIter d_last);
+
+template <class BidirIter, class BidirOutIter>
+std::pair<BidirIter, BidirOutIter> segmented_copy_backward
+   (BidirIter first, BidirIter last, BidirOutIter d_first, BidirOutIter d_last);
 
 namespace detail_algo {
 
@@ -191,6 +196,25 @@ BidirOutIter segmented_copy_backward(BidirIter first, BidirIter last, BidirOutIt
       ( first, last, d_last, unreachable_sentinel_t()
       , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
       , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).second;
+}
+
+//! Copies the elements of [first, last) to [d_first, d_last), from the last
+//! element to the first one, until the source or the destination reaches its
+//! beginning. Returns the position of the first copied element in the source
+//! and in the destination. A call with the returned source position as the
+//! end of the source and a new destination continues the copy.
+//!
+//! Note: \c d_first must have the type of \c d_last.
+template <class BidirIter, class BidirOutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<BidirIter, BidirOutIter> segmented_copy_backward
+   (BidirIter first, BidirIter last, BidirOutIter d_first, BidirOutIter d_last)
+{
+   const segduo<BidirIter, BidirOutIter> r = detail_algo::segmented_copy_backward_bounded<false>
+      ( first, last, d_last, d_first
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator());
+   return std::pair<BidirIter, BidirOutIter>(r.first, r.second);
 }
 
 } // namespace container

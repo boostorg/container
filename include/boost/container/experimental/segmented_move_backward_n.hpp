@@ -63,6 +63,30 @@ BidirIter segmented_move_backward_n_source(BidirIter last, Size count, BidirOutI
       , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).first;
 }
 
+//! Moves the \c count elements that end at \c last to [d_first, d_last), from
+//! the last element to the first one, until \c count elements are moved or
+//! the destination reaches its beginning:
+//! min(count, distance(d_first, d_last)) elements are moved. Returns the
+//! position of the first moved element in the source and in the destination.
+//! If \c count is not positive, does nothing and returns \c last and
+//! \c d_last.
+//!
+//! Note: \c d_first must have the type of \c d_last.
+template <class BidirIter, class Size, class BidirOutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<BidirIter, BidirOutIter> segmented_move_backward_n
+   (BidirIter last, Size count, BidirOutIter d_first, BidirOutIter d_last)
+{
+   if (BOOST_UNLIKELY(!(count > 0)))
+      return std::pair<BidirIter, BidirOutIter>(last, d_last);
+   //See segmented_copy_backward_n for the conversion to std::size_t
+   const segtrio<BidirIter, BidirOutIter, std::size_t> r = detail_algo::segmented_copy_backward_n_bounded<true>
+      ( last, unreachable_sentinel_t(), static_cast<std::size_t>(count), d_last, d_first
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator());
+   return std::pair<BidirIter, BidirOutIter>(r.first, r.second);
+}
+
 } // namespace container
 } // namespace boost
 

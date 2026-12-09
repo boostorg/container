@@ -42,6 +42,25 @@ BidirOutIter segmented_move_backward(BidirIter first, BidirIter last, BidirOutIt
       , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator()).second;
 }
 
+//! Moves the elements of [first, last) to [d_first, d_last), from the last
+//! element to the first one, until the source or the destination reaches its
+//! beginning. Returns the position of the first moved element in the source
+//! and in the destination. A call with the returned source position as the
+//! end of the source and a new destination continues the move.
+//!
+//! Note: \c d_first must have the type of \c d_last.
+template <class BidirIter, class BidirOutIter>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<BidirIter, BidirOutIter> segmented_move_backward
+   (BidirIter first, BidirIter last, BidirOutIter d_first, BidirOutIter d_last)
+{
+   const segduo<BidirIter, BidirOutIter> r = detail_algo::segmented_copy_backward_bounded<true>
+      ( first, last, d_last, d_first
+      , typename segmented_iterator_traits<BidirIter>::is_segmented_iterator()
+      , typename segmented_iterator_traits<BidirOutIter>::is_segmented_iterator());
+   return std::pair<BidirIter, BidirOutIter>(r.first, r.second);
+}
+
 } // namespace container
 } // namespace boost
 
