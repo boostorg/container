@@ -1479,6 +1479,61 @@ void test_mismatch_predicate_count()
    }
 }
 
+//Segmented second range closed by a sentinel: the walk of the second range
+//cannot use its segments, so it uses the flat loop.
+void test_mismatch_2r_sentinel_second_range_segmented()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {1, 2, 3};
+   int a2[] = {4, 5};
+   int a3[] = {6, 7, 8, 9};
+   sv.add_segment_range(a1, a1 + 3);
+   sv.add_segment_range(a2, a2 + 2);
+   sv.add_segment_range(a3, a3 + 4);
+   typedef test_detail::seg_vector<int>::iterator seg_it;
+   const boost::container::detail_algo::segmented_default_equal_to pred =
+      boost::container::detail_algo::segmented_default_equal_to();
+
+   //All elements match
+   {
+      int ref[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+      std::pair<int*, seg_it> rb = segmented_mismatch
+         (ref, ref + 9, sv.begin(), test_detail::make_sentinel(sv.end()), pred);
+      BOOST_TEST(rb.first  == ref + 9);
+      BOOST_TEST(rb.second == sv.end());
+   }
+   //Mismatch in the last segment
+   {
+      int ref[] = {1, 2, 3, 4, 5, 6, 0, 8, 9};
+      std::pair<int*, seg_it> rb = segmented_mismatch
+         (ref, ref + 9, sv.begin(), test_detail::make_sentinel(sv.end()), pred);
+      BOOST_TEST(rb.first == ref + 6);
+      BOOST_TEST_EQ(*rb.second, 7);
+   }
+   //The second range ends first
+   {
+      int ref[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+      std::pair<int*, seg_it> rb = segmented_mismatch
+         (ref, ref + 10, sv.begin(), test_detail::make_sentinel(sv.end()), pred);
+      BOOST_TEST(rb.first  == ref + 9);
+      BOOST_TEST(rb.second == sv.end());
+   }
+   //Segmented first range too
+   {
+      test_detail::seg_vector<int> sv1;
+      int b1[] = {1, 2};
+      int b2[] = {3, 4, 5, 6};
+      int b3[] = {7, 0, 9};
+      sv1.add_segment_range(b1, b1 + 2);
+      sv1.add_segment_range(b2, b2 + 4);
+      sv1.add_segment_range(b3, b3 + 3);
+      std::pair<seg_it, seg_it> rb = segmented_mismatch
+         (sv1.begin(), sv1.end(), sv.begin(), test_detail::make_sentinel(sv.end()), pred);
+      BOOST_TEST_EQ(*rb.first,  0);
+      BOOST_TEST_EQ(*rb.second, 8);
+   }
+}
+
 int main()
 {
    test_mismatch_shape_matrix();
@@ -1543,5 +1598,6 @@ int main()
    test_mismatch_2r_single_segment_every_position();
 
    test_mismatch_predicate_count();
+   test_mismatch_2r_sentinel_second_range_segmented();
    return boost::report_errors();
 }

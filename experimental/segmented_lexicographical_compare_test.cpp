@@ -239,6 +239,29 @@ void test_lex_shape_matrix()
    }
 }
 
+//Segmented second range closed by a sentinel
+void test_lex_sentinel_second_range_segmented()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {1, 2, 3};
+   int a2[] = {4, 5};
+   sv.add_segment_range(a1, a1 + 3);
+   sv.add_segment_range(a2, a2 + 2);
+
+   int eq[]      = {1, 2, 3, 4, 5};
+   int less[]    = {1, 2, 3, 4, 4};
+   int greater[] = {1, 2, 3, 5, 0};
+   int shorter[] = {1, 2, 3, 4};
+   int longer[]  = {1, 2, 3, 4, 5, 6};
+   BOOST_TEST(!segmented_lexicographical_compare(eq, eq + 5, sv.begin(), test_detail::make_sentinel(sv.end())));
+   BOOST_TEST( segmented_lexicographical_compare(less, less + 5, sv.begin(), test_detail::make_sentinel(sv.end())));
+   BOOST_TEST(!segmented_lexicographical_compare(greater, greater + 5, sv.begin(), test_detail::make_sentinel(sv.end())));
+   BOOST_TEST( segmented_lexicographical_compare(shorter, shorter + 4, sv.begin(), test_detail::make_sentinel(sv.end())));
+   BOOST_TEST(!segmented_lexicographical_compare(longer, longer + 6, sv.begin(), test_detail::make_sentinel(sv.end())));
+   BOOST_TEST(!segmented_lexicographical_compare
+      (sv.begin(), test_detail::make_sentinel(sv.end()), sv.begin(), test_detail::make_sentinel(sv.end())));
+}
+
 int main()
 {
    test_lex_basic();
@@ -246,5 +269,6 @@ int main()
    test_lex_comp_and_mixed_types();
    test_lex_shape_matrix();
    test_lex_default_paths();
+   test_lex_sentinel_second_range_segmented();
    return boost::report_errors();
 }

@@ -161,11 +161,10 @@ BOOST_CONTAINER_FORCEINLINE bool segmented_lex_select
    (InpIter1 first1, Sent1 last1, InpIter2 first2, Sent2 last2, Compare &comp
    , dtl::integral_constant<int, seg_lex_path_walk>)
 {
-   typedef segmented_iterator_traits<InpIter1> traits;
    int state = seg_lex_none;
-   const segduo<InpIter1, InpIter2> r = (segmented_mismatch_bounded_dispatch)
+   const segtrio<InpIter1, InpIter2, bool> r = (segmented_mismatch_bounded)
       ( first1, last1, first2, last2, segmented_lex_equiv<Compare>(comp, state)
-      , typename traits::is_segmented_iterator());
+      , typename sent_filter<InpIter1, Sent1>::seg_t(), typename sent_filter<InpIter2, Sent2>::seg_t());
    //No difference in the common part: range 1 is less only if range 2 has
    //elements left.
    return state != seg_lex_none ? state == seg_lex_less : r.second != last2;
