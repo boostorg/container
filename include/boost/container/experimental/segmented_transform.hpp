@@ -147,11 +147,13 @@ segmented_transform_bounded
       (first1 + n, first2 + difference_type2(n), d_first + out_difference_type(n));
 }
 
-//Leaf: three non-segmented ranges
+//Leaf: three non-segmented ranges. The other leaves need a first range ended
+//by an iterator of its own type, so this leaf also takes the other first
+//ranges (e.g. a first range ended by unreachable_sentinel_t)
 template <class It1, class Sent1, class It2, class Sent2, class OutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_srcs_dst<It1, Sent1, It2, Sent2, OutIt>::value
+   < !dtl::is_same<It1, Sent1>::value || !seg_is_ra_srcs_dst<It1, Sent1, It2, Sent2, OutIt>::value
    , segtrio<It1, It2, OutIt> >::type
 segmented_transform_bounded
    ( It1 first1, Sent1 last1, It2 first2, Sent2 last2, OutIt d_first, OutSent d_last, Op op

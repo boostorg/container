@@ -995,6 +995,27 @@ void test_copy_shape_matrix()
    }
 }
 
+//A random-access source ended by unreachable_sentinel_t: the end of the
+//destination stops the copy
+void test_copy_unreachable_source()
+{
+   typedef boost::container::vector<int>::iterator iter_t;
+   const int a[] = {1, 2, 3, 4, 5, 6};
+   boost::container::vector<int> src(a, a + 6);
+   boost::container::vector<int> out(5, 0);
+   const std::pair<iter_t, iter_t> r =
+      segmented_copy(src.begin(), unreachable_sentinel_t(), out.begin(), out.begin() + 4);
+   BOOST_TEST(r.first == src.begin() + 4);
+   BOOST_TEST(r.second == out.begin() + 4);
+   {
+      const int outexp[] = {1, 2, 3, 4};
+      for(std::size_t i = 0; i != 4u; ++i)
+         BOOST_TEST_EQ(out[i], outexp[i]);
+      for(std::size_t i = 4u; i != 5u; ++i)
+         BOOST_TEST_EQ(out[i], 0);
+   }
+}
+
 int main()
 {
    test_copy_full_range();
@@ -1019,5 +1040,6 @@ int main()
    test_copy_single_segment_dst_from_flat();
 
    test_copy_shape_matrix();
+   test_copy_unreachable_source();
    return boost::report_errors();
 }

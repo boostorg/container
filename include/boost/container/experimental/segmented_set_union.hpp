@@ -99,7 +99,7 @@ template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, cla
           class Comp>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_srcs_dst<Iter1, Sent1, Iter2, Sent2, DstIter>::value
+   < !seg_is_ra_iter_srcs_dst<Iter1, Sent1, Iter2, Sent2, DstIter>::value
    , segquartet<Iter1, Iter2, DstIter, bool> >::type
 set_union_bounded
    ( Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2
@@ -115,7 +115,7 @@ set_union_bounded
 template <class RAIter1, class RAIter2, class DstIter, class DstSent, class Comp>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_srcs_dst<RAIter1, RAIter1, RAIter2, RAIter2, DstIter>::value
+   < seg_is_ra_iter_srcs_dst<RAIter1, RAIter1, RAIter2, RAIter2, DstIter>::value
    , segquartet<RAIter1, RAIter2, DstIter, bool> >::type
 set_union_bounded
    ( RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2

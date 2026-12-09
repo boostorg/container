@@ -1452,6 +1452,50 @@ void test_set_union_comparison_count()
          (v1, pairs[p][0], v2, pairs[p][1], -999, set_union_count_check());
 }
 
+//A random-access source ended by unreachable_sentinel_t: the end of the
+//other source or of the destination stops the algorithm
+void test_set_union_unreachable_source()
+{
+   typedef boost::container::vector<int>::iterator iter_t;
+   typedef segtrio<iter_t, iter_t, iter_t> trio_t;
+   //The second source has no end: the first one ends, then the destination
+   //stops the copy of the second one
+   {
+      const int a[] = {1, 3, 5};
+      const int b[] = {1, 2, 4, 6, 8};
+      boost::container::vector<int> va(a, a + 3), vb(b, b + 5), out(7, 0);
+      const trio_t r = segmented_set_union
+         ( va.begin(), va.end(), vb.begin(), unreachable_sentinel_t()
+         , out.begin(), out.begin() + 6);
+      BOOST_TEST(r.first == va.end());
+      BOOST_TEST(r.second == vb.begin() + 4);
+      BOOST_TEST(r.third == out.begin() + 6);
+      const int outexp[] = {1, 2, 3, 4, 5, 6};
+      for(std::size_t i = 0; i != 6u; ++i)
+         BOOST_TEST_EQ(out[i], outexp[i]);
+      for(std::size_t i = 6u; i != 7u; ++i)
+         BOOST_TEST_EQ(out[i], 0);
+   }
+   //The first source has no end: the second one ends, then the destination
+   //stops the copy of the first one
+   {
+      const int a[] = {1, 3, 5, 7, 9, 11};
+      const int b[] = {2, 4};
+      boost::container::vector<int> va(a, a + 6), vb(b, b + 2), out(6, 0);
+      const trio_t r = segmented_set_union
+         ( va.begin(), unreachable_sentinel_t(), vb.begin(), vb.end()
+         , out.begin(), out.begin() + 5);
+      BOOST_TEST(r.first == va.begin() + 3);
+      BOOST_TEST(r.second == vb.end());
+      BOOST_TEST(r.third == out.begin() + 5);
+      const int outexp[] = {1, 2, 3, 4, 5};
+      for(std::size_t i = 0; i != 5u; ++i)
+         BOOST_TEST_EQ(out[i], outexp[i]);
+      for(std::size_t i = 5u; i != 6u; ++i)
+         BOOST_TEST_EQ(out[i], 0);
+   }
+}
+
 int main()
 {
    test_set_union_shape_matrix();
@@ -1480,5 +1524,6 @@ int main()
    test_set_union_single_segment_with_comp();
 
    test_set_union_comparison_count();
+   test_set_union_unreachable_source();
    return boost::report_errors();
 }

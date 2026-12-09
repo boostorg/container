@@ -417,6 +417,15 @@ struct seg_is_ra_srcs_dst
       && seg_is_ra_src_dst<It2, Sent2, OutIt>::value;
 };
 
+//Two random-access input ranges, each ended by an iterator of its own type,
+//and a random-access output
+template <class It1, class Sent1, class It2, class Sent2, class OutIt>
+struct seg_is_ra_iter_srcs_dst
+{
+   static const bool value = dtl::is_same<It1, Sent1>::value && dtl::is_same<It2, Sent2>::value
+      && seg_is_ra_srcs_dst<It1, Sent1, It2, Sent2, OutIt>::value;
+};
+
 //The elements of [first, last) are copied (Move=false) or moved (Move=true)
 //to DstIt with memmove: last is an iterator or unreachable_sentinel_t and
 //seg_is_memtransfer_assignable is true

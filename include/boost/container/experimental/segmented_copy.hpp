@@ -35,11 +35,14 @@ std::pair<InIter, OutIter> segmented_copy(InIter first, Sent last, OutIter dst_f
 
 namespace detail_algo {
    
-//Leaf: two non-segmented ranges
+//Leaf: two non-segmented ranges. The other leaves need a source ended by an
+//iterator of its own type, so this leaf also takes the other sources (e.g. a
+//source ended by unreachable_sentinel_t)
 template <bool Move, class SrcIt, class Sent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_src_dst<SrcIt, Sent, DstIt>::value && !seg_is_memmove_src_dst<Move, SrcIt, Sent, DstIt>::value
+   < !dtl::is_same<SrcIt, Sent>::value
+      || (!seg_is_ra_src_dst<SrcIt, Sent, DstIt>::value && !seg_is_memmove_src_dst<Move, SrcIt, Sent, DstIt>::value)
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_bounded
    ( SrcIt first, Sent last, DstIt d_first, DstSent d_last

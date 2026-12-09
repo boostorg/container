@@ -1526,6 +1526,52 @@ void test_transform2_contiguous_aliasing()
    }
 }
 
+struct add_unreachable_op
+{
+   int operator()(int a, int b) const { return a + b; }
+};
+
+//A random-access range ended by unreachable_sentinel_t: the end of the other
+//range or of the destination stops the transform
+void test_transform2_unreachable_range()
+{
+   typedef boost::container::vector<int>::iterator iter_t;
+   typedef segtrio<iter_t, iter_t, iter_t> trio_t;
+   const int a[] = {1, 2, 3, 4, 5, 6};
+   const int b[] = {10, 20, 30};
+   boost::container::vector<int> va(a, a + 6), vb(b, b + 3);
+   //The first range has no end: the second range ends first
+   {
+      boost::container::vector<int> out(5, 0);
+      const trio_t r = segmented_transform
+         ( va.begin(), unreachable_sentinel_t(), vb.begin(), vb.end()
+         , out.begin(), out.end(), add_unreachable_op());
+      BOOST_TEST(r.first == va.begin() + 3);
+      BOOST_TEST(r.second == vb.end());
+      BOOST_TEST(r.third == out.begin() + 3);
+      const int outexp[] = {11, 22, 33};
+      for(std::size_t i = 0; i != 3u; ++i)
+         BOOST_TEST_EQ(out[i], outexp[i]);
+      for(std::size_t i = 3u; i != 5u; ++i)
+         BOOST_TEST_EQ(out[i], 0);
+   }
+   //The second range has no end: the destination ends first
+   {
+      boost::container::vector<int> out(5, 0);
+      const trio_t r = segmented_transform
+         ( va.begin(), va.end(), vb.begin(), unreachable_sentinel_t()
+         , out.begin(), out.begin() + 2, add_unreachable_op());
+      BOOST_TEST(r.first == va.begin() + 2);
+      BOOST_TEST(r.second == vb.begin() + 2);
+      BOOST_TEST(r.third == out.begin() + 2);
+      const int outexp[] = {11, 22};
+      for(std::size_t i = 0; i != 2u; ++i)
+         BOOST_TEST_EQ(out[i], outexp[i]);
+      for(std::size_t i = 2u; i != 5u; ++i)
+         BOOST_TEST_EQ(out[i], 0);
+   }
+}
+
 int main()
 {
    test_transform_full_range();
@@ -1567,5 +1613,6 @@ int main()
    test_transform2_second_ends_first();
    test_transform2_bounded();
    test_transform2_contiguous_aliasing();
+   test_transform2_unreachable_range();
    return boost::report_errors();
 }
