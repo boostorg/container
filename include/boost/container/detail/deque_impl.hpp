@@ -1603,7 +1603,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InIt, size_type>
-         , dtl::is_not_input_iterator<InIt>
+         , dtl::is_forward_or_better_iterator<InIt>
          >::type * = 0
       #endif
       )
@@ -1625,7 +1625,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<FwdIt, size_type>
-         , dtl::is_input_iterator<FwdIt>
+         , dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0
       )
    {
@@ -2069,7 +2069,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InIt, size_type>
-         , dtl::is_not_input_iterator<InIt>
+         , dtl::is_forward_or_better_iterator<InIt>
          >::type * = 0
       #endif
       )
@@ -2134,7 +2134,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<FwdIt, size_type>
-         , dtl::is_input_iterator<FwdIt>
+         , dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0
       #endif
       )
@@ -2756,7 +2756,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    }
 
    template <class InIt>
-   void priv_range_initialize(InIt first, InIt last, typename iterator_enable_if_tag<InIt, std::input_iterator_tag>::type* =0)
+   void priv_range_initialize(InIt first, InIt last, typename dtl::enable_if_c<!dtl::is_forward_or_better_iterator<InIt>::value>::type* =0)
    {
       BOOST_CONTAINER_TRY {
          for ( ; first != last; ++first)
@@ -2770,7 +2770,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    }
 
    template <class FwdIt>
-   void priv_range_initialize(FwdIt first, FwdIt last, typename iterator_disable_if_tag<FwdIt, std::input_iterator_tag>::type* =0)
+   void priv_range_initialize(FwdIt first, FwdIt last, typename dtl::enable_if_c<dtl::is_forward_or_better_iterator<FwdIt>::value>::type* =0)
    {
       typedef typename iter_size<FwdIt>::type it_size_type;
       const it_size_type sz = boost::container::iterator_udistance(first, last);

@@ -612,7 +612,7 @@ class tree
       , typename dtl::enable_if_or
          < void
          , dtl::is_same<alloc_version, version_1>
-         , dtl::is_input_iterator<InputIterator>
+         , dtl::not_<dtl::is_forward_or_better_iterator<InputIterator> >
          >::type * = 0
       #endif
          )
@@ -632,7 +632,7 @@ class tree
       , typename dtl::disable_if_or
          < void
          , dtl::is_same<alloc_version, version_1>
-         , dtl::is_input_iterator<InputIterator>
+         , dtl::not_<dtl::is_forward_or_better_iterator<InputIterator> >
          >::type * = 0
       #endif
          )
@@ -649,7 +649,7 @@ class tree
       , typename dtl::disable_if_or
          < void
          , dtl::is_same<alloc_version, version_1>
-         , dtl::is_input_iterator<InputIterator>
+         , dtl::not_<dtl::is_forward_or_better_iterator<InputIterator> >
          >::type * = 0
          #endif
          )
@@ -667,7 +667,7 @@ class tree
       , typename dtl::enable_if_or
          < void
          , dtl::is_same<alloc_version, version_1>
-         , dtl::is_input_iterator<InputIterator>
+         , dtl::not_<dtl::is_forward_or_better_iterator<InputIterator> >
          >::type * = 0
          #endif
          )

@@ -1727,7 +1727,7 @@ class stable_vector
          ,  typename dtl::disable_if_or
                < void
                , dtl::is_convertible<InputIterator, size_type>
-               , dtl::is_not_input_iterator<InputIterator>
+               , dtl::is_forward_or_better_iterator<InputIterator>
                >::type* = 0
          #endif
          )
@@ -1763,7 +1763,7 @@ class stable_vector
    typename dtl::disable_if_or
       < iterator
       , dtl::is_convertible<FwdIt, size_type>
-      , dtl::is_input_iterator<FwdIt>
+      , dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
       >::type
       insert(const_iterator p, FwdIt first, FwdIt last)
    {

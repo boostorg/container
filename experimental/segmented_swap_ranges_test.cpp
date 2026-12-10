@@ -15,9 +15,7 @@
 #include <boost/container/deque.hpp>
 #include <boost/container/options.hpp>
 #include <cstddef>
-#if defined(BOOST_MOVE_CONTIGUOUS_ITERATOR_TAG)
 #include <vector>
-#endif
 
 using namespace boost::container;
 
@@ -709,10 +707,8 @@ void test_restrict_swap_type()
       test_restrict_swap_pair<small_deque_t, deque_t>(n);
       test_restrict_swap_pair<deque_t, deque_t>(n);
       test_restrict_swap_pair<vector_t, vector_t>(n);
-      #if defined(BOOST_MOVE_CONTIGUOUS_ITERATOR_TAG)
       test_restrict_swap_pair<std::vector<T>, deque_t>(n);
       test_restrict_swap_pair<deque_t, std::vector<T> >(n);
-      #endif
 
       //Raw pointers
       vector_t v1(n + 1), v2(n + 1);
@@ -751,7 +747,8 @@ void test_swap_ranges_restrict_swap_trait()
    BOOST_TEST((!seg_is_restrict_swappable<counted_t*, counted_t*, move_t>::value));
    BOOST_TEST((seg_is_restrict_swappable<three_t*, three_t*, swap_t>::value));
    BOOST_TEST((seg_is_restrict_swappable<three_t*, three_t*, move_t>::value));
-   #if defined(BOOST_MOVE_CONTIGUOUS_ITERATOR_TAG)
+   //std::vector iterators are contiguous only if the standard library defines std::contiguous_iterator_tag
+   #if defined(BOOST_MOVE_HAS_STD_CONTIGUOUS_ITERATOR_TAG)
    BOOST_TEST((seg_is_restrict_swappable<std::vector<int>::iterator, int*, swap_t>::value));
    #endif
 }
@@ -897,10 +894,8 @@ void test_restrict_swap_bounded_type()
       test_restrict_swap_bounded_pair<vector_t, small_deque_t>(n1, n2);
       test_restrict_swap_bounded_pair<small_deque_t, deque_t>(n1, n2);
       test_restrict_swap_bounded_pair<vector_t, vector_t>(n1, n2);
-      #if defined(BOOST_MOVE_CONTIGUOUS_ITERATOR_TAG)
       test_restrict_swap_bounded_pair<std::vector<T>, deque_t>(n1, n2);
       test_restrict_swap_bounded_pair<deque_t, std::vector<T> >(n1, n2);
-      #endif
 
       //Raw pointers
       vector_t v1(n1 + 1), v2(n2 + 1);

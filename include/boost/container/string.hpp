@@ -1875,7 +1875,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InputIter, size_type>
-         , dtl::is_not_input_iterator<InputIter>
+         , dtl::is_forward_or_better_iterator<InputIter>
          >::type * = 0
       #endif
       )
@@ -1903,7 +1903,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<ForwardIter, size_type>
-         , dtl::is_input_iterator<ForwardIter>
+         , dtl::not_<dtl::is_forward_or_better_iterator<ForwardIter> >
          >::type * = 0
       )
    {
@@ -2089,7 +2089,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InputIter, size_type>
-         , dtl::is_not_input_iterator<InputIter>
+         , dtl::is_forward_or_better_iterator<InputIter>
          >::type * = 0
       #endif
       )
@@ -2118,7 +2118,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<ForwardIter, size_type>
-         , dtl::is_input_iterator<ForwardIter>
+         , dtl::not_<dtl::is_forward_or_better_iterator<ForwardIter> >
          >::type * = 0
       )
    {
@@ -2444,7 +2444,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InputIter, size_type>
-         , dtl::is_not_input_iterator<InputIter>
+         , dtl::is_forward_or_better_iterator<InputIter>
          >::type * = 0
       #endif
       )
@@ -2464,7 +2464,7 @@ class basic_string
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<ForwardIter, size_type>
-         , dtl::is_input_iterator<ForwardIter>
+         , dtl::not_<dtl::is_forward_or_better_iterator<ForwardIter> >
          >::type * = 0
       )
    {
@@ -3676,21 +3676,6 @@ class basic_string
 
    static bool priv_range_overlaps(CharT *f, CharT *l, const CharT *b, const CharT *e)
    {  return priv_range_overlaps(const_cast<const CharT*>(f), const_cast<const CharT*>(l), b, e);  }
-
-   template <class Integer>
-   inline basic_string& priv_replace_dispatch(const_iterator first, const_iterator last,
-                                       Integer n, Integer x,
-                                       dtl::true_)
-   {  return this->replace(first, last, (size_type) n, (CharT) x);   }
-
-   template <class InputIter>
-   inline basic_string& priv_replace_dispatch(const_iterator first, const_iterator last,
-                                       InputIter f, InputIter l,
-                                       dtl::false_)
-   {
-      typedef typename boost::container::iterator_traits<InputIter>::iterator_category Category;
-      return this->priv_replace(first, last, f, l, Category());
-   }
 
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 };

@@ -22,6 +22,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/mpl.hpp>
+#include <boost/move/detail/iterator_traits.hpp>
 
 namespace boost {
 namespace container {
@@ -60,12 +61,13 @@ class wrapped_iterator
    Iterator m_it;
 
    typedef typename detail_algo::wrapped_iter_category<Category, Iterator>::type cat_t;
-   //Exact matches: the std tags can be incomplete types
+   //The traversal level of the category. A tag derived from a std tag (e.g.
+   //std::contiguous_iterator_tag) offers the operations of its base.
    typedef typename boost::intrusive::get_std_category_from_tag<cat_t>::type std_cat_t;
-   static const bool is_random_access = dtl::is_same
-      <std_cat_t, std::random_access_iterator_tag>::value;
-   static const bool is_bidirectional = is_random_access || dtl::is_same
-      <std_cat_t, std::bidirectional_iterator_tag>::value;
+   static const boost::movelib::iter_detail::traversal_level_t traversal_level =
+      boost::movelib::iter_detail::tag_traversal_level<std_cat_t>::value;
+   static const bool is_random_access = traversal_level >= boost::movelib::iter_detail::traversal_random_access;
+   static const bool is_bidirectional = traversal_level >= boost::movelib::iter_detail::traversal_bidirectional;
 
 public:
    typedef typename iterator_traits<Iterator>::value_type      value_type;

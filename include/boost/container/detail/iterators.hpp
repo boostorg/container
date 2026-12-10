@@ -28,6 +28,7 @@
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/detail/value_init.hpp>
 #include <boost/move/utility_core.hpp>
+#include <boost/move/detail/iterator_traits.hpp>
 #include <boost/intrusive/detail/reverse_iterator.hpp>
 
 #if defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -602,62 +603,9 @@ BOOST_MOVE_ITERATE_0TO9(BOOST_MOVE_ITERATOR_EMPLACE_FUNCTOR_CODE)
 
 namespace dtl {
 
-template<class T>
-struct has_iterator_category
-{
-   struct two { char _[2]; };
-
-   template <typename X>
-   static char test(int, typename X::iterator_category*);
-
-   template <typename X>
-   static two test(int, ...);
-
-   BOOST_STATIC_CONSTEXPR bool value = (1 == sizeof(test<T>(0, 0)));
-};
-
-
-template<class T, bool = has_iterator_category<T>::value >
-struct is_input_iterator
-{
-   BOOST_STATIC_CONSTEXPR bool value = is_same<typename T::iterator_category, std::input_iterator_tag>::value;
-};
-
-template<class T>
-struct is_input_iterator<T, false>
-{
-   BOOST_STATIC_CONSTEXPR bool value = false;
-};
-
-template<class T>
-struct is_not_input_iterator
-{
-   BOOST_STATIC_CONSTEXPR bool value = !is_input_iterator<T>::value;
-};
-
-template<class T, bool = has_iterator_category<T>::value >
-struct is_forward_iterator
-{
-   BOOST_STATIC_CONSTEXPR bool value = is_same<typename T::iterator_category, std::forward_iterator_tag>::value;
-};
-
-template<class T>
-struct is_forward_iterator<T, false>
-{
-   BOOST_STATIC_CONSTEXPR bool value = false;
-};
-
-template<class T, bool = has_iterator_category<T>::value >
-struct is_bidirectional_iterator
-{
-   BOOST_STATIC_CONSTEXPR bool value = is_same<typename T::iterator_category, std::bidirectional_iterator_tag>::value;
-};
-
-template<class T>
-struct is_bidirectional_iterator<T, false>
-{
-   BOOST_STATIC_CONSTEXPR bool value = false;
-};
+//Range functions use the multi-pass algorithm only for a forward or better iterator.
+//Other iterators (input, output, no tag or an unknown tag) use the single-pass algorithm.
+using ::boost::movelib::is_forward_or_better_iterator;
 
 template<class IINodeType>
 struct iiterator_node_value_type {
@@ -751,7 +699,7 @@ class iterator_from_iiterator
    inline iterator_from_iiterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
    {
       //If the iterator_from_iiterator is not a bidirectional iterator, operator-- should not exist
-      BOOST_CONTAINER_STATIC_ASSERT((is_bidirectional_iterator<iterator_from_iiterator>::value));
+      BOOST_CONTAINER_STATIC_ASSERT((::boost::movelib::is_bidirectional_or_better_iterator<iterator_from_iiterator>::value));
       --this->m_iit;   return *this;
    }
 

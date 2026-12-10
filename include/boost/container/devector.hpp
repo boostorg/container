@@ -744,7 +744,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
       : alloc_holder_t(a)
@@ -771,7 +771,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
       : alloc_holder_t(a)
@@ -1073,7 +1073,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
    {
@@ -1092,7 +1092,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
    {
@@ -2342,7 +2342,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
    {
@@ -2376,7 +2376,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
    {

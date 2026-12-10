@@ -1450,7 +1450,7 @@ private:
          BOOST_MOVE_I dtl::is_convertible<InIt BOOST_MOVE_I size_type>
          BOOST_MOVE_I dtl::and_
             < dtl::is_different<alloc_version BOOST_MOVE_I version_0>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InIt>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InIt>
             >
          >::type * = 0)
       )
@@ -1499,7 +1499,7 @@ private:
          < void
          BOOST_MOVE_I dtl::is_same<alloc_version BOOST_MOVE_I version_0>
          BOOST_MOVE_I dtl::is_convertible<FwdIt BOOST_MOVE_I size_type>
-         BOOST_MOVE_I dtl::is_input_iterator<FwdIt>
+         BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0)
       )
    {
@@ -2282,7 +2282,7 @@ private:
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<InIt, size_type>
-         , dtl::is_not_input_iterator<InIt>
+         , dtl::is_forward_or_better_iterator<InIt>
          >::type * = 0
       #endif
       )
@@ -2312,7 +2312,7 @@ private:
       , typename dtl::disable_if_or
          < void
          , dtl::is_convertible<FwdIt, size_type>
-         , dtl::is_input_iterator<FwdIt>
+         , dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0
       )
    {
@@ -2345,7 +2345,7 @@ private:
    inline iterator insert(const_iterator pos, size_type num, InIt first, InIt last)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(pos));
-      BOOST_ASSERT(dtl::is_input_iterator<InIt>::value ||
+      BOOST_ASSERT(!dtl::is_forward_or_better_iterator<InIt>::value ||
                    num == boost::container::iterator_udistance(first, last));
       (void)last;
       dtl::insert_range_proxy<allocator_type, InIt> proxy(first);
@@ -2563,7 +2563,7 @@ private:
    template<class InputIt, class Compare>
    inline 
       typename dtl::enable_if_c
-         < !dtl::is_input_iterator<InputIt>::value &&
+         < dtl::is_forward_or_better_iterator<InputIt>::value &&
            dtl::is_same<value_type, typename iterator_traits<InputIt>::value_type>::value
          , void>::type
       merge(InputIt first, InputIt last, Compare comp)
@@ -2584,7 +2584,7 @@ private:
    template<class InputIt, class Compare>
    inline 
       typename dtl::enable_if_c
-         < dtl::is_input_iterator<InputIt>::value ||
+         < !dtl::is_forward_or_better_iterator<InputIt>::value ||
            !dtl::is_same<value_type, typename iterator_traits<InputIt>::value_type>::value
          , void>::type
       merge(InputIt first, InputIt last, Compare comp)
@@ -2599,7 +2599,7 @@ private:
    template<class InputIt, class Compare>
    inline 
       typename dtl::enable_if_c
-         < !dtl::is_input_iterator<InputIt>::value &&
+         < dtl::is_forward_or_better_iterator<InputIt>::value &&
            dtl::is_same<value_type, typename iterator_traits<InputIt>::value_type>::value
          , void>::type
       merge_unique(InputIt first, InputIt last, Compare comp)
@@ -2620,7 +2620,7 @@ private:
    template<class InputIt, class Compare>
    inline 
       typename dtl::enable_if_c
-         < dtl::is_input_iterator<InputIt>::value ||
+         < !dtl::is_forward_or_better_iterator<InputIt>::value ||
            !dtl::is_same<value_type, typename iterator_traits<InputIt>::value_type>::value
          , void>::type
       merge_unique(InputIt first, InputIt last, Compare comp)

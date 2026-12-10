@@ -26,6 +26,7 @@
 #include <boost/container/experimental/segmented_iterator_traits.hpp>
 
 #include <boost/move/utility_core.hpp>
+#include <boost/move/detail/iterator_traits.hpp>
 
 // When defined, segmented algorithms that count elements (e.g. segmented_count,
 // segmented_count_if) will use a branchless counting strategy in their
@@ -222,17 +223,8 @@ struct equal_to_deref
 template <bool B> struct void_if_true;
 template <> struct void_if_true<true> { typedef void type; };
 
-template <class T> struct make_void { typedef void type; };
-
 template <bool, class T = void> struct algo_enable_if_c {};
 template <class T> struct algo_enable_if_c<true, T> { typedef T type; };
-
-template <class T, class Enable = void>
-struct has_iterator_category { static const bool value = false; };
-
-template <class T>
-struct has_iterator_category<T, typename make_void<typename T::iterator_category>::type>
-{ static const bool value = true; };
 
 template <class T>
 struct constref_generator
@@ -346,32 +338,32 @@ BOOST_CONTAINER_FORCEINLINE bool seg_srcs_dst_room_at_least
 }
 
 //////////////////////////////////////////////////////////////////////////////
-// Questions on the iterator category, for enable_if. The std tags are only
-// declared (std_fwd.hpp), so the category is compared with exact matches:
-// no tag object is created and no conversion between tags is checked. The
-// categories of Boost.Iterator iterators are first converted to a std tag.
+// Questions on the iterator category, for enable_if. The Boost.Move traits
+// (boost::movelib::is_xxx_or_better_iterator) use the iterator_concept member if
+// the iterator has one, else iterator_category. The standard tags are compared
+// with exact matches, and a tag derived from one of them (e.g. a user tag
+// derived from std::random_access_iterator_tag) has the traversal of its base.
+// The categories of Boost.Iterator iterators also give their traversal, which
+// boost::intrusive::get_std_category_from_it converts to a std tag.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class It, class Tag>
-struct seg_cat_is
-{
-   static const bool value = dtl::is_same
-      < typename boost::intrusive::get_std_category_from_it<It>::type, Tag>::value;
-};
-
-//! True when the iterator's category is random access.
+//! True when the iterator is random access (or contiguous).
 template <class It>
 struct seg_is_ra_iterator
 {
-   static const bool value = seg_cat_is<It, std::random_access_iterator_tag>::value;
+   static const bool value = boost::movelib::is_random_access_or_better_iterator<It>::value
+      || dtl::is_same<typename boost::intrusive::get_std_category_from_it<It>::type
+                     , std::random_access_iterator_tag>::value;
 };
 
-//! True when the iterator's category is bidirectional or random access.
+//! True when the iterator is bidirectional, random access or contiguous.
 template <class It>
 struct seg_is_bidir_iterator
 {
-   static const bool value = seg_cat_is<It, std::bidirectional_iterator_tag>::value
-                          || seg_is_ra_iterator<It>::value;
+   static const bool value = boost::movelib::is_bidirectional_or_better_iterator<It>::value
+      || seg_is_ra_iterator<It>::value
+      || dtl::is_same<typename boost::intrusive::get_std_category_from_it<It>::type
+                     , std::bidirectional_iterator_tag>::value;
 };
 
 //[first, last) is a random-access range: last is an iterator of the same type
@@ -504,16 +496,14 @@ BOOST_CONTAINER_FORCEINLINE std::size_t seg_ra_count_n(std::size_t count, unreac
 
 } // namespace detail_algo
 
-//! Detects whether \c Sent is a true sentinel for \c Iter.
-//! A sentinel is a type that is not the same as the iterator and
-//! does not model an iterator (lacks \c iterator_category).
-//! When \c is_sentinel is false, algorithms use the \c (Iter, Iter)
-//! overload, avoiding extra template instantiations from mixed
-//! iterator types such as \c iterator / \c const_iterator.
+//! True when \c Sent is not \c Iter: [first, last) is closed by a sentinel.
+//! An iterator of another type (e.g. \c const_iterator for an \c iterator)
+//! is also a sentinel: the segment walkers need the type of \c first for
+//! \c last, so such a range takes the path of the non-segmented ranges.
 template <class Sent, class Iter>
 struct is_sentinel
 {
-   static const bool value = !detail_algo::has_iterator_category<Sent>::value;
+   static const bool value = true;
 };
 
 template <class Iter>
@@ -550,11 +540,6 @@ struct sent_filter<Iter, Iter, false>
    typedef typename segmented_iterator_traits<Iter>
       ::is_segmented_iterator                                 seg_t;
 };
-
-template <class Iter, class Sent>
-struct sent_filter<Iter, Sent, false>
-   : public sent_filter<Iter, Iter, false>
-{};
 
 // Compile-time metafunction that unwraps a (possibly recursively) segmented
 // iterator to its deepest non-segmented `local_iterator` type.

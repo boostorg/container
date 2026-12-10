@@ -890,7 +890,7 @@ class list
       #if !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
       , typename dtl::enable_if_c
          < !dtl::is_convertible<InpIt, size_type>::value
-            && (dtl::is_input_iterator<InpIt>::value
+            && (!dtl::is_forward_or_better_iterator<InpIt>::value
                 || dtl::is_same<alloc_version, version_1>::value
                )
          >::type * = 0
@@ -920,9 +920,8 @@ class list
    iterator insert(const_iterator position, FwdIt first, FwdIt last
       , typename dtl::enable_if_c
          < !dtl::is_convertible<FwdIt, size_type>::value
-            && !(dtl::is_input_iterator<FwdIt>::value
-                || dtl::is_same<alloc_version, version_1>::value
-               )
+            && dtl::is_forward_or_better_iterator<FwdIt>::value
+            && !dtl::is_same<alloc_version, version_1>::value
          >::type * = 0
       )
    {

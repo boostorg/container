@@ -527,7 +527,7 @@ class small_vector_base
          BOOST_MOVE_I dtl::is_convertible<InIt BOOST_MOVE_I size_type>
          BOOST_MOVE_I dtl::and_
             < dtl::is_different<alloc_version BOOST_MOVE_I version_0>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InIt>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InIt>
             >
          >::type * = 0)
       );
@@ -545,7 +545,7 @@ class small_vector_base
          < void
          BOOST_MOVE_I dtl::is_same<alloc_version BOOST_MOVE_I version_0>
          BOOST_MOVE_I dtl::is_convertible<FwdIt BOOST_MOVE_I size_type>
-         BOOST_MOVE_I dtl::is_input_iterator<FwdIt>
+         BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0)
       );
 
@@ -1170,7 +1170,7 @@ class small_vector
          BOOST_MOVE_I dtl::is_convertible<InIt BOOST_MOVE_I size_type>
          BOOST_MOVE_I dtl::and_
             < dtl::is_different<alloc_version BOOST_MOVE_I version_0>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InIt>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InIt>
             >
          >::type * = 0)
       );
@@ -1188,7 +1188,7 @@ class small_vector
          < void
          BOOST_MOVE_I dtl::is_same<alloc_version BOOST_MOVE_I version_0>
          BOOST_MOVE_I dtl::is_convertible<FwdIt BOOST_MOVE_I size_type>
-         BOOST_MOVE_I dtl::is_input_iterator<FwdIt>
+         BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0)
       );
 
