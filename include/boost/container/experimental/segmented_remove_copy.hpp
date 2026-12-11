@@ -47,7 +47,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_remove_cop
    if(carry) {
       if(BOOST_UNLIKELY(dst_first == dst_last))
          return segtrio<SrcIter, DstIter, bool>(first, dst_first, true);
-      transfer_op<Move>::apply(*dst_first, *first);
+      transfer_it_op<Move>::apply(dst_first, first);
       ++dst_first;
       ++first;
       carry = false;
@@ -59,7 +59,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_remove_cop
             carry = true;
             break;
          }
-         transfer_op<Move>::apply(*dst_first, *first);
+         transfer_it_op<Move>::apply(dst_first, first);
          ++dst_first;
       }
       ++first;
@@ -84,7 +84,7 @@ segmented_remove_copy_bounded
    if(carry) {
       if(BOOST_UNLIKELY(dst_first == dst_last))
          return result_t(first, dst_first, true);
-      transfer_op<Move>::apply(*dst_first, *first);
+      transfer_it_op<Move>::apply(dst_first, first);
       ++dst_first;
       ++first;
       carry = false;
@@ -99,7 +99,7 @@ segmented_remove_copy_bounded
       for(difference_type chunk = block_size; chunk; ) {
          --chunk;
          if(!(*first == value)) {
-            transfer_op<Move>::apply(*dst_first, *first);
+            transfer_it_op<Move>::apply(dst_first, first);
             ++dst_first;
          }
          ++first;
@@ -114,7 +114,7 @@ segmented_remove_copy_bounded
             carry = true;
             break;
          }
-         transfer_op<Move>::apply(*dst_first, *first);
+         transfer_it_op<Move>::apply(dst_first, first);
          ++dst_first;
       }
       ++first;
