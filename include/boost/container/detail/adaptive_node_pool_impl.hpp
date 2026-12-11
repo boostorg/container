@@ -557,7 +557,7 @@ class private_adaptive_node_pool_impl_common
             total_free_nodes += free_nodes;
             total_free_blocks += it->free_nodes.size() == real_num_node;
 
-            if (!AlignOnly) {
+            BOOST_IF_CONSTEXPR(!AlignOnly) {
                //Check that header offsets are correct
                hdr_offset_holder *hdr_off_holder = this->priv_first_subblock_from_block(const_cast<block_info_t *>(&*it), num_subblocks, real_block_alignment);
                for (size_type i = 0, max = num_subblocks; i < max; ++i) {
@@ -613,7 +613,7 @@ class private_adaptive_node_pool_impl_common
       //as we can to stay below the limit
       multiallocation_chain chain;
       {
-         if(Flags & adaptive_pool_flag::size_ordered){
+         BOOST_IF_CONSTEXPR((Flags & adaptive_pool_flag::size_ordered) != 0){
             const_block_iterator it = m_block_container.cend();
             --it;
             size_type totally_free_blocks = m_totally_free_blocks;
@@ -1409,7 +1409,7 @@ class private_adaptive_node_pool_impl_rt
       this->data_t::set_node_alignment(node_align);
 
       const size_type hdr_size = get_hdr_size(node_align);
-      if(AlignOnly){
+      BOOST_IF_CONSTEXPR(AlignOnly){
          //The block holds the allocation payload, the header and nodes_per_block nodes
          this->data_t::set_real_block_alignment(upper_power_of_2(hdr_size + PayloadPerAllocation + this->get_real_node_size() * nodes_per_block));
          this->data_t::set_real_num_node((this->get_real_block_alignment() - PayloadPerAllocation - hdr_size)/this->get_real_node_size());

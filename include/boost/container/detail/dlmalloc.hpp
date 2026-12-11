@@ -1103,7 +1103,7 @@ class basic_dlmalloc
       basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
       mstate m = &self->m_state;
       if(!preaction(m)){
-         if(debug)
+         BOOST_IF_CONSTEXPR(debug)
             self->do_check_malloc_state();
          if(is_initialized(m)){
             //top is always free, and the segment it ends carries top_foot_size
@@ -1255,7 +1255,7 @@ class basic_dlmalloc
    //!   debug is on, and constant when it is off.
    bool check() const BOOST_NOEXCEPT
    {
-      if(debug){
+      BOOST_IF_CONSTEXPR(debug){
          basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
          if(!preaction(&self->m_state)){
             self->do_check_malloc_state();
@@ -1649,7 +1649,7 @@ class basic_dlmalloc
       basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
       mstate m = &self->m_state;
       if(!preaction(m)){
-         if(debug)
+         BOOST_IF_CONSTEXPR(debug)
             self->do_check_malloc_state();
          if(is_initialized(m)){
             size_type inuse     = 0;
@@ -3650,7 +3650,7 @@ class basic_dlmalloc
                }
             }
          }
-         if (no_segment_traversal) // scan only first segment
+         BOOST_IF_CONSTEXPR(no_segment_traversal) // scan only first segment
             break;
          pred = sp;
          sp = next;
@@ -4206,7 +4206,7 @@ class basic_dlmalloc
       //The walk itself is worth skipping, not just the checks it makes: with
       //debug off every call in here is an empty function, but the loop
       //around them would still be a loop.
-      if (debug) {
+      BOOST_IF_CONSTEXPR(debug) {
          if (marray != chunks) {
             // final element must have exactly exhausted chunk
             if (element_size != 0) {

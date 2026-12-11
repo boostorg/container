@@ -284,7 +284,7 @@ void test_allocator_ops(const Data& original_hubs)
     value_type::countdown_to_throw((int)(ch.size() / 2));
     BOOST_TEST_THROWS((void)hub(ch), injected_exception);
 
-    if(!AlwaysEqual::value) {
+    BOOST_IF_CONSTEXPR(!AlwaysEqual::value) {
       auto h = ch;
       test_basic_exception_safety(h,
         [&h] {
@@ -305,7 +305,7 @@ void test_allocator_ops(const Data& original_hubs)
     allocator_type::countdown_to_throw((int)(ch.size() / 64 * 2) + 2);
     BOOST_TEST_THROWS((void)hub(ch), injected_exception);
 
-    if(!AlwaysEqual::value) {
+    BOOST_IF_CONSTEXPR(!AlwaysEqual::value) {
       auto h = ch;
       test_basic_exception_safety(h,
         [&h] {
@@ -335,7 +335,7 @@ void test_allocator_ops(const Data& original_hubs)
         dst0 = ch;
       });
 
-    if(!AlwaysEqual::value && !Propagate::value) {
+    BOOST_IF_CONSTEXPR(!AlwaysEqual::value && !Propagate::value) {
       hub src1{ch}, dst1{allocator_type{1}};
       test_basic_exception_safety(src1,
         [&src1, &dst1] {
@@ -369,7 +369,7 @@ void test_allocator_ops(const Data& original_hubs)
         dst1 = ch;
       });
 
-    if(!AlwaysEqual::value && !Propagate::value) {
+    BOOST_IF_CONSTEXPR(!AlwaysEqual::value && !Propagate::value) {
       hub src2{ch}, dst2{allocator_type{1}};
       test_basic_exception_safety(src2,
         [&src2, &dst2] {

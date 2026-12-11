@@ -816,7 +816,7 @@ void test_assign_range()
       s.construct_seq(n, 1);
       d.construct_seq(n_o[t], 100);
       reset();
-      if(MoveRange)
+      BOOST_IF_CONSTEXPR(MoveRange)
          boost::container::move_assign_range_alloc_n(d.a, Mode::make(s.p), n, Mode::make(d.p), n_o[t]);
       else
          boost::container::copy_assign_range_alloc_n(d.a, Mode::make(s.p), n, Mode::make(d.p), n_o[t]);

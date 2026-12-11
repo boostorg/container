@@ -343,7 +343,7 @@ template <class Devector> void test_constructor_pointer_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       test_elem_throw::on_copy_after(4);
       BOOST_TEST_THROWS(Devector c(xbeg, xend), test_exception);
@@ -373,7 +373,7 @@ template <class Devector> void test_copy_constructor()
    #ifndef BOOST_NO_EXCEPTIONS
    typedef typename Devector::value_type T;
 
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       Devector a; get_range<Devector>(8, a);
 
@@ -1304,7 +1304,7 @@ template <class Devector> void test_resize_front()
    }
    #if 0
    // size < required, move would throw
-   if (! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
    {
       Devector c; get_range<Devector>(5, c);
 
@@ -1483,7 +1483,7 @@ template <class Devector> void test_resize_back()
    }
    #if 0
    // size < required, move would throw
-   if (! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
    {
       Devector c; get_range<Devector>(5, c);
 
@@ -1932,7 +1932,7 @@ template <class Devector> void test_push_front()
 
    #ifndef BOOST_NO_EXCEPTIONS
    typedef typename Devector::iterator iterator;
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       Devector b; get_range<Devector>(4, b);
       iterator origi_begin = b.begin();
@@ -2948,7 +2948,7 @@ template <class Devector> void test_insert_input_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       // insert at begin
       {
@@ -3193,7 +3193,7 @@ template <class Devector> void test_insert_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       // insert at begin
       {

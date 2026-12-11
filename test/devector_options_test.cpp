@@ -283,7 +283,7 @@ void test_reloc_never_strong_guarantee()
    const std::size_t side = 8u;
    Devector v(side, side, reserve_only_tag_t());
    for (int i = 0; i != (int)side; ++i) {
-      if (Back) v.emplace_back(i);
+      BOOST_IF_CONSTEXPR(Back) v.emplace_back(i);
       else      v.emplace_front(i);
    }
    BOOST_TEST((Back ? v.back_free_capacity() : v.front_free_capacity()) == 0u);

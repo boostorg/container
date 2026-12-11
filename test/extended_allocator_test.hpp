@@ -297,7 +297,7 @@ int extended_allocator_test(const char *alloc_name)
    //allocate_many(elem_size, n_elements) with elem_size*sizeof(T) bigger than
    //size_type: throws bad_alloc, instead of allocating small blocks
    #ifndef BOOST_NO_EXCEPTIONS
-   if(sizeof(value_type) > 1u){
+   BOOST_IF_CONSTEXPR(sizeof(value_type) > 1u){
       chain_t chain;
       bool thrown = false;
       try{

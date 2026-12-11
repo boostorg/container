@@ -474,7 +474,7 @@ void log_block(void *s, void *e, ::std::size_t u, void *arg)
 template<class Api>
 void walkers_agree(typename Api::heap_type &h)
 {
-   if(!Api::has_inspect_all)
+   BOOST_IF_CONSTEXPR(!Api::has_inspect_all)
       return;
    walk_log c; c.n = 0; c.overflowed = false;
    walk_log b; b.n = 0; b.overflowed = false;
@@ -499,7 +499,7 @@ void walkers_agree(typename Api::heap_type &h)
 template<class Api>
 void inspect_sees_live_blocks(typename Api::heap_type &h, rng &r)
 {
-   if(!Api::has_inspect_all)
+   BOOST_IF_CONSTEXPR(!Api::has_inspect_all)
       return;
    typename Api::handle_type m = Api::handle(h);
    const ::std::size_t n = 48u;

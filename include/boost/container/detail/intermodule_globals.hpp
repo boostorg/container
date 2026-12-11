@@ -1013,7 +1013,7 @@ struct intermodule_globals_impl
 
    BOOST_NOINLINE static void detach()
    {
-      if(!intermodule_opt_destroy_at_exit<Options>::value){
+      BOOST_IF_CONSTEXPR(!intermodule_opt_destroy_at_exit<Options>::value){
          return;   //immortal: keep the handle, and with it the section
       }
       //Same order as attach(): this lock first, then the registry lock.
@@ -1178,7 +1178,7 @@ struct BOOST_CONTAINER_INTERMODULE_VISIBILITY intermodule_globals_impl
 
    BOOST_NOINLINE static void detach()
    {
-      if(!intermodule_opt_destroy_at_exit<Options>::value){
+      BOOST_IF_CONSTEXPR(!intermodule_opt_destroy_at_exit<Options>::value){
          return;
       }
       ms_lock.lock();

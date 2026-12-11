@@ -162,7 +162,8 @@ struct insert_default_initialized_n_proxy
    template<class Iterator>
    void copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
    {
-      if(!is_pod<value_type>::value){
+      (void)a; (void)p; (void)n;
+      BOOST_IF_CONSTEXPR(!is_pod<value_type>::value){
          while (n){
             --n;
             typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
