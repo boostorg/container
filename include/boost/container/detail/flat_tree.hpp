@@ -406,6 +406,60 @@ BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::allocator_type
 
 ///////////////////////////////////////
 //
+//    flat_tree_stored_allocator_ref
+//
+///////////////////////////////////////
+
+//Type of the parameter of get_stored_allocator() when the sequence has
+//get_stored_allocator(): the default argument builds it.
+struct flat_tree_stored_allocator_arg
+{};
+
+//Type of the parameter of get_stored_allocator() when the sequence has no
+//get_stored_allocator() (e.g. std::vector, which only returns a copy of its
+//allocator). The constructor is private, so the default argument can not be
+//built and a call does not compile. An explicit instantiation of the container
+//does not build default arguments, so it still compiles.
+class sequence_has_no_get_stored_allocator
+{
+   sequence_has_no_get_stored_allocator();
+};
+
+template<class SequenceContainer>
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::stored_allocator_type &
+   flat_tree_stored_allocator_ref   // has_get_stored_allocator == true
+      (SequenceContainer& cont, dtl::true_)
+{
+   return cont.get_stored_allocator();
+}
+
+template<class SequenceContainer>
+BOOST_CONTAINER_FORCEINLINE const typename SequenceContainer::stored_allocator_type &
+   flat_tree_stored_allocator_ref   // has_get_stored_allocator == true
+      (const SequenceContainer& cont, dtl::true_)
+{
+   return cont.get_stored_allocator();
+}
+
+//Never called: get_stored_allocator() can not be called without a stored allocator
+template<class SequenceContainer>
+BOOST_NORETURN typename SequenceContainer::allocator_type &
+   flat_tree_stored_allocator_ref   // has_get_stored_allocator == false
+      (SequenceContainer&, dtl::false_)
+{
+   throw_logic_error("flat_tree: the sequence container has no get_stored_allocator()");
+}
+
+template<class SequenceContainer>
+BOOST_NORETURN const typename SequenceContainer::allocator_type &
+   flat_tree_stored_allocator_ref   // has_get_stored_allocator == false
+      (const SequenceContainer&, dtl::false_)
+{
+   throw_logic_error("flat_tree: the sequence container has no get_stored_allocator()");
+}
+
+///////////////////////////////////////
+//
 //    flat_tree_adopt_sequence_equal
 //
 ///////////////////////////////////////
@@ -738,6 +792,13 @@ class flat_tree
    typedef typename dtl::if_c
       <has_stored_allocator_type, stored_allocator_type &, allocator_type>::type get_stored_allocator_noconst_return_t;
 
+   //Type of the parameter of get_stored_allocator(): it can not be built when the
+   //sequence has no get_stored_allocator(), so then a call does not compile.
+   typedef typename dtl::if_c
+      < has_stored_allocator_type
+      , flat_tree_stored_allocator_arg
+      , sequence_has_no_get_stored_allocator>::type get_stored_allocator_arg_t;
+
    BOOST_CONTAINER_FORCEINLINE flat_tree()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<container_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value)
@@ -908,17 +969,33 @@ class flat_tree
       allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
    { return this->m_data.m_seq.get_allocator(); }
 
+   //get_stored_allocator() needs a sequence with get_stored_allocator(). Other
+   //sequences (e.g. std::vector) only return a copy of their allocator, so a
+   //reference to the stored allocator can not be returned: then the parameter
+   //can not be built (see get_stored_allocator_arg_t) and a call does not compile.
    BOOST_CONTAINER_NODISCARD inline
-      get_stored_allocator_const_return_t get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
+      const stored_allocator_type &get_stored_allocator
+         (get_stored_allocator_arg_t = get_stored_allocator_arg_t()) const BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      return flat_tree_stored_allocator_ref(this->m_data.m_seq, dtl::bool_<has_stored_allocator_type>());
+   }
+
+   BOOST_CONTAINER_NODISCARD inline
+      stored_allocator_type &get_stored_allocator
+         (get_stored_allocator_arg_t = get_stored_allocator_arg_t()) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      return flat_tree_stored_allocator_ref(this->m_data.m_seq, dtl::bool_<has_stored_allocator_type>());
+   }
+
+   private:
+   //The stored allocator if the sequence has one, else a copy of its allocator
+   BOOST_CONTAINER_FORCEINLINE
+      get_stored_allocator_noconst_return_t priv_get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW
    {
       return flat_tree_get_stored_allocator(this->m_data.m_seq, dtl::bool_<has_stored_allocator_type>());
    }
 
-   BOOST_CONTAINER_NODISCARD inline
-      get_stored_allocator_noconst_return_t get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      return flat_tree_get_stored_allocator(this->m_data.m_seq, dtl::bool_<has_stored_allocator_type>());
-   }
+   public:
 
    BOOST_CONTAINER_NODISCARD inline
       iterator begin() BOOST_NOEXCEPT_OR_NOTHROW
@@ -1212,7 +1289,7 @@ class flat_tree
    std::pair<iterator, bool> priv_emplace_unique(false_, BOOST_FWD_REF(Args)... args)
    {
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type *)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
       value_destructor<stored_allocator_type, value_type> d(a, *pval);
@@ -1224,7 +1301,7 @@ class flat_tree
    {
       //hint checked in insert_unique
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
       value_destructor<stored_allocator_type, value_type> d(a, *pval);
@@ -1237,7 +1314,7 @@ class flat_tree
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
    {
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
       value_destructor<stored_allocator_type, value_type> d(a, *pval);
@@ -1249,7 +1326,7 @@ class flat_tree
    {
       //hint checked in insert_equal
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
       value_destructor<stored_allocator_type, value_type> d(a, *pval);
@@ -1319,7 +1396,7 @@ class flat_tree
       (dtl::false_, const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct
          (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
@@ -1351,7 +1428,7 @@ class flat_tree
    std::pair<iterator, bool> priv_emplace_unique(false_ BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
       value_destructor<stored_allocator_type, value_type> d(a, *pval);\
@@ -1362,7 +1439,7 @@ class flat_tree
    iterator priv_emplace_hint_unique(false_, const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
       value_destructor<stored_allocator_type, value_type> d(a, *pval);\
@@ -1374,7 +1451,7 @@ class flat_tree
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
       value_destructor<stored_allocator_type, value_type> d(a, *pval);\
@@ -1385,7 +1462,7 @@ class flat_tree
    iterator emplace_hint_equal(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage <sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
       value_destructor<stored_allocator_type, value_type> d(a, *pval);\
@@ -1448,7 +1525,7 @@ class flat_tree
       (dtl::false_, const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      get_stored_allocator_noconst_return_t a = this->get_stored_allocator();\
+      get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct\
          (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\

@@ -445,6 +445,9 @@ class flat_set
    //! <b>Complexity</b>: Constant.
    allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -454,6 +457,9 @@ class flat_set
    //! <b>Note</b>: Non-standard extension.
    stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing

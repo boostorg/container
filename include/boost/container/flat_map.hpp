@@ -224,18 +224,13 @@ class flat_map
    public:
    typedef typename impl_tree_t::stored_allocator_type   impl_stored_allocator_type;
    typedef typename impl_tree_t::sequence_type           impl_sequence_type;
+   typedef typename impl_tree_t::get_stored_allocator_arg_t impl_get_stored_allocator_arg_t;
 
    BOOST_CONTAINER_FORCEINLINE impl_tree_t &tree()
    {  return m_flat_tree;  }
 
    BOOST_CONTAINER_FORCEINLINE const impl_tree_t &tree() const
    {  return m_flat_tree;  }
-
-   private:
-   typedef typename tree_t::get_stored_allocator_const_return_t         get_stored_allocator_const_return_t;
-   typedef typename tree_t::get_stored_allocator_noconst_return_t       get_stored_allocator_noconst_return_t;
-   typedef typename impl_tree_t::get_stored_allocator_const_return_t    impl_get_stored_allocator_const_return_t;
-   typedef typename impl_tree_t::get_stored_allocator_noconst_return_t  impl_get_stored_allocator_noconst_return_t;
 
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
@@ -596,6 +591,9 @@ class flat_map
       allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
       { return BOOST_CONTAINER_FORCECOPY(allocator_type, m_flat_tree.get_allocator()); }
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -604,12 +602,13 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_NODISCARD inline
-      get_stored_allocator_noconst_return_t get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      impl_get_stored_allocator_noconst_return_t r = m_flat_tree.get_stored_allocator();
-      return BOOST_CONTAINER_FORCE(stored_allocator_type, r);
-   }
+   stored_allocator_type &get_stored_allocator
+      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) BOOST_NOEXCEPT_OR_NOTHROW
+      { return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -618,11 +617,9 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_NODISCARD inline
-      get_stored_allocator_const_return_t get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      impl_get_stored_allocator_const_return_t r = m_flat_tree.get_stored_allocator();
-      return BOOST_CONTAINER_FORCE(const stored_allocator_type, r);
-   }
+   const stored_allocator_type &get_stored_allocator
+      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) const BOOST_NOEXCEPT_OR_NOTHROW
+      { return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
 
    //////////////////////////////////////////////
    //
@@ -2158,6 +2155,7 @@ class flat_multimap
    public:
    typedef typename impl_tree_t::stored_allocator_type      impl_stored_allocator_type;
    typedef typename impl_tree_t::sequence_type              impl_sequence_type;
+   typedef typename impl_tree_t::get_stored_allocator_arg_t impl_get_stored_allocator_arg_t;
 
    BOOST_CONTAINER_FORCEINLINE impl_tree_t &tree()
    {  return m_flat_tree;  }
@@ -2535,6 +2533,9 @@ class flat_multimap
    allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
       { return BOOST_CONTAINER_FORCECOPY(allocator_type, m_flat_tree.get_allocator()); }
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -2543,9 +2544,13 @@ class flat_multimap
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_NODISCARD inline
-   stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator()); }
+   stored_allocator_type &get_stored_allocator
+      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) BOOST_NOEXCEPT_OR_NOTHROW
+      { return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -2554,8 +2559,9 @@ class flat_multimap
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_NODISCARD inline
-   const stored_allocator_type &get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator()); }
+   const stored_allocator_type &get_stored_allocator
+      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) const BOOST_NOEXCEPT_OR_NOTHROW
+      { return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
 
    //////////////////////////////////////////////
    //
