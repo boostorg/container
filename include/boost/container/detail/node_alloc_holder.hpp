@@ -507,6 +507,20 @@ struct node_alloc_holder
       return ret_it;
    }
 
+   //Erases (before_first, last): only for singly linked containers
+   icont_iterator erase_after_range(const icont_iterator &before_first, const icont_iterator &last, version_1)
+   {  return this->icont().erase_after_and_dispose(before_first, last, Destroyer(this->node_alloc())); }
+
+   icont_iterator erase_after_range(const icont_iterator &before_first, const icont_iterator &last, version_2)
+   {
+      NodeAlloc & nalloc = this->node_alloc();
+      typename NodeAlloc::multiallocation_chain chain;
+      allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
+      icont_iterator ret_it = this->icont().erase_after_and_dispose(before_first, last, chain_builder);
+      nalloc.deallocate_individual(chain);
+      return ret_it;
+   }
+
    template<class Key>
    inline size_type erase_key(const Key& k, version_1)
    {  return this->icont().erase_and_dispose(k, Destroyer(this->node_alloc())); }

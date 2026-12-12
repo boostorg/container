@@ -990,7 +990,7 @@ class slist
    //! <b>Note</b>: Does not invalidate iterators or references to non erased elements.
    iterator erase_after(const_iterator before_first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      return iterator(this->icont().erase_after_and_dispose(before_first.get(), last.get(), Destroyer(this->node_alloc())));
+      return iterator(AllocHolder::erase_after_range(before_first.get(), last.get(), alloc_version()));
    }
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
@@ -1012,7 +1012,7 @@ class slist
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the list.
    void clear() BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->icont().clear_and_dispose(Destroyer(this->node_alloc()));  }
+   {  AllocHolder::clear(alloc_version());  }
 
    //////////////////////////////////////////////
    //
