@@ -34,7 +34,6 @@
 #include <boost/container/throw_exception.hpp>
 #include <boost/container/options.hpp>
 
-#include <boost/container/detail/guards_dended.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/container/detail/destroyers.hpp>
@@ -545,7 +544,7 @@ class devector
    using base_t::set_capacity;
 
    // Guard to deallocate buffer on exception
-   typedef typename detail::allocation_guard<allocator_type> allocation_guard;
+   typedef dtl::scoped_array_deallocator<allocator_type> allocation_guard;
 
    // Random access pseudo iterator always yielding to the same result
    typedef constant_iterator<T> cvalue_iterator;
@@ -667,7 +666,7 @@ class devector
    {
       this->priv_reserve(n, 0u, n);
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, al);
+      allocation_guard buffer_guard(this->m_buffer, al, this->m_capacity);
       boost::container::uninitialized_value_init_alloc_n(al, n, this->priv_raw_begin());
       buffer_guard.release();
       BOOST_ASSERT(invariants_ok());
@@ -689,7 +688,7 @@ class devector
    {
       this->priv_reserve(n, 0u, n);
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, al);
+      allocation_guard buffer_guard(this->m_buffer, al, this->m_capacity);
       boost::container::uninitialized_default_init_alloc_n(al, n, this->priv_raw_begin());
       buffer_guard.release();
       BOOST_ASSERT(invariants_ok());
@@ -2850,7 +2849,7 @@ class devector
       pointer new_buffer = allocate(new_capacity);
       {
          allocator_type &al = static_cast<allocator_type&>(*this);
-         allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
+         allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
          boost::container::uninitialized_move_alloc(al, this->begin(), this->end(), new_buffer + buffer_offset);
          new_buffer_guard.release();
       }
@@ -2965,7 +2964,7 @@ class devector
          pointer new_buffer = allocate(new_capacity);
 
          // guard allocation
-         allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
+         allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
          const size_type new_front_index = (new_capacity - this->size() - n) / 2u;
 
          //Construct the new objects first: if this throws, the old buffer is not changed.
@@ -2989,7 +2988,7 @@ class devector
    {
       typedef typename array_destructor<allocator_type>::type array_destructor_t;
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
+      allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
       size_type const old_size = this->size();
       T* const raw_new_start = boost::movelib::to_raw_pointer(new_buffer) + new_front_index;
       T* const raw_new_pos = raw_new_start + index;
@@ -3016,7 +3015,7 @@ class devector
    template <typename Iterator>
    void construct_from_range(Iterator b, Iterator e)
    {
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, static_cast<allocator_type&>(*this));
+      allocation_guard buffer_guard(this->m_buffer, static_cast<allocator_type&>(*this), this->m_capacity);
       boost::container::uninitialized_copy_alloc(static_cast<allocator_type&>(*this), b, e, this->m_buffer);
       buffer_guard.release();
    }
@@ -3028,7 +3027,7 @@ class devector
 
       pointer new_buffer = n ? allocate(n) : pointer();
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard new_buffer_guard(new_buffer, n, al);
+      allocation_guard new_buffer_guard(new_buffer, al, n);
       boost::container::uninitialized_copy_alloc(al, first, last, new_buffer);
       this->destroy_elements(begin(), end());
       this->deallocate_buffer();
@@ -3065,23 +3064,23 @@ class devector
    {
       pointer pos = this->m_buffer;
       allocator_type &al = static_cast<allocator_type&>(*this);
-      detail::construction_guard<allocator_type> front_guard(pos, al);
+      dtl::scoped_destructor_n<allocator_type> front_guard(pos, al, 0u);
 
       while (first != last && pos != begin()) {
          this->alloc_construct(pos++, *first++);
-         front_guard.extend();
+         front_guard.increment_size(1u);
       }
 
       while (first != last && pos != end()) {
          *pos++ = *first++;
       }
 
-      detail::construction_guard<allocator_type> back_guard(pos, al);
+      dtl::scoped_destructor_n<allocator_type> back_guard(pos, al, 0u);
 
       iterator capacity_end = this->m_buffer + this->m_capacity;
       while (first != last && pos != capacity_end) {
          this->alloc_construct(pos++, *first++);
-         back_guard.extend();
+         back_guard.increment_size(1u);
       }
 
       pointer destroy_after = dtl::min_value(dtl::max_value(begin(), pos), end());
