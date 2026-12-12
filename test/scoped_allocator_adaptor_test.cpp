@@ -163,6 +163,73 @@ void test_scoped_allocator_noexcept_all()
    test_scoped_allocator_noexcept<Scoped2Inner, Rebound9Scoped2Inner>();
 }
 
+//An allocator that records how it was constructed
+template<class T>
+class move_tracking_allocator
+{
+   BOOST_COPYABLE_AND_MOVABLE(move_tracking_allocator)
+
+   public:
+   typedef T value_type;
+
+   enum state_t { st_default, st_copied, st_moved };
+   state_t state;
+
+   move_tracking_allocator() : state(st_default) {}
+
+   move_tracking_allocator(const move_tracking_allocator &) : state(st_copied) {}
+
+   move_tracking_allocator(BOOST_RV_REF(move_tracking_allocator)) : state(st_moved) {}
+
+   template<class U>
+   move_tracking_allocator(const move_tracking_allocator<U> &) : state(st_copied) {}
+
+   template<class U>
+   move_tracking_allocator(BOOST_RV_REF_BEG move_tracking_allocator<U> BOOST_RV_REF_END) : state(st_moved) {}
+
+   move_tracking_allocator &operator=(BOOST_COPY_ASSIGN_REF(move_tracking_allocator))
+   {  state = st_copied; return *this;  }
+
+   move_tracking_allocator &operator=(BOOST_RV_REF(move_tracking_allocator))
+   {  state = st_moved; return *this;  }
+
+   T *allocate(std::size_t n)
+   {  return static_cast<T*>(::operator new(n * sizeof(T)));  }
+
+   void deallocate(T *p, std::size_t)
+   {  ::operator delete(p);  }
+
+   friend bool operator==(const move_tracking_allocator &, const move_tracking_allocator &)
+   {  return true;  }
+
+   friend bool operator!=(const move_tracking_allocator &, const move_tracking_allocator &)
+   {  return false;  }
+};
+
+//The converting constructor from an rvalue adaptor moves the allocators
+void test_converting_move_constructor()
+{
+   using namespace boost::container;
+   typedef move_tracking_allocator<char> char_alloc_t;
+   typedef move_tracking_allocator<int>  int_alloc_t;
+   {  //Without inner allocators
+      scoped_allocator_adaptor<char_alloc_t> src;
+      scoped_allocator_adaptor<int_alloc_t> dst(::boost::move(src));
+      BOOST_TEST(dst.outer_allocator().state == int_alloc_t::st_moved);
+      scoped_allocator_adaptor<int_alloc_t> cpy(src);
+      BOOST_TEST(cpy.outer_allocator().state == int_alloc_t::st_copied);
+   }
+   {  //With an inner allocator
+      scoped_allocator_adaptor<char_alloc_t, int_alloc_t> src;
+      scoped_allocator_adaptor<int_alloc_t, int_alloc_t> dst(::boost::move(src));
+      BOOST_TEST(dst.outer_allocator().state == int_alloc_t::st_moved);
+      BOOST_TEST(dst.inner_allocator().outer_allocator().state == int_alloc_t::st_moved);
+      scoped_allocator_adaptor<int_alloc_t, int_alloc_t> cpy(src);
+      BOOST_TEST(cpy.outer_allocator().state == int_alloc_t::st_copied);
+      BOOST_TEST(cpy.inner_allocator().outer_allocator().state == int_alloc_t::st_copied);
+   }
+}
+
 int main()
 {
    using namespace boost::container;
@@ -1482,6 +1549,8 @@ int main()
    test_destroy_throwing_destructor();
 
    test_scoped_allocator_noexcept_all();
+
+   test_converting_move_constructor();
 
    return ::boost::report_errors();
 }

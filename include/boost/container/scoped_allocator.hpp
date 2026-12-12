@@ -214,8 +214,8 @@ class scoped_allocator_adaptor_base
    inline scoped_allocator_adaptor_base
       (BOOST_RV_REF_BEG scoped_allocator_adaptor_base
          <OuterA2, InnerAllocs...> BOOST_RV_REF_END other) BOOST_NOEXCEPT_OR_NOTHROW
-      : outer_allocator_type(other.outer_allocator())
-      , m_inner(other.inner_allocator())
+      : outer_allocator_type(::boost::move(other.outer_allocator()))
+      , m_inner(::boost::move(other.inner_allocator()))
       {}
 
    public:
@@ -365,8 +365,8 @@ class scoped_allocator_adaptor_base<OuterAlloc, true, BOOST_MOVE_TARG##N>\
    template <class OuterA2>\
    inline scoped_allocator_adaptor_base\
       (BOOST_RV_REF_BEG scoped_allocator_adaptor_base<OuterA2, true, BOOST_MOVE_TARG##N> BOOST_RV_REF_END other) BOOST_NOEXCEPT_OR_NOTHROW\
-      : outer_allocator_type(other.outer_allocator())\
-      , m_inner(other.inner_allocator())\
+      : outer_allocator_type(::boost::move(other.outer_allocator()))\
+      , m_inner(::boost::move(other.inner_allocator()))\
       {}\
    \
    public:\
@@ -507,7 +507,7 @@ class scoped_allocator_adaptor_base< OuterAlloc BOOST_CONTAINER_SCOPEDALLOC_DUMM
    template <class OuterA2>
    inline scoped_allocator_adaptor_base
       (BOOST_RV_REF_BEG scoped_allocator_adaptor_base<OuterA2 BOOST_CONTAINER_SCOPEDALLOC_DUMMYTRUE> BOOST_RV_REF_END other) BOOST_NOEXCEPT_OR_NOTHROW
-      : outer_allocator_type(other.outer_allocator())
+      : outer_allocator_type(::boost::move(other.outer_allocator()))
       {}
 
    public:
