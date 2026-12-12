@@ -92,6 +92,8 @@ struct allocator_version_traits<Allocator, 1>
          ++it;
          a.deallocate(p, 1);
       }
+      //The nodes are freed: leave the chain empty, so that it can be used again
+      holder.clear();
    }
 
    struct allocate_individual_rollback
