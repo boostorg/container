@@ -1972,6 +1972,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N\
    reference emplace_front(BOOST_MOVE_UREF##N)\
    {\
+      BOOST_ASSERT(!is_single_ended);\
       value_type *const pr = this->prot_push_front_simple_pos();\
       if(BOOST_LIKELY(pr != 0)){\
          allocator_traits_type::construct\
@@ -2009,21 +2010,20 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       const size_type elemsbefore = this->prot_it_to_start_off(p);\
       const size_type length      = this->prot_size();\
       \
+      if (elemsbefore == length) {\
+         this->emplace_back(BOOST_MOVE_FWD##N);\
+         return this->prot_back_it();\
+      }\
+      \
       BOOST_IF_CONSTEXPR(!is_single_ended)\
       if (!elemsbefore) {\
          this->emplace_front(BOOST_MOVE_FWD##N);\
          return this->begin();\
       }\
       \
-      if (elemsbefore == length) {\
-         this->emplace_back(BOOST_MOVE_FWD##N);\
-         return this->prot_back_it();\
-      }\
-      else {\
-         typedef dtl::insert_emplace_proxy_arg##N\
-               <ValAllocator BOOST_MOVE_I##N BOOST_MOVE_TARG##N> type;\
-         return this->priv_insert_middle_aux_impl(elemsbefore, 1, type(BOOST_MOVE_FWD##N));\
-      }\
+      typedef dtl::insert_emplace_proxy_arg##N\
+            <ValAllocator BOOST_MOVE_I##N BOOST_MOVE_TARG##N> type;\
+      return this->priv_insert_middle_aux_impl(elemsbefore, 1, type(BOOST_MOVE_FWD##N));\
    }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEQUE_EMPLACE_CODE)
