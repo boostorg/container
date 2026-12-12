@@ -2103,59 +2103,8 @@ class devector
    template <class... Args>
    iterator emplace(const_iterator position, Args&&... args)
    {
-      BOOST_ASSERT(position >= begin());
-      BOOST_ASSERT(position <= end());
       typedef dtl::insert_emplace_proxy<allocator_type, Args...> proxy_t;
-      bool prefer_move_back;
-      if (position == end()){
-         if(back_free_capacity()) // fast path
-         {
-            pointer const p = this->m_buffer + this->m_back_idx;
-            this->alloc_construct(p, boost::forward<Args>(args)...);
-            ++this->m_back_idx;
-            return iterator(p);
-         }
-         prefer_move_back = true;
-      }
-      else if (position == begin()){
-         if(front_free_capacity()) // secondary fast path
-         {
-            pointer const p = this->m_buffer + (this->m_front_idx - 1);
-            this->alloc_construct(p, boost::forward<Args>(args)...);
-            --this->m_front_idx;
-            return iterator(p);
-         }
-         prefer_move_back = false;
-      }
-      else{
-         iterator nonconst_pos = unconst_iterator(position);
-         prefer_move_back = should_move_back(position);
-         allocator_type &al = static_cast<allocator_type&>(*this);
-
-         if(prefer_move_back){
-            if(back_free_capacity()){
-               boost::container::expand_forward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , this->priv_raw_end()
-                  , 1, proxy_t(::boost::forward<Args>(args)...));
-               ++this->m_back_idx;
-               return nonconst_pos;
-            }
-         }
-         else{
-            if (front_free_capacity()){
-               boost::container::expand_backward_and_insert_nonempty_middle_alloc
-               (al
-                  , this->priv_raw_begin()
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , 1, proxy_t(::boost::forward<Args>(args)...));
-               --this->m_front_idx;
-               return --nonconst_pos;
-            }
-         }
-      }
-      return this->insert_range_slow_path(position, 1, proxy_t(::boost::forward<Args>(args)...));
+      return this->priv_insert_proxy(position, 1u, proxy_t(::boost::forward<Args>(args)...));
    }
 
    #else //defined(BOOST_CONTAINER_DOXYGEN_INVOKED) || !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -2164,59 +2113,8 @@ class devector
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace(const_iterator position BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      BOOST_ASSERT(position >= begin());\
-      BOOST_ASSERT(position <= end());\
       typedef dtl::insert_emplace_proxy_arg##N<allocator_type  BOOST_MOVE_I##N BOOST_MOVE_TARG##N> proxy_t;\
-      bool prefer_move_back;\
-      if (position == end()){\
-         if(back_free_capacity())\
-         {\
-            pointer const p = this->m_buffer + this->m_back_idx;\
-            this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-            ++this->m_back_idx;\
-            return iterator(p);\
-         }\
-         prefer_move_back = true;\
-      }\
-      else if (position == begin()){\
-         if(front_free_capacity())\
-         {\
-            pointer const p = this->m_buffer + (this->m_front_idx - 1);\
-            this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-            --this->m_front_idx;\
-            return iterator(p);\
-         }\
-         prefer_move_back = false;\
-      }\
-      else{\
-         iterator nonconst_pos = unconst_iterator(position);\
-         prefer_move_back = should_move_back(position);\
-         allocator_type &al = static_cast<allocator_type&>(*this);\
-         \
-         if(prefer_move_back){\
-            if(back_free_capacity()){\
-               boost::container::expand_forward_and_insert_nonempty_middle_alloc\
-                  ( al\
-                  , boost::movelib::to_raw_pointer(nonconst_pos)\
-                  , this->priv_raw_end()\
-                  , 1, proxy_t(BOOST_MOVE_FWD##N));\
-               ++this->m_back_idx;\
-               return nonconst_pos;\
-            }\
-         }\
-         else{\
-            if (front_free_capacity()){\
-               boost::container::expand_backward_and_insert_nonempty_middle_alloc\
-               (al\
-                  , this->priv_raw_begin()\
-                  , boost::movelib::to_raw_pointer(nonconst_pos)\
-                  , 1, proxy_t(BOOST_MOVE_FWD##N));\
-               --this->m_front_idx;\
-               return --nonconst_pos;\
-            }\
-         }\
-      }\
-      return this->insert_range_slow_path(position, 1, proxy_t(BOOST_MOVE_FWD##N));\
+      return this->priv_insert_proxy(position, 1u, proxy_t(BOOST_MOVE_FWD##N));\
    }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEVECTOR_EMPLACE)
@@ -2297,9 +2195,7 @@ class devector
    inline iterator insert(const_iterator position, size_type n, const T& x)
    {
       BOOST_ASSERT(!(this->priv_insertion_moves_elements(position, n) && this->priv_is_element_address(dtl::addressof(x))));
-      cvalue_iterator first(x, n);
-      cvalue_iterator last = first + n;
-      return this->insert_range(position, first, last);
+      return this->priv_insert_proxy(position, n, dtl::insert_n_copies_proxy<allocator_type>(x));
    }
 
    /**
@@ -2866,38 +2762,46 @@ class devector
    }
 
    template <typename ForwardIterator>
-   iterator insert_range(const_iterator position, ForwardIterator first, ForwardIterator last)
+   inline iterator insert_range(const_iterator position, ForwardIterator first, ForwardIterator last)
+   {
+      typedef dtl::insert_range_proxy<allocator_type, ForwardIterator> proxy_t;
+      return this->priv_insert_proxy(position, boost::container::iterator_udistance(first, last), proxy_t(first));
+   }
+
+   template <class InsertionProxy>
+   iterator priv_insert_proxy(const_iterator position, const size_type n, InsertionProxy proxy)
    {
       BOOST_ASSERT(position >= begin());
       BOOST_ASSERT(position <= end());
-      typedef dtl::insert_range_proxy<allocator_type, ForwardIterator> proxy_t;
-
-      size_type const n = boost::container::iterator_udistance(first, last);
       bool prefer_move_back;
       allocator_type &al = static_cast<allocator_type&>(*this);
 
+      //End and begin fast paths
       if (BOOST_UNLIKELY(!n)) {
          return begin() + size_type(position - cbegin());
       }
       else if (position == end()) {
          if(back_free_capacity() >= n) // fast path
          {
-            iterator r(this->end());
-            boost::container::uninitialized_copy_alloc(al, first, last, this->priv_raw_end());
+            pointer const p = this->m_buffer + this->m_back_idx;
+            proxy.uninitialized_copy_n_and_update(al, boost::movelib::to_raw_pointer(p), n);
             this->set_back_idx(this->m_back_idx + n);
-            return r;
+            return iterator(p);
          }
          prefer_move_back = true;
       }
       else if (position == begin()) {
          if(front_free_capacity() >= n) {// secondary fast path
-            boost::container::uninitialized_copy_alloc(al, first, last, this->priv_raw_begin() - n);
+            pointer const p = this->m_buffer + (this->m_front_idx - n);
+            proxy.uninitialized_copy_n_and_update(al, boost::movelib::to_raw_pointer(p), n);
             this->set_front_idx(this->m_front_idx - n);
-            return begin();
+            return iterator(p);
          }
          prefer_move_back = false;
       }
       else{
+         //Elements in the middle are moved to the side that has free
+         //capacity, preferring the side with fewer elements to move
          iterator nonconst_pos = unconst_iterator(position);
          prefer_move_back = should_move_back(position);
 
@@ -2907,7 +2811,7 @@ class devector
                   ( al
                   , boost::movelib::to_raw_pointer(nonconst_pos)
                   , this->priv_raw_end()
-                  , n, proxy_t(first));
+                  , n, proxy);
                this->set_back_idx(this->m_back_idx + n);
                return nonconst_pos;
             }
@@ -2918,13 +2822,13 @@ class devector
                   ( al
                   , this->priv_raw_begin()
                   , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , n, proxy_t(first));
+                  , n, proxy);
                this->set_front_idx(this->m_front_idx - n);
                return (nonconst_pos -= n);
             }
          }
       }
-      return this->insert_range_slow_path(position, n, proxy_t(first));
+      return this->insert_range_slow_path(position, n, proxy);
    }
 
    template <class InsertionProxy>
