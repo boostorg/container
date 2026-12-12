@@ -130,4 +130,4 @@ class segment_manager_holder<SegmentManagerBase, true>
 
 #include <boost/container/detail/config_end.hpp>
 
-#endif   //#ifndef BOOST_CONTAINER_DETAIL_ADAPTIVE_NODE_POOL_IMPL_HPP
+#endif   //#ifndef BOOST_CONTAINER_DETAIL_POOL_COMMON_HPP

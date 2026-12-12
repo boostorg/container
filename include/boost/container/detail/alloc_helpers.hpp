@@ -7,8 +7,8 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
-#ifndef BOOST_CONTAINER_DETAIL_ALLOC_TRAITS_HPP
-#define BOOST_CONTAINER_DETAIL_ALLOC_TRAITS_HPP
+#ifndef BOOST_CONTAINER_DETAIL_ALLOC_HELPERS_HPP
+#define BOOST_CONTAINER_DETAIL_ALLOC_HELPERS_HPP
 
 #ifndef BOOST_CONFIG_HPP
 #  include <boost/config.hpp>
@@ -97,4 +97,4 @@ struct limit_by_stored_size_type<SizeType, LimitSizeType, false>
 }  //namespace container {
 }  //namespace boost {
 
-#endif   //#ifndef BOOST_CONTAINER_DETAIL_ALLOC_TRAITS_HPP
+#endif   //#ifndef BOOST_CONTAINER_DETAIL_ALLOC_HELPERS_HPP

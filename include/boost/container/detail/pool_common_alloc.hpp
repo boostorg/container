@@ -96,9 +96,9 @@ struct dlmalloc_segment_manager
 
 };
 
-}  //namespace boost{
-}  //namespace container{
 }  //namespace dtl{
+}  //namespace container{
+}  //namespace boost{
 
 namespace boost {
 namespace container {
