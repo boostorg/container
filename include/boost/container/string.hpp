@@ -2412,20 +2412,15 @@ class basic_string
    //!
    //! <b>Effects</b>: Calls replace(i1 - begin(), i2 - i1, basic_string(n, c)).
    //!
-   //! <b>Throws</b>: if memory allocation throws
+   //! <b>Throws</b>: If memory allocation throws or length_error if the new size is greater than
+   //!   max_size(). If an exception is thrown, there are no effects (strong exception guarantee).
    //!
    //! <b>Returns</b>: *this
    basic_string& replace(const_iterator i1, const_iterator i2, size_type n, CharT c)
    {
-      const size_type len = static_cast<size_type>(i2 - i1);
-      if (len >= n) {
-         Traits::assign(const_cast<CharT*>(boost::movelib::to_raw_pointer(i1)), n, c);
-         erase(i1 + difference_type(n), i2);
-      }
-      else {
-         Traits::assign(const_cast<CharT*>(boost::movelib::to_raw_pointer(i1)), len, c);
-         insert(i2, n - len, c);
-      }
+      this->priv_replace_range_core
+         ( size_type(i1 - this->cbegin()), size_type(i2 - i1)
+         , cvalue_iterator(c, n), cvalue_iterator(), n);
       return *this;
    }
 
