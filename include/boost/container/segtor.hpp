@@ -95,7 +95,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    using base_type::get_segment_size;
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
-   static const std::size_t is_reservable = base_type::is_reservable;
+   BOOST_STATIC_CONSTEXPR bool is_reservable = base_type::is_reservable;
 
    //////////////////////////////////////////////
    //

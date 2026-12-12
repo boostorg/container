@@ -637,7 +637,7 @@ class deque_base
                          , options_type::block_size
                          , stored_size_type>                      const_iterator;
 
-   static const bool is_reservable = options_type::reservable;
+   BOOST_STATIC_CONSTEXPR bool is_reservable = options_type::reservable;
 
    BOOST_CONSTEXPR inline static val_alloc_diff get_block_ssize() BOOST_NOEXCEPT_OR_NOTHROW
       { return val_alloc_diff((get_block_size())); }
@@ -1406,7 +1406,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    using Base::get_block_size;
    using Base::get_segment_size;
 
-   static const std::size_t is_reservable = Base::is_reservable;
+   using Base::is_reservable;
 
    //////////////////////////////////////////////
    //
