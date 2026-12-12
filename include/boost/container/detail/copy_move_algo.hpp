@@ -998,36 +998,7 @@ template
    ,typename G // G models ForwardIterator
    >
 inline typename dtl::enable_if_c
-   < dtl::is_memtransfer_swappable<F, G>::value && (MaxTmpBytes <= DeepSwapAllocNMaxStorage) && false
-   , void>::type
-   deep_swap_alloc_n( Allocator &a, F short_range_f, std::size_t n_i, G large_range_f, std::size_t n_j)
-{
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::aligned_storage
-      <MaxTmpBytes, dtl::alignment_of<value_type>::value>::type storage_type;
-   storage_type storage;
-
-   const std::size_t n_i_bytes = sizeof(value_type)*n_i;
-   void *const large_ptr = static_cast<void*>(boost::movelib::iterator_to_raw_pointer(large_range_f));
-   void *const short_ptr = static_cast<void*>(boost::movelib::iterator_to_raw_pointer(short_range_f));
-   void *const stora_ptr = static_cast<void*>(boost::movelib::iterator_to_raw_pointer(storage.data));
-   std::memcpy(stora_ptr, large_ptr, n_i_bytes);
-   std::memcpy(large_ptr, short_ptr, n_i_bytes);
-   std::memcpy(short_ptr, stora_ptr, n_i_bytes);
-   boost::container::iterator_uadvance(large_range_f, n_i);
-   boost::container::iterator_uadvance(short_range_f, n_i);
-   boost::container::uninitialized_move_alloc_n(a, large_range_f, std::size_t(n_j - n_i), short_range_f);  // may throw
-   boost::container::destroy_alloc_n(a, large_range_f, std::size_t(n_j - n_i));
-}
-
-template
-   <std::size_t MaxTmpBytes
-   ,typename Allocator
-   ,typename F // F models ForwardIterator
-   ,typename G // G models ForwardIterator
-   >
-inline typename dtl::enable_if_c
-   < dtl::is_memtransfer_swappable<F, G>::value && true//(MaxTmpBytes > DeepSwapAllocNMaxStorage)
+   < dtl::is_memtransfer_swappable<F, G>::value
    , void>::type
    deep_swap_alloc_n( Allocator &a, F short_range_f, std::size_t n_i, G large_range_f, std::size_t n_j)
 {

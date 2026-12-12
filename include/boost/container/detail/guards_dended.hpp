@@ -17,40 +17,11 @@
 
 #include <boost/move/core.hpp> // BOOST_MOVABLE_BUT_NOT_COPYABLE
 
-// move/detail
-#if defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
-#include <boost/move/detail/fwd_macros.hpp>
-#endif
-
 #include <boost/container/allocator_traits.hpp>
 
 namespace boost {
 namespace container {
 namespace detail {
-
-class null_construction_guard
-{
-public:
-
-   #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
-
-   template <typename... Args>
-   null_construction_guard(Args&&...) {}
-
-   #else
-
-   #define NULL_CONSTRUCTION_GUARD_CODE(N) \
-   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   BOOST_CONTAINER_FORCEINLINE null_construction_guard(BOOST_MOVE_UREFANON##N)\
-   {}\
-   //
-   BOOST_MOVE_ITERATE_0TO9(NULL_CONSTRUCTION_GUARD_CODE)
-   #undef NULL_CONSTRUCTION_GUARD_CODE
-   #endif
-
-   void release() {}
-   void extend() {}
-};
 
 template <typename Allocator>
 class construction_guard
@@ -103,57 +74,6 @@ private:
   pointer _alloc_ptr;
   size_type _elem_count;
   Allocator* _allocator;
-};
-
-
-/**
- * Has two ranges
- *
- * On success, destroys the first range (src),
- * on failure, destroys the second range (dst).
- *
- * Can be used when copying/moving a range
- */
-template <class Allocator>
-class nand_construction_guard
-{
-   typedef typename boost::container::allocator_traits<Allocator>::pointer pointer;
-   typedef typename boost::container::allocator_traits<Allocator>::size_type size_type;
-
-   construction_guard<Allocator> _src;
-   construction_guard<Allocator> _dst;
-   bool _dst_released;
-
-   public:
-   nand_construction_guard()
-      : _src()
-      , _dst()
-      , _dst_released(false)
-   {}
-
-   nand_construction_guard( pointer src, Allocator& src_alloc
-                          , pointer dst, Allocator& dst_alloc)
-    :_src(src, src_alloc),
-     _dst(dst, dst_alloc),
-     _dst_released(false)
-   {}
-
-   void extend()
-   {
-      _src.extend();
-      _dst.extend();
-   }
-
-   void release() // on success
-   {
-      _dst.release();
-      _dst_released = true;
-   }
-
-   ~nand_construction_guard()
-   {
-      if (! _dst_released) { _src.release(); }
-   }
 };
 
 

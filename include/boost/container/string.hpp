@@ -363,10 +363,6 @@ class basic_string_base
       ( (InternalBufferChars <= (size_type(stored_size_type(-1)) >> 1u))
       , "inline_chars is too big for the stored_size option");
 
-   private:
-
-   BOOST_STATIC_CONSTEXPR size_type MinAllocation = InternalBufferChars*2;
-
    protected:
    inline bool is_short() const
    {
@@ -503,22 +499,6 @@ class basic_string_base
    {
       if (p && (n > InternalBufferChars))
          this->alloc().deallocate(p, n);
-   }
-
-   void destroy(pointer p, size_type n)
-   {
-      value_type *raw_p = boost::movelib::to_raw_pointer(p);
-      for(; n--; ++raw_p){
-         allocator_traits_type::destroy( this->alloc(), raw_p);
-      }
-   }
-
-   inline void destroy(pointer p)
-   {
-      allocator_traits_type::destroy
-         ( this->alloc()
-         , boost::movelib::to_raw_pointer(p)
-         );
    }
 
    //n is the number of characters, without the null terminator
@@ -3643,34 +3623,6 @@ class basic_string
       this->priv_set_long_buffer(was_short, new_start, new_size, new_storage);
       return true;
    }
-
-   //Like priv_copy, but [first, last) and the destination can overlap
-   template <class InputIterator, class OutIterator>
-   static void priv_copy_overlapping(InputIterator first, InputIterator last, OutIterator result)
-   {  priv_copy(first, last, result);  }
-
-   static inline void priv_copy_overlapping( const CharT* first, const CharT* last, CharT* result)
-   {  dtl::string_traits_move<Traits>(result, first, std::size_t(last - first));  }
-
-   static inline void priv_copy_overlapping( CharT* first, CharT* last, CharT* result)
-   {  dtl::string_traits_move<Traits>(result, first, std::size_t(last - first));  }
-
-   //Debug checks of the precondition "a range must not refer to characters of the
-   //string" (see "Arguments that refer to elements of the same container" in the
-   //documentation). Only ranges of raw pointers are checked.
-   template <class Iterator>
-   static bool priv_range_overlaps(Iterator, Iterator, const CharT*, const CharT*)
-   {  return false;  }
-
-   static bool priv_range_overlaps(const CharT *f, const CharT *l, const CharT *b, const CharT *e)
-   {
-      //Compare addresses as integers: the pointers can point to different objects
-      return reinterpret_cast<std::size_t>(f) < reinterpret_cast<std::size_t>(e)
-          && reinterpret_cast<std::size_t>(b) < reinterpret_cast<std::size_t>(l);
-   }
-
-   static bool priv_range_overlaps(CharT *f, CharT *l, const CharT *b, const CharT *e)
-   {  return priv_range_overlaps(const_cast<const CharT*>(f), const_cast<const CharT*>(l), b, e);  }
 
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 };

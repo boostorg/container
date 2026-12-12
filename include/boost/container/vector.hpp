@@ -642,18 +642,6 @@ struct vector_alloc_holder
    { }
 
    private:
-   void priv_first_allocation(size_type cap)
-   {
-      if(cap){
-         pointer reuse = pointer();
-         m_start = this->allocation_command(allocate_new, cap, cap, reuse);
-         m_capacity = cap;
-         #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-         ++this->num_alloc;
-         #endif
-      }
-   }
-
    pointer priv_allocation_command(version_1, boost::container::allocation_type command,
                          size_type limit_size,
                          size_type &prefer_in_recvd_out_size,

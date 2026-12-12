@@ -2780,43 +2780,6 @@ class devector
       return growth_factor_type()( size_type(this->m_capacity), min_additional_cap, max);
    }
 
-   //The resize members construct the new elements with an insertion proxy: value-initialized,
-   //default-initialized or copies
-   template <class InsertionProxy>
-   void resize_impl(size_type sz, InsertionProxy proxy)
-   {
-      const size_type old_sz = this->size();
-      if (sz > old_sz)
-      {
-         const size_type n = sz - old_sz;
-
-         if (sz <= this->m_capacity)
-         {
-            //Construct at back
-            const size_type bfc = this->back_free_capacity();
-            const size_type b = n < bfc ? n : bfc;
-            proxy.uninitialized_copy_n_and_update(static_cast<allocator_type&>(*this), this->priv_raw_end(), b);
-            this->set_back_idx(this->m_back_idx + b);
-
-            //Construct remaining at front
-            const size_type f = n - b;
-            proxy.uninitialized_copy_n_and_update(static_cast<allocator_type&>(*this), this->priv_raw_begin() - f, f);
-            this->set_front_idx(this->m_front_idx - f);
-         }
-         else
-         {
-            resize_back_slow_path(sz, n, proxy);
-         }
-      }
-      else
-      {
-         const size_type n = old_sz - sz;
-         const size_type new_bidx = this->m_back_idx - n;
-         destroy_elements(this->m_buffer + new_bidx, this->m_buffer + this->m_back_idx);
-         this->set_back_idx(new_bidx);
-      }
-   }
-
    template <class InsertionProxy>
    void resize_front_impl(size_type sz, InsertionProxy proxy)
    {

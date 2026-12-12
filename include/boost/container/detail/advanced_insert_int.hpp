@@ -46,32 +46,6 @@
 namespace boost { namespace container { namespace dtl {
 
 template<class Allocator, class FwdIt>
-struct move_insert_range_proxy
-{
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-
-   inline explicit move_insert_range_proxy(FwdIt first)
-      :  first_(first)
-   {}
-
-   template<class Iterator>
-   inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n)
-   {
-      this->first_ = ::boost::container::uninitialized_move_alloc_n_source
-         (a, this->first_, n, p);
-   }
-
-   template<class Iterator>
-   inline void copy_n_and_update(Allocator &, Iterator p, std::size_t n)
-   {
-      this->first_ = ::boost::container::move_n_source(this->first_, n, p);
-   }
-
-   FwdIt first_;
-};
-
-
-template<class Allocator, class FwdIt>
 struct insert_range_proxy
 {
    typedef typename allocator_traits<Allocator>::value_type value_type;
