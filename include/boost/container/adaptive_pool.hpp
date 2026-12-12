@@ -217,6 +217,7 @@ class adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate_one()
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       typedef dtl::shared_adaptive_node_pool
          <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
       return (pointer)dtl::shared_pool_instance<shared_pool_t>().allocate_node();
@@ -286,6 +287,7 @@ class adaptive_pool
 
    void deallocate_many(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       dlmalloc_heap().multidealloc(chain);
    }
 
@@ -509,6 +511,7 @@ class private_adaptive_pool
                          size_type &prefer_in_recvd_out_size,
                          pointer &reuse)
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       pointer ret = this->priv_allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
       if(BOOST_UNLIKELY(!ret && !(command & nothrow_allocation)))
          boost::container::throw_bad_alloc();
@@ -518,7 +521,10 @@ class private_adaptive_pool
    //!Returns maximum the number of objects the previously allocated memory
    //!pointed by p can hold.
    size_type size(pointer p) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return size_type(dlmalloc::usable_size(p) / sizeof(T));  }
+   {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
+      return size_type(dlmalloc::usable_size(p) / sizeof(T));
+   }
 
    //!Allocates just one object. Memory allocated with this function
    //!must be deallocated only with deallocate_one().
@@ -526,6 +532,7 @@ class private_adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate_one()
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       return (pointer)m_pool.allocate_node();
    }
 
@@ -533,6 +540,7 @@ class private_adaptive_pool
    //!Elements must be individually deallocated with deallocate_one()
    void allocate_individual(std::size_t num_elements, multiallocation_chain &chain)
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.allocate_nodes(num_elements, static_cast<typename pool_t::multiallocation_chain&>(chain));
    }
 
@@ -541,11 +549,13 @@ class private_adaptive_pool
    //!with other functions different from allocate_one(). Never throws
    void deallocate_one(pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.deallocate_node(p);
    }
 
    void deallocate_individual(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.deallocate_nodes(chain);
    }
 
@@ -578,6 +588,7 @@ class private_adaptive_pool
 
    void deallocate_many(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       dlmalloc_heap().multidealloc(chain);
    }
 
