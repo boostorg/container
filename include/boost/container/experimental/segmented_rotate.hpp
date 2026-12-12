@@ -137,7 +137,7 @@ BOOST_CONTAINER_FORCEINLINE bool segmented_rotate_buffered
 //many steps (one per element when it has one element). The rotation ends
 //with the stack buffer as soon as the shorter part fits in it.
 template <class RAIt>
-typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::type
+typename dtl::enable_if_c<is_random_access_or_better_iterator<RAIt>::value, RAIt>::type
    segmented_rotate_dispatch(RAIt first, RAIt middle, RAIt last)
 {
    typedef typename iterator_traits<RAIt>::value_type      value_type;
@@ -183,7 +183,7 @@ typename iterator_enable_if_tag<RAIt, std::random_access_iterator_tag, RAIt>::ty
 //- the second part ends: the rest of the first part, [first, middle), is
 //  rotated with [middle, last).
 template <class FwdIt>
-typename iterator_disable_if_tag<FwdIt, std::random_access_iterator_tag, FwdIt>::type
+typename dtl::disable_if_c<is_random_access_or_better_iterator<FwdIt>::value, FwdIt>::type
    segmented_rotate_dispatch(FwdIt first, FwdIt middle, FwdIt last)
 {
    typedef segmented_iterator_traits<FwdIt>                 traits;

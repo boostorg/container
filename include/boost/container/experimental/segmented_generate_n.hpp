@@ -35,7 +35,7 @@ namespace detail_algo {
 
 template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
 generate_n_scan
    ( OutIter first, OutIter last, std::size_t count
    , Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag)
@@ -64,7 +64,7 @@ generate_n_scan
 template <class OutIter, class Generator>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_iterator<OutIter>::value
+   < !is_random_access_or_better_iterator<OutIter>::value
    , segduo<OutIter, std::size_t> >::type
 generate_n_scan
    (OutIter first, OutIter last, std::size_t count, Generator &BOOST_RESTRICT gen, non_segmented_iterator_tag)

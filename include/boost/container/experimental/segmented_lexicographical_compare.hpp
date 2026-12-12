@@ -102,7 +102,7 @@ template <class It, bool IsSeg = segmented_iterator_traits<It>::is_segmented_ite
 struct seg_lex_level
 {
    //Non-segmented: 1 if random-access, else 0
-   static const int value = seg_is_ra_iterator<It>::value ? 1 : 0;
+   static const int value = is_random_access_or_better_iterator<It>::value ? 1 : 0;
 };
 
 template <class It>

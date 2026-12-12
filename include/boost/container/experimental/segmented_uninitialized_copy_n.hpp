@@ -191,7 +191,7 @@ segmented_uninitialized_copy_n_bounded
 template <class AllocTraits, bool Move, class RASrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_range<RASrcIt, SrcSent>::value && !seg_is_ra_iterator<DstIt>::value
+   < seg_is_ra_range<RASrcIt, SrcSent>::value && !is_random_access_or_better_iterator<DstIt>::value
    , segtrio<RASrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
    ( segmented_uninitialized_ctx<AllocTraits> &ctx

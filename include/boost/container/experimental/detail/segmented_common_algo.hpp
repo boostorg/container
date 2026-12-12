@@ -337,41 +337,12 @@ BOOST_CONTAINER_FORCEINLINE bool seg_srcs_dst_room_at_least
        && static_cast<Diff>(last2 - first2) >= n;
 }
 
-//////////////////////////////////////////////////////////////////////////////
-// Questions on the iterator category, for enable_if. The Boost.Move traits
-// (boost::movelib::is_xxx_or_better_iterator) use the iterator_concept member if
-// the iterator has one, else iterator_category. The standard tags are compared
-// with exact matches, and a tag derived from one of them (e.g. a user tag
-// derived from std::random_access_iterator_tag) has the traversal of its base.
-// The categories of Boost.Iterator iterators also give their traversal, which
-// boost::intrusive::get_std_category_from_it converts to a std tag.
-//////////////////////////////////////////////////////////////////////////////
-
-//! True when the iterator is random access (or contiguous).
-template <class It>
-struct seg_is_ra_iterator
-{
-   static const bool value = boost::movelib::is_random_access_or_better_iterator<It>::value
-      || dtl::is_same<typename boost::intrusive::get_std_category_from_it<It>::type
-                     , std::random_access_iterator_tag>::value;
-};
-
-//! True when the iterator is bidirectional, random access or contiguous.
-template <class It>
-struct seg_is_bidir_iterator
-{
-   static const bool value = boost::movelib::is_bidirectional_or_better_iterator<It>::value
-      || seg_is_ra_iterator<It>::value
-      || dtl::is_same<typename boost::intrusive::get_std_category_from_it<It>::type
-                     , std::bidirectional_iterator_tag>::value;
-};
-
 //[first, last) is a random-access range: last is an iterator of the same type
 //or unreachable_sentinel_t (a range with no end)
 template <class It, class Sent>
 struct seg_is_ra_range
 {
-   static const bool value = seg_is_ra_iterator<It>::value
+   static const bool value = is_random_access_or_better_iterator<It>::value
       && (dtl::is_same<It, Sent>::value || dtl::is_same<unreachable_sentinel_t, Sent>::value);
 };
 
@@ -379,7 +350,7 @@ struct seg_is_ra_range
 template <class It, class Sent>
 struct seg_is_bidir_range
 {
-   static const bool value = dtl::is_same<It, Sent>::value && seg_is_bidir_iterator<It>::value;
+   static const bool value = dtl::is_same<It, Sent>::value && is_bidirectional_or_better_iterator<It>::value;
 };
 
 //[first, last) is a random-access range and DstIt is a random-access iterator
@@ -387,7 +358,7 @@ template <class SrcIt, class SrcSent, class DstIt>
 struct seg_is_ra_src_dst
 {
    static const bool value = seg_is_ra_range<SrcIt, SrcSent>::value
-      && seg_is_ra_iterator<DstIt>::value;
+      && is_random_access_or_better_iterator<DstIt>::value;
 };
 
 //Two random-access input ranges (ended by an iterator or by

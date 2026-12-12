@@ -71,7 +71,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_copy_if_bo
 //test for the destination end.
 template <class RASrcIter, class RADstIter, class Pred>
 BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
-   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
+   < is_random_access_or_better_iterator<RASrcIter>::value && is_random_access_or_better_iterator<RADstIter>::value
    , segtrio<RASrcIter, RADstIter, bool> >::type
 segmented_copy_if_bounded
    ( RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, Pred pred, bool carry

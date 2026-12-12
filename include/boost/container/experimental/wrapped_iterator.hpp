@@ -62,10 +62,10 @@ class wrapped_iterator
 
    typedef typename detail_algo::wrapped_iter_category<Category, Iterator>::type cat_t;
    //The traversal level of the category. A tag derived from a std tag (e.g.
-   //std::contiguous_iterator_tag) offers the operations of its base.
-   typedef typename boost::intrusive::get_std_category_from_tag<cat_t>::type std_cat_t;
+   //std::contiguous_iterator_tag) offers the operations of its base, and a
+   //Boost.Iterator category offers the operations of its traversal.
    static const boost::movelib::iter_detail::traversal_level_t traversal_level =
-      boost::movelib::iter_detail::tag_traversal_level<std_cat_t>::value;
+      boost::movelib::iter_detail::tag_traversal_level<cat_t>::value;
    static const bool is_random_access = traversal_level >= boost::movelib::iter_detail::traversal_random_access;
    static const bool is_bidirectional = traversal_level >= boost::movelib::iter_detail::traversal_bidirectional;
 

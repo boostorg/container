@@ -60,7 +60,7 @@ typename algo_enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
 
 template <class BidirIt, class T>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_bidir_iterator<BidirIt>::value, BidirIt>::type
+typename algo_enable_if_c<is_bidirectional_or_better_iterator<BidirIt>::value, BidirIt>::type
    find_last_scan(BidirIt first, BidirIt last, const T& value, non_segmented_iterator_tag)
 {
    BidirIt cur = last;
@@ -78,7 +78,7 @@ typename algo_enable_if_c<seg_is_bidir_iterator<BidirIt>::value, BidirIt>::type
 //////////////////////////////////////////////
 
 template <class SegIt, class T>
-typename algo_enable_if_c<!seg_is_bidir_iterator<SegIt>::value, SegIt>::type
+typename algo_enable_if_c<!is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
    find_last_scan(SegIt first, SegIt last, const T& value, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;
@@ -125,7 +125,7 @@ typename algo_enable_if_c<!seg_is_bidir_iterator<SegIt>::value, SegIt>::type
 //////////////////////////////////////////////
 
 template <class SegIt, class T>
-typename algo_enable_if_c<seg_is_bidir_iterator<SegIt>::value, SegIt>::type
+typename algo_enable_if_c<is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
    find_last_scan(SegIt first, SegIt last, const T& value, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;

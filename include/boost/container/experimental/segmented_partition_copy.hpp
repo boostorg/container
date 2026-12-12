@@ -142,8 +142,8 @@ partition_copy_leaf
 template <class RASrcIter, class TIter, class TSent, class FIter, class FSent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_iterator<RASrcIter>::value
-      && seg_is_ra_iterator<TIter>::value && seg_is_ra_iterator<FIter>::value
+   < is_random_access_or_better_iterator<RASrcIter>::value
+      && is_random_access_or_better_iterator<TIter>::value && is_random_access_or_better_iterator<FIter>::value
    , segquartet<RASrcIter, TIter, FIter, unsigned> >::type
 partition_copy_leaf
    (RASrcIter first, RASrcIter last, TIter t_first, TSent t_last, FIter f_first, FSent f_last,

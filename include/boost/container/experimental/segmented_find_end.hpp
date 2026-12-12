@@ -221,7 +221,7 @@ find_end_scan
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt1, class FwdIt2, class Sent2, class BinaryPred>
-typename algo_enable_if_c<seg_is_bidir_iterator<FwdIt1>::value, FwdIt1>::type
+typename algo_enable_if_c<is_bidirectional_or_better_iterator<FwdIt1>::value, FwdIt1>::type
 find_end_scan
    (FwdIt1 first, FwdIt1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {

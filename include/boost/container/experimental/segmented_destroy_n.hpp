@@ -62,7 +62,7 @@ struct segmented_alloc_ref
 template <class AllocTraits, class FwdIter>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_iterator<FwdIter>::value
+   < !is_random_access_or_better_iterator<FwdIter>::value
    , segduo<FwdIter, std::size_t> >::type
 destroy_n_scan
    ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
@@ -76,7 +76,7 @@ destroy_n_scan
 
 template <class AllocTraits, class FwdIter>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<FwdIter>::value, segduo<FwdIter, std::size_t> >::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIter>::value, segduo<FwdIter, std::size_t> >::type
 destroy_n_scan
    ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
    , non_segmented_iterator_tag)

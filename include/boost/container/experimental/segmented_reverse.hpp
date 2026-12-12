@@ -37,7 +37,7 @@ namespace detail_algo {
 template <class BidirIt>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_iterator<BidirIt>::value >::type
+   < !is_random_access_or_better_iterator<BidirIt>::value >::type
    segmented_reverse_dispatch(BidirIt first, BidirIt last, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
@@ -94,7 +94,7 @@ BOOST_CONTAINER_FORCEINLINE void seg_reverse_swap_n
 
 template <class RAIter>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<RAIter>::value>::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<RAIter>::value>::type
    segmented_reverse_dispatch(RAIter first, RAIter last, non_segmented_iterator_tag)
 {
    typedef typename iterator_traits<RAIter>::difference_type difference_type;
@@ -114,7 +114,7 @@ typename algo_enable_if_c<seg_is_ra_iterator<RAIter>::value>::type
 template <class It>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_iterator<It>::value
+   < !is_random_access_or_better_iterator<It>::value
    , segduo<It, It> >::type
    segmented_reverse_disjoint_ranges
    (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag)
@@ -130,7 +130,7 @@ typename algo_enable_if_c
 
 template <class It>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<It>::value, segduo<It, It> >::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<It>::value, segduo<It, It> >::type
    segmented_reverse_disjoint_ranges
    (It f, It const f_end, It const l_beg, It l, non_segmented_iterator_tag)
 {

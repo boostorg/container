@@ -3509,7 +3509,7 @@ class basic_string
    struct is_char_contiguous_iterator
    {
       BOOST_STATIC_CONSTEXPR bool value =
-         ( boost::movelib::is_contiguous_iterator<ForwardIter>::value
+         ( is_contiguous_iterator<ForwardIter>::value
          || dtl::is_same<ForwardIter, pointer>::value
          || dtl::is_same<ForwardIter, const_pointer>::value )
          && dtl::is_same<typename boost::container::iterator_traits<ForwardIter>::value_type, CharT>::value;

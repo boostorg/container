@@ -699,7 +699,7 @@ class iterator_from_iiterator
    inline iterator_from_iiterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
    {
       //If the iterator_from_iiterator is not a bidirectional iterator, operator-- should not exist
-      BOOST_CONTAINER_STATIC_ASSERT((::boost::movelib::is_bidirectional_or_better_iterator<iterator_from_iiterator>::value));
+      BOOST_CONTAINER_STATIC_ASSERT((is_bidirectional_or_better_iterator<iterator_from_iiterator>::value));
       --this->m_iit;   return *this;
    }
 

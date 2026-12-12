@@ -85,7 +85,7 @@ namespace dtl {
 template<class I>
 struct are_elements_contiguous
 {
-   BOOST_STATIC_CONSTEXPR bool value = boost::movelib::is_contiguous_iterator<I>::value;
+   BOOST_STATIC_CONSTEXPR bool value = is_contiguous_iterator<I>::value;
 };
 
 /////////////////////////

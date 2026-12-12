@@ -37,7 +37,7 @@ namespace detail_algo {
 template <class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < !seg_is_ra_iterator<OutIter>::value
+   < !is_random_access_or_better_iterator<OutIter>::value
    , segduo<OutIter, std::size_t> >::type
 fill_n_scan
    (OutIter first, OutIter last, std::size_t count, const T& value, non_segmented_iterator_tag)
@@ -51,7 +51,7 @@ fill_n_scan
 
 template <class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
 fill_n_scan
    ( OutIter first, OutIter last, std::size_t count
    , const T& value, non_segmented_iterator_tag)

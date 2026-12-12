@@ -1701,7 +1701,7 @@ private:
     // @par Complexity
     //   Linear O(N).
     template <typename Iterator>
-    typename iterator_enable_if_tag<Iterator, std::random_access_iterator_tag>::type
+    typename enable_if_c<is_random_access_or_better_iterator<Iterator>::value, void>::type
        insert_dispatch(iterator position, Iterator first, Iterator last)
     {
         errh::check_iterator_end_eq(*this, position);
@@ -1729,7 +1729,7 @@ private:
     // @par Complexity
     //   Linear O(N).
     template <typename Iterator, typename Category>
-    typename iterator_disable_if_tag<Iterator, std::random_access_iterator_tag>::type
+    typename disable_if_c<is_random_access_or_better_iterator<Iterator>::value, void>::type
         insert_dispatch(iterator position, Iterator first, Iterator last)
     {
         errh::check_iterator_end_eq(*this, position);
@@ -1796,7 +1796,7 @@ private:
     // @par Complexity
     //   Linear O(N).
     template <typename Iterator>
-    typename iterator_enable_if_tag<Iterator, std::random_access_iterator_tag>::type
+    typename enable_if_c<is_random_access_or_better_iterator<Iterator>::value, void>::type
        assign_dispatch(Iterator first, Iterator last)
     {
         namespace sv = varray_detail;
@@ -1824,7 +1824,7 @@ private:
     // @par Complexity
     //   Linear O(N).
     template <typename Iterator, typename Category>
-    typename iterator_disable_if_tag<Iterator, std::random_access_iterator_tag>::type
+    typename disable_if_c<is_random_access_or_better_iterator<Iterator>::value, void>::type
        assign_dispatch(Iterator first, Iterator last)
     {
         namespace sv = varray_detail;

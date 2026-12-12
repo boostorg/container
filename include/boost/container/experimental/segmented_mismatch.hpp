@@ -83,7 +83,7 @@ struct seg_use_memcmp_equal
 template <class RASrcIter, class RAIter2, class Iter2Sent, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_iterator<RASrcIter>::value && seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
+   < is_random_access_or_better_iterator<RASrcIter>::value && seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
    , segtrio<RASrcIter, RAIter2, bool> >::type
 segmented_mismatch_bounded
    (RASrcIter first1, RASrcIter last1, RAIter2 first2, Iter2Sent last2, BinaryPred,
@@ -104,7 +104,7 @@ segmented_mismatch_bounded
 template <class RASrcIter, class RAIter2, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RAIter2>::value
+   < is_random_access_or_better_iterator<RASrcIter>::value && is_random_access_or_better_iterator<RAIter2>::value
       && !seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
    , segtrio<RASrcIter, RAIter2, bool> >::type
 segmented_mismatch_bounded

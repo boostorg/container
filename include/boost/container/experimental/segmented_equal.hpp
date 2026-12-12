@@ -64,7 +64,7 @@ struct segmented_equal_is_sized
 {
    static const bool value =
       dtl::is_same<Iter1, Sent1>::value && dtl::is_same<Iter2, Sent2>::value
-      && seg_is_ra_iterator<Iter1>::value && seg_is_ra_iterator<Iter2>::value;
+      && is_random_access_or_better_iterator<Iter1>::value && is_random_access_or_better_iterator<Iter2>::value;
    typedef dtl::bool_<value> type;
 };
 

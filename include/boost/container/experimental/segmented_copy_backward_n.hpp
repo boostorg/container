@@ -75,7 +75,7 @@ segmented_copy_backward_n_bounded
 template <bool Move, class RASrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
 typename algo_enable_if_c
-   < seg_is_ra_range<RASrcIt, SrcSent>::value && !seg_is_ra_iterator<DstIt>::value
+   < seg_is_ra_range<RASrcIt, SrcSent>::value && !is_random_access_or_better_iterator<DstIt>::value
    , segtrio<RASrcIt, DstIt, std::size_t> >::type
 segmented_copy_backward_n_bounded
    ( RASrcIt last, SrcSent first, std::size_t count, DstIt d_last, DstSent d_first

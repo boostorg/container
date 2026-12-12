@@ -77,7 +77,7 @@ namespace detail_algo {
 // swept a full "count" positions would re-compare the matched tail of the
 // run the previous verify abandoned.
 template <class LocalIter, class Size, class T>
-typename algo_enable_if_c<seg_is_ra_iterator<LocalIter>::value, segtrio<bool, Size, LocalIter> >::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<LocalIter>::value, segtrio<bool, Size, LocalIter> >::type
 search_n_scan_segment
    (LocalIter lcur, LocalIter const lend,
     Size consecutive, Size count, const T& BOOST_RESTRICT value,
@@ -348,7 +348,7 @@ segtrio<bool, Size, SegIter> search_n_scan_segment
 // Cheap O(1) size guard available when first/last are a same-typed RA pair.
 template <class FwdIt, class Size>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<FwdIt>::value, bool>::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, bool>::type
 search_n_range_shorter_than
    (FwdIt first, FwdIt last, Size count)
 {
@@ -396,7 +396,7 @@ FwdIt search_n_top_dispatch
 // every probe).
 template <class FwdIt, class Size, class T>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_ra_iterator<FwdIt>::value, FwdIt>::type
+typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, FwdIt>::type
 search_n_top_dispatch
    (FwdIt first, const FwdIt last, Size count, const T& BOOST_RESTRICT value,
     const non_segmented_iterator_tag &)

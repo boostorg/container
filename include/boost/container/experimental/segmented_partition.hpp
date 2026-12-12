@@ -107,7 +107,7 @@ typename algo_enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
 // enters with a literal false, so the flat path folds the extra branch away.
 template <class BidirIt, class Pred>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<seg_is_bidir_iterator<BidirIt>::value, BidirIt>::type
+typename algo_enable_if_c<is_bidirectional_or_better_iterator<BidirIt>::value, BidirIt>::type
    segmented_partition_dispatch(BidirIt first, BidirIt last, Pred pred, bool pending, non_segmented_iterator_tag)
 {
    if (pending) {
@@ -229,7 +229,7 @@ segtrio<It, It, bool> partition_disjoint_bidir_ranges
 }
 
 template <class SegIt, class Pred>
-typename algo_enable_if_c<seg_is_bidir_iterator<SegIt>::value, SegIt>::type
+typename algo_enable_if_c<is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
    segmented_partition_dispatch(SegIt first, SegIt last, Pred pred, bool pending, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;

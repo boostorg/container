@@ -71,7 +71,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_remove_cop
 //test for the destination end.
 template <bool Move, class RASrcIter, class RADstIter, class T>
 BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
-   < seg_is_ra_iterator<RASrcIter>::value && seg_is_ra_iterator<RADstIter>::value
+   < is_random_access_or_better_iterator<RASrcIter>::value && is_random_access_or_better_iterator<RADstIter>::value
    , segtrio<RASrcIter, RADstIter, bool> >::type
 segmented_remove_copy_bounded
    ( RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last, const T& value, bool carry
