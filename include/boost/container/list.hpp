@@ -775,7 +775,7 @@ class list
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace(const_iterator position BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      BOOST_ASSERT(position == this->cend() || (--(++position) == position) );\
+      BOOST_ASSERT((priv_is_linked)(position));\
       NodePtr pnode (AllocHolder::create_node(BOOST_MOVE_FWD##N));\
       return iterator(this->icont().insert(position.get(), *pnode));\
    }\
