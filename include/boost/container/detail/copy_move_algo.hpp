@@ -962,17 +962,6 @@ struct array_destructor
       >::type type;
 };
 
-template<class Allocator>
-struct value_destructor
-{
-   typedef typename ::boost::container::allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::if_c
-      <dtl::is_trivially_destructible<value_type>::value
-      , dtl::null_scoped_destructor<Allocator>
-      , dtl::scoped_destructor<Allocator>
-      >::type type;
-};
-
 template
    <typename Allocator
    ,typename F // F models ForwardIterator
@@ -1024,10 +1013,10 @@ typename dtl::enable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, voi
 {
    BOOST_ASSERT(first != pos);
  
-   typedef typename value_destructor<Allocator>::type value_destructor_t;
+   typedef typename allocator_traits<Allocator>::value_type value_type;
    F aux = first;   --aux;
    allocator_traits<Allocator>::construct(a, boost::movelib::iterator_to_raw_pointer(aux), boost::move(*first));
-   value_destructor_t on_exception(a, boost::movelib::iterator_to_raw_pointer(aux));
+   dtl::scoped_alloc_object_destructor<Allocator, value_type> on_exception(a, boost::movelib::iterator_to_raw_pointer(aux));
    //Copy previous to last objects to the initialized end
    aux = first; ++aux;
    aux = boost::container::move(aux, pos, first);
@@ -1095,10 +1084,10 @@ typename dtl::enable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, voi
 {
    BOOST_ASSERT(last != pos);
  
-   typedef typename value_destructor<Allocator>::type value_destructor_t;
+   typedef typename allocator_traits<Allocator>::value_type value_type;
    F last_m_n = last;   --last_m_n;
    allocator_traits<Allocator>::construct(a, boost::movelib::iterator_to_raw_pointer(last), boost::move(*last_m_n));
-   value_destructor_t on_exception(a, boost::movelib::iterator_to_raw_pointer(last));
+   dtl::scoped_alloc_object_destructor<Allocator, value_type> on_exception(a, boost::movelib::iterator_to_raw_pointer(last));
    //Copy previous to last objects to the initialized end
    boost::container::move_backward(pos, last_m_n, last);
    //Insert new objects in the pos

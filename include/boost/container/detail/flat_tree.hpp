@@ -1292,7 +1292,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type *)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
       return this->insert_unique(::boost::move(*pval));
    }
 
@@ -1304,7 +1304,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
       return this->insert_unique(hint, ::boost::move(*pval));
    }
 
@@ -1317,7 +1317,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
       return this->insert_equal(::boost::move(*pval));
    }
 
@@ -1329,7 +1329,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
       return this->insert_equal(hint, ::boost::move(*pval));
    }
 
@@ -1400,7 +1400,7 @@ class flat_tree
       stored_allocator_traits::construct
          (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
       value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
       return this->m_data.m_seq.emplace(position, ::boost::move(*pval));
    }
 
@@ -1431,7 +1431,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);\
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
       return this->insert_unique(::boost::move(*pval));\
    }\
    \
@@ -1442,7 +1442,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);\
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
       return this->insert_unique(hint, ::boost::move(*pval));\
    }\
    \
@@ -1454,7 +1454,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);\
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
       return this->insert_equal(::boost::move(*pval));\
    }\
    \
@@ -1465,7 +1465,7 @@ class flat_tree
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);\
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
       return this->insert_equal(hint, ::boost::move(*pval));\
    }\
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
@@ -1529,7 +1529,7 @@ class flat_tree
       stored_allocator_traits::construct\
          (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      value_destructor<stored_allocator_type, value_type> d(a, *pval);\
+      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
       return this->m_data.m_seq.emplace(position, ::boost::move(*pval));\
    }\
    \

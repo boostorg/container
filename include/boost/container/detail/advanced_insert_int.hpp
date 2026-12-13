@@ -115,7 +115,7 @@ struct insert_value_initialized_n_proxy
          storage_t v;
          alloc_traits::construct(a, (value_type*)&v);
          value_type *vp = move_detail::launder_cast<value_type *>(&v);
-         value_destructor<Allocator> on_exit(a, *vp); (void)on_exit;
+         scoped_alloc_object_destructor<Allocator, value_type> on_exit(a, vp); (void)on_exit;
          *p = ::boost::move(*vp);
          ++p;
       }
@@ -143,7 +143,7 @@ struct insert_default_initialized_n_proxy
             typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
             alloc_traits::construct(a, (value_type*)&v, default_init);
             value_type *vp = move_detail::launder_cast<value_type *>(&v);
-            value_destructor<Allocator> on_exit(a, *vp); (void)on_exit;
+            scoped_alloc_object_destructor<Allocator, value_type> on_exit(a, vp); (void)on_exit;
             *p = ::boost::move(*vp);
             ++p;
          }
