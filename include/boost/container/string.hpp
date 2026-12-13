@@ -1911,15 +1911,7 @@ class basic_string
    //!
    //! <b>Returns</b>: *this
    basic_string& insert(size_type pos, const basic_string& s)
-   {
-      const size_type sz = this->size();
-      if (pos > sz)
-         throw_out_of_range("basic_string::insert out of range position");
-      if (sz > this->max_size() - s.size())
-         throw_length_error("basic_string::insert max_size() exceeded");
-      this->insert(this->priv_addr() + pos, s.begin(), s.end());
-      return *this;
-   }
+   {  return this->priv_replace_at(pos, 0u, s.data(), s.data() + s.size(), s.size(), "basic_string::insert out of range position");  }
 
    //! <b>Requires</b>: pos1 <= size() and pos2 <= str.size()
    //!
@@ -1931,17 +1923,9 @@ class basic_string
    //! <b>Returns</b>: *this
    basic_string& insert(size_type pos1, const basic_string& s, size_type pos2, size_type n = npos)
    {
-      const size_type sz = this->size();
-      const size_type str_size = s.size();
-      if (pos1 > sz || pos2 > str_size)
+      if (pos2 > s.size())
          throw_out_of_range("basic_string::insert out of range position");
-      size_type len = dtl::min_value(n, str_size - pos2);
-      if (sz > this->max_size() - len)
-         throw_length_error("basic_string::insert max_size() exceeded");
-      const CharT *beg_ptr = boost::movelib::to_raw_pointer(s.begin()) + pos2;
-      const CharT *end_ptr = beg_ptr + len;
-      this->insert(this->priv_addr() + pos1, beg_ptr, end_ptr);
-      return *this;
+      return this->insert(pos1, s.data() + pos2, dtl::min_value(n, size_type(s.size() - pos2)));
    }
 
    //! <b>Requires</b>: s points to an array of at least n elements of CharT and pos <= size().
@@ -1959,12 +1943,7 @@ class basic_string
    basic_string& insert(size_type pos, const CharT* s, size_type n)
    {
       BOOST_ASSERT(s != 0 || n == 0);
-      if (pos > this->size())
-         throw_out_of_range("basic_string::insert out of range position");
-      if (this->size() > this->max_size() - n)
-         throw_length_error("basic_string::insert max_size() exceeded");
-      this->insert(this->priv_addr() + pos, s, s + difference_type(n));
-      return *this;
+      return this->priv_replace_at(pos, 0u, s, s + difference_type(n), n, "basic_string::insert out of range position");
    }
 
    //! <b>Requires</b>: pos <= size() and s points to an array of at least traits::length(s) + 1 elements of CharT
@@ -1978,13 +1957,7 @@ class basic_string
    basic_string& insert(size_type pos, const CharT* s)
    {
       BOOST_ASSERT(s != 0);
-      if (pos > this->size())
-         throw_out_of_range("basic_string::insert out of range position");
-      size_type len = Traits::length(s);
-      if (this->size() > this->max_size() - len)
-         throw_length_error("basic_string::insert max_size() exceeded");
-      this->insert(this->priv_addr() + pos, s, s + len);
-      return *this;
+      return this->insert(pos, s, Traits::length(s));
    }
 
    //! <b>Effects</b>: Equivalent to insert(pos, basic_string(n, c)).
@@ -1994,14 +1967,7 @@ class basic_string
    //!
    //! <b>Returns</b>: *this
    basic_string& insert(size_type pos, size_type n, CharT c)
-   {
-      if (pos > this->size())
-         throw_out_of_range("basic_string::insert out of range position");
-      if (this->size() > this->max_size() - n)
-         throw_length_error("basic_string::insert max_size() exceeded");
-      this->insert(const_iterator(this->priv_addr() + pos), n, c);
-      return *this;
-   }
+   {  return this->priv_replace_at(pos, 0u, cvalue_iterator(c, n), cvalue_iterator(), n, "basic_string::insert out of range position");  }
 
    //! <b>Effects</b>: Same as `return insert(pos, sv.data(), sv.size())`.
    //!
@@ -2021,17 +1987,9 @@ class basic_string
    template<template<class, class> class BasicStringView>
    basic_string& insert(size_type pos1, BasicStringView<CharT, Traits> sv, size_type pos2, size_type n = npos)
    {
-      const size_type sz = this->size();
-      const size_type str_size = sv.size();
-      if (pos1 > sz || pos2 > str_size)
+      if (pos2 > sv.size())
          throw_out_of_range("basic_string::insert out of range position");
-      size_type len = dtl::min_value(n, str_size - pos2);
-      if (sz > this->max_size() - len)
-         throw_length_error("basic_string::insert max_size() exceeded");
-      const CharT *beg_ptr = sv.data() + pos2;
-      const CharT *end_ptr = beg_ptr + len;
-      this->insert(this->priv_addr() + pos1, beg_ptr, end_ptr);
-      return *this;
+      return this->insert(pos1, sv.data() + pos2, dtl::min_value(n, size_type(sv.size() - pos2)));
    }
 
    //! <b>Requires</b>: p is a valid iterator on *this.
@@ -2040,11 +1998,7 @@ class basic_string
    //!
    //! <b>Returns</b>: An iterator which refers to the copy of the inserted character.
    iterator insert(const_iterator p, CharT c)
-   {
-      size_type new_offset = size_type(p - this->priv_addr());
-      this->insert(p, cvalue_iterator(c, 1), cvalue_iterator());
-      return this->priv_addr() + new_offset;
-   }
+   {  return this->insert(p, size_type(1u), c);  }
 
    //! <b>Requires</b>: p is a valid iterator on *this.
    //!
@@ -2231,17 +2185,7 @@ class basic_string
    //!
    //! <b>Returns</b>: *this
    basic_string& replace(size_type pos1, size_type n1, const basic_string& str)
-   {
-      if (pos1 > this->size())
-         throw_out_of_range("basic_string::replace out of range position");
-      const size_type len = dtl::min_value(n1, this->size() - pos1);
-      if (this->size() - len > this->max_size() - str.size())
-         throw_length_error("basic_string::replace max_size() exceeded");
-      const pointer addr = this->priv_addr();
-      return this->replace( const_iterator(addr + difference_type(pos1))
-                          , const_iterator(addr + difference_type(pos1 + len))
-                          , str.begin(), str.end());
-   }
+   {  return this->priv_replace_at(pos1, n1, str.data(), str.data() + str.size(), str.size(), "basic_string::replace out of range position");  }
 
    //! <b>Effects</b>: Calls `return replace(pos1, n1, sv.data(), sv.size());`.
    //!
@@ -2301,14 +2245,7 @@ class basic_string
    basic_string& replace(size_type pos1, size_type n1, const CharT* s, size_type n2)
    {
       BOOST_ASSERT(s != 0 || n2 == 0);
-      if (pos1 > this->size())
-         throw_out_of_range("basic_string::replace out of range position");
-      const size_type len = dtl::min_value(n1, this->size() - pos1);
-      const size_type max_sz = this->max_size();
-      if (n2 > max_sz || (this->size() - len) > (max_sz - n2))
-         throw_length_error("basic_string::replace max_size() exceeded");
-      const pointer addr = this->priv_addr() + pos1;
-      return this->replace(addr, addr + difference_type(len), s, s + difference_type(n2));
+      return this->priv_replace_at(pos1, n1, s, s + difference_type(n2), n2, "basic_string::replace out of range position");
    }
 
    //! <b>Requires</b>: pos1 <= size() and s points to an array of at least n2 elements of CharT.
@@ -2340,15 +2277,7 @@ class basic_string
    //!
    //! <b>Returns</b>: *this
    basic_string& replace(size_type pos1, size_type n1, size_type n2, CharT c)
-   {
-      if (pos1 > this->size())
-         throw_out_of_range("basic_string::replace out of range position");
-      const size_type len = dtl::min_value(n1, this->size() - pos1);
-      if (n2 > this->max_size() || this->size() - len > this->max_size() - n2)
-         throw_length_error("basic_string::replace max_size() exceeded");
-      const pointer addr    = this->priv_addr();
-      return this->replace(addr + difference_type(pos1), addr + difference_type(pos1 + len), n2, c);
-   }
+   {  return this->priv_replace_at(pos1, n1, cvalue_iterator(c, n2), cvalue_iterator(), n2, "basic_string::replace out of range position");  }
 
    //! <b>Requires</b>: [begin(),i1) and [i1,i2) are valid ranges.
    //!
@@ -3512,6 +3441,20 @@ class basic_string
    BOOST_CONTAINER_FORCEINLINE void priv_replace_range(size_type pos, size_type n1, ForwardIter first, ForwardIter last, size_type n, dtl::false_)
    {
       this->priv_replace_range_core(pos, n1, first, last, n);
+   }
+
+   //Positional insert and replace: replaces the characters [pos, pos + min(n1, size() - pos))
+   //with the n characters of [first, last). Throws out_of_range with out_of_range_msg if
+   //pos > size(). priv_replace_range_core checks the new size.
+   template<class ForwardIter>
+   basic_string& priv_replace_at
+      (size_type pos, size_type n1, ForwardIter first, ForwardIter last, size_type n, const char *out_of_range_msg)
+   {
+      const size_type sz = this->size();
+      if (pos > sz)
+         throw_out_of_range(out_of_range_msg);
+      this->priv_replace_range_core(pos, dtl::min_value(n1, size_type(sz - pos)), first, last, n);
+      return *this;
    }
 
    //This function has only the in-place code, so that it can be inlined.
