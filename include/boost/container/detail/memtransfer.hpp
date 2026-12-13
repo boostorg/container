@@ -369,6 +369,27 @@ inline I memmove_n_source_dest(I f, std::size_t n, F &r) BOOST_NOEXCEPT_OR_NOTHR
    return f;
 }
 
+//Moves [l - n, l) to [r - n, r). The ranges can overlap. l and r are decremented by n
+//before they are converted to raw pointers, as they can be past-the-end iterators.
+template
+   <typename I, // I models BidirectionalIterator
+    typename F> // F models BidirectionalIterator
+inline void memmove_backward_n(I &l, std::size_t n, F &r) BOOST_NOEXCEPT_OR_NOTHROW
+{
+   typedef typename boost::container::iter_value<I>::type value_type;
+   typedef typename boost::container::iterator_traits<I>::difference_type i_difference_type;
+   typedef typename boost::container::iterator_traits<F>::difference_type f_difference_type;
+
+   if(BOOST_LIKELY(n != 0)){
+      l -= i_difference_type(n);
+      r -= f_difference_type(n);
+      void *dst = boost::movelib::iterator_to_raw_pointer(r);
+      const void *src = boost::movelib::iterator_to_raw_pointer(l);
+      BOOST_ASSERT(dst && src);
+      std::memmove(dst, src, sizeof(value_type)*n);
+   }
+}
+
 }  //namespace dtl {
 }  //namespace container {
 }  //namespace boost {
