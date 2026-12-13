@@ -1426,7 +1426,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    inline explicit deque_impl(size_type n)
       : Base(n, allocator_type())
    {
-      dtl::insert_value_initialized_n_proxy<ValAllocator> proxy;
+      dtl::insert_initialized_n_proxy<ValAllocator, value_init_t> proxy;
       this->priv_segmented_proxy_uninitialized_copy_n_and_update(this->begin(), n, proxy);
       //deque_base will deallocate in case of exception...
    }
@@ -1434,7 +1434,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    inline deque_impl(size_type n, default_init_t)
       : Base(n, allocator_type())
    {
-      dtl::insert_default_initialized_n_proxy<ValAllocator> proxy;
+      dtl::insert_initialized_n_proxy<ValAllocator, default_init_t> proxy;
       this->priv_segmented_proxy_uninitialized_copy_n_and_update(this->begin(), n, proxy);
       //deque_base will deallocate in case of exception...
    }
@@ -1442,7 +1442,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    inline explicit deque_impl(size_type n, const allocator_type &a)
       : Base(n, a)
    {
-      dtl::insert_value_initialized_n_proxy<ValAllocator> proxy;
+      dtl::insert_initialized_n_proxy<ValAllocator, value_init_t> proxy;
       this->priv_segmented_proxy_uninitialized_copy_n_and_update(this->begin(), n, proxy);
       //deque_base will deallocate in case of exception...
    }
@@ -1450,7 +1450,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    inline deque_impl(size_type n, default_init_t, const allocator_type &a)
       : Base(n, a)
    {
-      dtl::insert_default_initialized_n_proxy<ValAllocator> proxy;
+      dtl::insert_initialized_n_proxy<ValAllocator, default_init_t> proxy;
       this->priv_segmented_proxy_uninitialized_copy_n_and_update(this->begin(), n, proxy);
       //deque_base will deallocate in case of exception...
    }
@@ -1773,7 +1773,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          this->priv_erase_last_n(size_type(len - new_size));
       else{
          const size_type n = size_type(new_size - this->size());
-         dtl::insert_value_initialized_n_proxy<ValAllocator> proxy;
+         dtl::insert_initialized_n_proxy<ValAllocator, value_init_t> proxy;
          this->priv_insert_back_aux_impl(n, proxy);
       }
    }
@@ -1785,7 +1785,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          this->priv_erase_last_n(size_type(len - new_size));
       else{
          const size_type n = size_type(new_size - this->size());
-         dtl::insert_default_initialized_n_proxy<ValAllocator> proxy;
+         dtl::insert_initialized_n_proxy<ValAllocator, default_init_t> proxy;
          this->priv_insert_back_aux_impl(n, proxy);
       }
    }

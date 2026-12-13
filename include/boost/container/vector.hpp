@@ -3313,11 +3313,11 @@ private:
    inline dtl::insert_n_copies_proxy<allocator_type> priv_resize_proxy(const T &x)
    {  return dtl::insert_n_copies_proxy<allocator_type>(x);   }
 
-   inline dtl::insert_default_initialized_n_proxy<allocator_type> priv_resize_proxy(default_init_t)
-   {  return dtl::insert_default_initialized_n_proxy<allocator_type>();  }
+   inline dtl::insert_initialized_n_proxy<allocator_type, default_init_t> priv_resize_proxy(default_init_t)
+   {  return dtl::insert_initialized_n_proxy<allocator_type, default_init_t>();  }
 
-   inline dtl::insert_value_initialized_n_proxy<allocator_type> priv_resize_proxy(value_init_t)
-   {  return dtl::insert_value_initialized_n_proxy<allocator_type>(); }
+   inline dtl::insert_initialized_n_proxy<allocator_type, value_init_t> priv_resize_proxy(value_init_t)
+   {  return dtl::insert_initialized_n_proxy<allocator_type, value_init_t>(); }
 
    void priv_shrink_to_fit_small(pointer const small_buffer, const size_type small_capacity)
    {

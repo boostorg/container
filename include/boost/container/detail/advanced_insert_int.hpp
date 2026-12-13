@@ -96,8 +96,10 @@ struct insert_n_copies_proxy
    const value_type &v_;
 };
 
-template<class Allocator>
-struct insert_value_initialized_n_proxy
+//Inserts n value-initialized objects (InitTag is value_init_t)
+//or n default-initialized objects (InitTag is default_init_t).
+template<class Allocator, class InitTag>
+struct insert_initialized_n_proxy
 {
    typedef ::boost::container::allocator_traits<Allocator> alloc_traits;
    typedef typename allocator_traits<Allocator>::value_type value_type;
@@ -105,43 +107,18 @@ struct insert_value_initialized_n_proxy
 
    template<class Iterator>
    inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {  boost::container::uninitialized_value_init_alloc_n(a, n, p);  }
-
-   template<class Iterator>
-   void copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {
-      while (n){
-         --n;
-         storage_t v;
-         alloc_traits::construct(a, (value_type*)&v);
-         value_type *vp = move_detail::launder_cast<value_type *>(&v);
-         scoped_alloc_object_destructor<Allocator, value_type> on_exit(a, vp); (void)on_exit;
-         *p = ::boost::move(*vp);
-         ++p;
-      }
-   }
-};
-
-template<class Allocator>
-struct insert_default_initialized_n_proxy
-{
-   typedef ::boost::container::allocator_traits<Allocator> alloc_traits;
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type storage_t;
-
-   template<class Iterator>
-   inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {  boost::container::uninitialized_default_init_alloc_n(a, n, p);  }
+   {  priv_uninitialized_init_n(a, n, p, InitTag());  }
 
    template<class Iterator>
    void copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
    {
       (void)a; (void)p; (void)n;
-      BOOST_IF_CONSTEXPR(!is_pod<value_type>::value){
+      //Default initialization of a trivial type does not change the old values
+      BOOST_IF_CONSTEXPR(!(is_same<InitTag, default_init_t>::value && is_pod<value_type>::value)){
          while (n){
             --n;
-            typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-            alloc_traits::construct(a, (value_type*)&v, default_init);
+            storage_t v;
+            priv_construct(a, (value_type*)&v, InitTag());
             value_type *vp = move_detail::launder_cast<value_type *>(&v);
             scoped_alloc_object_destructor<Allocator, value_type> on_exit(a, vp); (void)on_exit;
             *p = ::boost::move(*vp);
@@ -149,6 +126,21 @@ struct insert_default_initialized_n_proxy
          }
       }
    }
+
+   private:
+   template<class Iterator>
+   static void priv_uninitialized_init_n(Allocator &a, std::size_t n, Iterator p, value_init_t)
+   {  boost::container::uninitialized_value_init_alloc_n(a, n, p);  }
+
+   template<class Iterator>
+   static void priv_uninitialized_init_n(Allocator &a, std::size_t n, Iterator p, default_init_t)
+   {  boost::container::uninitialized_default_init_alloc_n(a, n, p);  }
+
+   static void priv_construct(Allocator &a, value_type *p, value_init_t)
+   {  alloc_traits::construct(a, p);  }
+
+   static void priv_construct(Allocator &a, value_type *p, default_init_t)
+   {  alloc_traits::construct(a, p, default_init);  }
 };
 
 template<class Allocator>

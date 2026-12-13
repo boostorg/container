@@ -1394,7 +1394,7 @@ class devector
     */
    inline void resize_front(size_type sz)
    {
-      resize_front_impl(sz, dtl::insert_value_initialized_n_proxy<allocator_type>());
+      resize_front_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, value_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -1417,7 +1417,7 @@ class devector
     */
    inline void resize_front(size_type sz, default_init_t)
    {
-      resize_front_impl(sz, dtl::insert_default_initialized_n_proxy<allocator_type>());
+      resize_front_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, default_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -1464,7 +1464,7 @@ class devector
     */
    inline void resize_back(size_type sz)
    {
-      resize_back_impl(sz, dtl::insert_value_initialized_n_proxy<allocator_type>());
+      resize_back_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, value_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -1487,7 +1487,7 @@ class devector
     */
    inline void resize_back(size_type sz, default_init_t)
    {
-      resize_back_impl(sz, dtl::insert_default_initialized_n_proxy<allocator_type>());
+      resize_back_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, default_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
