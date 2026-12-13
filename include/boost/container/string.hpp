@@ -482,18 +482,11 @@ class basic_string_base
    static size_type next_storage
       (size_type additional_objects, size_type current_size, size_type current_storage, size_type max_storage)
    {
-      const size_type cur_cap = size_type(current_storage - 1u);
-      const size_type spare_cap = size_type(cur_cap - current_size);
+      //One character of the storage is for the null terminator
+      const size_type spare_cap = size_type(current_storage - 1u - current_size);
       BOOST_ASSERT(additional_objects > spare_cap);
-      const size_type max_cap = max_storage - 1u;  //we need to save space for null terminator
-      const size_type min_additional_obj = size_type(additional_objects - spare_cap);
-
-      //cur_cap is bigger than max_cap only if the allocator max_size is smaller than the current buffer
-      if ( BOOST_UNLIKELY(cur_cap > max_cap || size_type(max_cap - cur_cap) < min_additional_obj) )
-         boost::container::throw_length_error("get_next_capacity, allocator or storage_size_type's max size reached");
-
-      return growth_factor_type()
-            ( current_storage, min_additional_obj, max_storage);
+      return dtl::next_capacity<growth_factor_type>
+         (current_storage, size_type(additional_objects - spare_cap), max_storage);
    }
 
    void deallocate(pointer p, size_type n)

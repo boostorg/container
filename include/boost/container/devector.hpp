@@ -2616,18 +2616,6 @@ class devector
 
    #endif    //   !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
-   size_type calculate_new_capacity(size_type requested_capacity)
-   {
-      size_type max = allocator_traits_type::max_size(static_cast<allocator_type&>(*this));
-      (clamp_by_stored_size_type)(max, stored_size_type());
-      const size_type remaining_additional_cap = max - size_type(this->m_capacity);
-      const size_type min_additional_cap = requested_capacity - size_type(this->m_capacity);
-      if ( remaining_additional_cap < min_additional_cap )
-            boost::container::throw_length_error("devector: get_next_capacity, max size exceeded");
-
-      return growth_factor_type()( size_type(this->m_capacity), min_additional_cap, max);
-   }
-
    template <class InsertionProxy>
    void resize_front_impl(size_type sz, InsertionProxy proxy)
    {
@@ -2803,7 +2791,8 @@ class devector
       }
       else {
          // reallocate
-         const size_type new_capacity = calculate_new_capacity(this->m_capacity + n);
+         const size_type new_capacity = dtl::next_capacity<growth_factor_type>
+            (size_type(this->m_capacity), n, this->max_size());
          pointer new_buffer = allocate(new_capacity);
 
          // guard allocation

@@ -536,7 +536,7 @@ struct vector_alloc_holder
       {  this->m_size = static_cast<stored_size_type>(this->m_size + s);   }
 
    BOOST_CONTAINER_FORCEINLINE void set_stored_capacity(size_type c) BOOST_NOEXCEPT_OR_NOTHROW
-   {  dtl::limit_by_stored_size_type<size_type, stored_size_type>::set(this->m_capacity, c);   }
+   {  stored_size_limit_t::set(this->m_capacity, c);   }
 
    inline pointer allocation_command(boost::container::allocation_type command,
                                  size_type limit_size, size_type &prefer_in_recvd_out_size, pointer &reuse)
@@ -545,11 +545,12 @@ struct vector_alloc_holder
       return this->priv_allocation_command(alloc_version(), command, limit_size, prefer_in_recvd_out_size, reuse);
    }
 
+   typedef dtl::limit_by_stored_size_type<size_type, stored_size_type> stored_size_limit_t;
+
    //The allocator limit, clamped to the biggest value of stored_size_type
    inline size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW
    {
-      return dtl::limit_by_stored_size_type<size_type, stored_size_type>::clamp
-         (allocator_traits_type::max_size(this->alloc()));
+      return stored_size_limit_t::clamp(allocator_traits_type::max_size(this->alloc()));
    }
 
    inline pointer allocate(size_type n)
@@ -591,14 +592,8 @@ struct vector_alloc_holder
    size_type next_capacity(size_type additional_objects) const
    {
       BOOST_ASSERT(additional_objects > size_type(this->m_capacity - this->m_size));
-      const size_type max = this->max_size();
-      const size_type remaining_cap = size_type(max - size_type(this->m_capacity));
       const size_type min_additional_cap = size_type(additional_objects - size_type(this->m_capacity - this->m_size));
-
-      if ( remaining_cap < min_additional_cap )
-         boost::container::throw_length_error("get_next_capacity, allocator's max size reached");
-
-      return GrowthFactorType()( size_type(this->m_capacity), min_additional_cap, max);
+      return dtl::next_capacity<GrowthFactorType>(size_type(this->m_capacity), min_additional_cap, this->max_size());
    }
 
    pointer           m_start;
@@ -650,7 +645,7 @@ struct vector_alloc_holder
       BOOST_ASSERT(!(command & nothrow_allocation));
       //First detect overflow on smaller stored_size_types
       vec_on_type_overflow<size_type, stored_size_type>::throw_length(limit_size, "get_next_capacity, allocator's max size reached");
-      (clamp_by_stored_size_type<size_type>)(prefer_in_recvd_out_size, stored_size_type());
+      prefer_in_recvd_out_size = stored_size_limit_t::clamp(prefer_in_recvd_out_size);
       pointer const p = this->allocate(prefer_in_recvd_out_size);
       reuse = pointer();
       return p;
@@ -663,11 +658,11 @@ struct vector_alloc_holder
    {
       //First detect overflow on smaller stored_size_types
       vec_on_type_overflow<size_type, stored_size_type>::throw_length(limit_size, "get_next_capacity, allocator's max size reached");
-      (clamp_by_stored_size_type<size_type>)(prefer_in_recvd_out_size, stored_size_type());
+      prefer_in_recvd_out_size = stored_size_limit_t::clamp(prefer_in_recvd_out_size);
       //Allocate memory 
       pointer p = this->alloc().allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
       //If after allocation prefer_in_recvd_out_size is not representable by stored_size_type, truncate it.
-      (clamp_by_stored_size_type<size_type>)(prefer_in_recvd_out_size, stored_size_type());
+      prefer_in_recvd_out_size = stored_size_limit_t::clamp(prefer_in_recvd_out_size);
       return p;
    }
 };
