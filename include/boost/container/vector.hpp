@@ -394,16 +394,13 @@ struct vector_alloc_holder
    template<class SizeType>
    void do_maybe_initial_capacity(pointer p, SizeType initial_capacity)
    {
-      vec_on_type_overflow<SizeType, size_type>::throw_length(initial_capacity, "get_next_capacity, allocator's max size reached");
       if (p) {
+         vec_on_type_overflow<SizeType, size_type>::throw_length(initial_capacity, "get_next_capacity, allocator's max size reached");
          m_start = p;
       }
       else {
          BOOST_ASSERT(initial_capacity > 0);
-         pointer reuse = pointer();
-         size_type final_cap = static_cast<size_type>(initial_capacity);
-         m_start = this->allocation_command(allocate_new, final_cap, final_cap, reuse);
-         this->set_stored_capacity(final_cap);
+         this->do_initial_capacity(initial_capacity);
       }
    }
 
@@ -2869,16 +2866,7 @@ private:
       , typename dtl::enable_if_c
          < dtl::is_version<typename real_allocator<T, OtherA>::type, 0>::value >::type * = 0)
    {
-      if(!dtl::is_same<typename real_allocator<T, OtherA>::type, allocator_type>::value &&
-          this->capacity() < x.size()){
-         alloc_holder_t::on_capacity_overflow();
-      }
-      T* const this_start  = this->priv_raw_begin();
-      T* const other_start = x.priv_raw_begin();
-      const size_type this_sz  = m_holder.m_size;
-      const size_type other_sz = static_cast<size_type>(x.m_holder.m_size);
-      boost::container::move_assign_range_alloc_n(this->m_holder.alloc(), other_start, other_sz, this_start, this_sz);
-      m_holder.set_stored_size(other_sz);
+      this->priv_assign_version_0(x, boost::make_move_iterator(x.priv_raw_begin()));
       //Not emptying the source container seems to be confusing for users as drop-in
       //replacement for non-static vectors, so clear it.
       x.clear();
@@ -2968,16 +2956,20 @@ private:
    void priv_copy_assign(const vector<T, OtherA, Options> &x
       , typename dtl::enable_if_c
          < dtl::is_version<typename real_allocator<T, OtherA>::type, 0>::value >::type * = 0)
+   {  this->priv_assign_version_0(x, x.priv_raw_begin());  }
+
+   //Assigns the elements of x, starting at other_start (a pointer or a move iterator),
+   //to the internal storage of a version_0 vector
+   template<class OtherA, class InpIt>
+   void priv_assign_version_0(const vector<T, OtherA, Options> &x, InpIt other_start)
    {
       if(!dtl::is_same<typename real_allocator<T, OtherA>::type, allocator_type>::value &&
          this->capacity() < x.size()){
          alloc_holder_t::on_capacity_overflow();
       }
-      T* const this_start  = this->priv_raw_begin();
-      T* const other_start = x.priv_raw_begin();
-      const size_type this_sz  = m_holder.m_size;
       const size_type other_sz = static_cast<size_type>(x.m_holder.m_size);
-      boost::container::copy_assign_range_alloc_n(this->m_holder.alloc(), other_start, other_sz, this_start, this_sz);
+      boost::container::copy_assign_range_alloc_n
+         (this->m_holder.alloc(), other_start, other_sz, this->priv_raw_begin(), this->m_holder.m_size);
       m_holder.set_stored_size(other_sz);
    }
 
@@ -3200,53 +3192,65 @@ private:
          (::boost::make_move_iterator((T *)0));
    }
 
-   inline void priv_move_to_new_buffer(size_type new_cap, version_1)
+   template <class AllocVersion>
+   inline void priv_move_to_new_buffer(size_type new_cap, AllocVersion)
    {
-      //There is not enough memory, allocate a new buffer
-      //Pass the hint so that allocators can take advantage of this.
-      pointer const p = this->m_holder.allocate(new_cap);
+      this->priv_reallocate
+         (new_cap, new_cap, this->priv_raw_end(), 0u, this->priv_dummy_empty_proxy(), AllocVersion());
+   }
+
+   //Inserts n elements of insert_range_proxy before raw_pos in a new buffer of
+   //pref_cap elements. n can be zero, to only reallocate.
+   template <class InsertionProxy>
+   void priv_reallocate(size_type, size_type pref_cap, T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, version_1)
+   {
+      T * const new_buf = boost::movelib::to_raw_pointer(this->m_holder.allocate(pref_cap));
       #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
       ++this->num_alloc;
       #endif
-      //We will reuse insert code, so create a dummy input iterator
-      this->priv_insert_forward_range_new_allocation
-         ( boost::movelib::to_raw_pointer(p), new_cap, this->priv_raw_end(), 0, this->priv_dummy_empty_proxy());
+      this->priv_insert_forward_range_new_allocation(new_buf, pref_cap, raw_pos, n, insert_range_proxy);
    }
 
-   void priv_move_to_new_buffer(size_type new_cap, version_2)
+   //Inserts n elements of insert_range_proxy before raw_pos in a buffer of at least min_cap
+   //elements (pref_cap preferred): the current buffer expanded forward or backwards, or a
+   //new buffer. n can be zero, to only reallocate.
+   template <class InsertionProxy>
+   BOOST_CONTAINER_NOINLINE void priv_reallocate
+      (size_type min_cap, size_type pref_cap, T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, version_2)
    {
-      //There is not enough memory, allocate a new
-      //buffer or expand the old one.
-      bool same_buffer_start;
-      size_type real_cap = 0;
+      size_type real_cap = pref_cap;
       pointer reuse(this->m_holder.start());
-      pointer const ret(this->m_holder.allocation_command(allocate_new | expand_fwd | expand_bwd, new_cap, real_cap = new_cap, reuse));
+      pointer const ret (this->m_holder.allocation_command
+         (allocate_new | expand_fwd | expand_bwd, min_cap, real_cap, reuse));
 
-      //Check for forward expansion
-      same_buffer_start = reuse && this->m_holder.start() == ret;
-      if(same_buffer_start){
-         #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-         ++this->num_expand_fwd;
-         #endif
-         this->m_holder.capacity(real_cap);
-      }
-      else{ //If there is no forward expansion, move objects, we will reuse insertion code
-         T * const new_mem = boost::movelib::to_raw_pointer(ret);
-         T * const ins_pos = this->priv_raw_end();
-         if(reuse){   //Backwards (and possibly forward) expansion
+      //Buffer reallocated
+      if(reuse){
+         //Forward expansion, delay insertion
+         if(this->m_holder.start() == ret){
+            #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
+            ++this->num_expand_fwd;
+            #endif
+            this->m_holder.capacity(real_cap);
+            //Expand forward
+            this->priv_insert_forward_range_expand_forward
+               (raw_pos, n, insert_range_proxy, dtl::bool_<dtl::is_single_value_proxy<InsertionProxy>::value>());
+         }
+         //Backwards (and possibly forward) expansion
+         else{
             #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
             ++this->num_expand_bwd;
             #endif
             this->priv_insert_forward_range_expand_backwards
-               ( new_mem, real_cap, ins_pos, 0, this->priv_dummy_empty_proxy());
+               (boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
          }
-         else{ //New buffer
-            #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-            ++this->num_alloc;
-            #endif
-            this->priv_insert_forward_range_new_allocation
-               ( new_mem, real_cap, ins_pos, 0, this->priv_dummy_empty_proxy());
-         }
+      }
+      //New buffer
+      else{
+         #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
+         ++this->num_alloc;
+         #endif
+         this->priv_insert_forward_range_new_allocation
+            ( boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
       }
    }
 
@@ -3365,22 +3369,8 @@ private:
    inline void priv_shrink_to_fit(version_0) BOOST_NOEXCEPT_OR_NOTHROW
    {}
 
-   void priv_shrink_to_fit(version_1)
-   {
-      const size_type cp = this->m_holder.capacity();
-      if(cp){
-         const size_type sz = this->size();
-         if(!sz){
-            if(BOOST_LIKELY(!!this->m_holder.m_start))
-               this->m_holder.deallocate(this->m_holder.m_start, cp);
-            this->m_holder.m_start     = pointer();
-            this->m_holder.m_capacity  = 0;
-         }
-         else if(sz < cp){
-            this->priv_move_to_new_buffer(sz, alloc_version());
-         }
-      }
-   }
+   inline void priv_shrink_to_fit(version_1)
+   {  this->priv_shrink_to_fit_small(pointer(), 0u);  }
 
    void priv_shrink_to_fit(version_2) BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -3422,67 +3412,15 @@ private:
    #pragma warning (pop)
    #endif
 
-   template <class InsertionProxy>
+   template <class InsertionProxy, class AllocVersion>
    iterator priv_insert_forward_range_no_capacity
-      (T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, version_1)
+      (T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, AllocVersion)
    {
-      const size_type new_cap = this->m_holder.template next_capacity<growth_factor_type>(n);
-      //Pass the hint so that allocators can take advantage of this.
-      T * const new_buf = boost::movelib::to_raw_pointer(this->m_holder.allocate(new_cap));
-      #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-      ++this->num_alloc;
-      #endif
-      //Check if we have enough memory or try to expand current memory
       const size_type n_pos = static_cast<size_type>(raw_pos - this->priv_raw_begin());
-      this->priv_insert_forward_range_new_allocation(new_buf, new_cap, raw_pos, n, insert_range_proxy);
+      this->priv_reallocate
+         ( size_type(this->m_holder.m_size + n), this->m_holder.template next_capacity<growth_factor_type>(n)
+         , raw_pos, n, insert_range_proxy, AllocVersion());
       return iterator(this->m_holder.start() + difference_type(n_pos));
-   }
-
-   template <class InsertionProxy>
-   BOOST_CONTAINER_NOINLINE iterator priv_insert_forward_range_no_capacity
-      (T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, version_2)
-   {
-      //Check if we have enough memory or try to expand current memory
-      const size_type n_pos = size_type(raw_pos - this->priv_raw_begin());
-
-      //There is not enough memory, allocate a new
-      //buffer or expand the old one.
-      size_type real_cap = this->m_holder.template next_capacity<growth_factor_type>(n);
-      pointer reuse(this->m_holder.start());
-      pointer const ret (this->m_holder.allocation_command
-         (allocate_new | expand_fwd | expand_bwd, size_type(this->m_holder.m_size + n), real_cap, reuse));
-
-      //Buffer reallocated
-      if(reuse){
-         //Forward expansion, delay insertion
-         if(this->m_holder.start() == ret){
-            #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-            ++this->num_expand_fwd;
-            #endif
-            this->m_holder.capacity(real_cap);
-            //Expand forward
-            this->priv_insert_forward_range_expand_forward
-               (raw_pos, n, insert_range_proxy, dtl::bool_<dtl::is_single_value_proxy<InsertionProxy>::value>());
-         }
-         //Backwards (and possibly forward) expansion
-         else{
-            #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-            ++this->num_expand_bwd;
-            #endif
-            this->priv_insert_forward_range_expand_backwards
-               (boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
-         }
-      }
-      //New buffer
-      else{
-         #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
-         ++this->num_alloc;
-         #endif
-         this->priv_insert_forward_range_new_allocation
-            ( boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
-      }
-
-      return iterator(this->m_holder.start() + (difference_type)(n_pos));
    }
 
    template <class InsertionProxy>
@@ -3503,6 +3441,8 @@ private:
       }
    }
 
+   //version_0 constructs the new elements at the end without the insertion code, which
+   //needs move operations: a static_vector of non-movable elements can be resized
    template <class U>
    void priv_resize(const size_type new_size, const U &u, version_0)
    {
