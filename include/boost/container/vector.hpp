@@ -33,6 +33,7 @@
 #include <boost/container/detail/advanced_insert_int.hpp>
 #include <boost/container/detail/algorithm.hpp> //equal()
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/allocation_type.hpp>
 #include <boost/container/detail/copy_move_algo.hpp>
 #include <boost/container/detail/destroyers.hpp>
@@ -2274,21 +2275,12 @@ private:
    {
       BOOST_ASSERT(this->priv_in_range_or_end(pos));
       const size_type n_pos = size_type(pos - this->cbegin());
-      const size_type old_size = this->size();
       //Append the new elements and rotate them
-      BOOST_CONTAINER_TRY{
-         for(;first != last; ++first){
-            this->emplace_back(*first);
-         }
+      dtl::append_rollback<vector> rollback(*this);
+      for(;first != last; ++first){
+         this->emplace_back(*first);
       }
-      BOOST_CONTAINER_CATCH(...){
-         this->priv_destroy_last_n(size_type(this->size() - old_size));
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
-      T * const raw_beg = this->priv_raw_begin();
-      boost::movelib::rotate_gcd(raw_beg + n_pos, raw_beg + old_size, this->priv_raw_end());
-      return iterator(this->m_holder.start() + difference_type(n_pos));
+      return rollback.release_and_rotate(n_pos);
    }
 
    #if !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)

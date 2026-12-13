@@ -36,6 +36,7 @@
 #include <boost/container/options.hpp>
 // container/detail
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/allocation_type.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
@@ -1860,20 +1861,13 @@ class basic_string
       #endif
       )
    {
-      const size_type old_size = this->size();
       //Append the new characters after the old ones, then erase the old ones
-      BOOST_CONTAINER_TRY{
-         for ( ; first != last; ++first) {
-            this->push_back(*first);
-         }
+      dtl::append_rollback<basic_string> rollback(*this);
+      for ( ; first != last; ++first) {
+         this->push_back(*first);
       }
-      BOOST_CONTAINER_CATCH(...){
-         //No effects: erase the new characters
-         this->erase(this->begin() + difference_type(old_size), this->end());
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
-      this->erase(this->begin(), this->begin() + difference_type(old_size));
+      rollback.release();
+      this->erase(this->begin(), this->begin() + difference_type(rollback.old_size()));
       return *this;
    }
 
@@ -2029,21 +2023,12 @@ class basic_string
       )
    {
       const size_type n_pos = size_type(p - this->cbegin());
-      const size_type old_size = this->size();
       //Append the new characters and rotate them
-      BOOST_CONTAINER_TRY{
-         for ( ; first != last; ++first) {
-            this->push_back(*first);
-         }
+      dtl::append_rollback<basic_string> rollback(*this);
+      for ( ; first != last; ++first) {
+         this->push_back(*first);
       }
-      BOOST_CONTAINER_CATCH(...){
-         this->erase(this->begin() + difference_type(old_size), this->end());
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
-      boost::movelib::rotate_gcd
-         (this->begin() + difference_type(n_pos), this->begin() + difference_type(old_size), this->end());
-      return this->begin() + difference_type(n_pos);
+      return rollback.release_and_rotate(n_pos);
    }
 
    #if !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)

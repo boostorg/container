@@ -40,6 +40,7 @@
 #include <boost/container/detail/min_max.hpp>
 #include <boost/container/detail/next_capacity.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/advanced_insert_int.hpp>
 #include <boost/container/detail/addressof.hpp>
 
@@ -2208,25 +2209,13 @@ class devector
       )
    {
       const size_type insert_index = static_cast<size_type>(position - this->cbegin());
-      const size_type old_size = static_cast<size_type>(this->size());
 
       //Append the new elements, then rotate them to the position
-      BOOST_CONTAINER_TRY{
-         for (; first != last; ++first) {
-            this->emplace_back(*first);
-         }
+      dtl::append_rollback<devector> rollback(*this);
+      for (; first != last; ++first) {
+         this->emplace_back(*first);
       }
-      BOOST_CONTAINER_CATCH(...){
-         //No effects: destroy the new elements at the back
-         while (this->size() > old_size) {
-            this->pop_back();
-         }
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
-      iterator rit (this->begin() + difference_type(insert_index));
-      boost::movelib::rotate_gcd(rit, this->begin() + difference_type(old_size), this->end());
-      return rit;
+      return rollback.release_and_rotate(insert_index);
    }
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
