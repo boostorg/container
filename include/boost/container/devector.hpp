@@ -710,8 +710,7 @@ class devector
    devector(size_type n, const T& value, const allocator_type& a = allocator_type())
       : alloc_holder_t(a)
    {
-      this->priv_reserve(n, 0u, n);
-      construct_from_range(cvalue_iterator(value, n), cvalue_iterator());
+      this->priv_construct_from_range(cvalue_iterator(value, n), cvalue_iterator(), n);
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -775,9 +774,7 @@ class devector
       )
       : alloc_holder_t(a)
    {
-      const size_type n = boost::container::iterator_udistance(first, last);
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(first, last);
+      this->priv_construct_from_range(first, last, boost::container::iterator_udistance(first, last));
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -799,9 +796,7 @@ class devector
    devector(const devector& x)
       : alloc_holder_t(allocator_traits_type::select_on_container_copy_construction(static_cast<const allocator_type&>(x)))
    {
-      const size_type n = x.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(x.begin(), x.end());
+      this->priv_construct_from_range(x.begin(), x.end(), x.size());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -821,9 +816,7 @@ class devector
    devector(const devector& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type)& a)
       : alloc_holder_t(a)
    {
-      const size_type n = x.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(x.begin(), x.end());
+      this->priv_construct_from_range(x.begin(), x.end(), x.size());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -846,10 +839,7 @@ class devector
       #ifdef BOOST_CONTAINER_DEVECTOR_ALLOC_STATS
       this->m_capacity_alloc_count = 0;
       #endif
-      rhs.m_buffer = pointer();
-      rhs.set_front_idx(0u);
-      rhs.set_back_idx(0u);
-      rhs.set_capacity(0u);
+      rhs.priv_reset();
       BOOST_ASSERT(      invariants_ok());
       BOOST_ASSERT(rhs.invariants_ok());
    }
@@ -873,21 +863,12 @@ class devector
    {
       if (allocator_traits_type::is_always_equal::value || static_cast<allocator_type&>(*this) == static_cast<allocator_type&>(rhs)) {
          //Equal allocators: take the buffer of rhs
-         this->m_buffer = rhs.m_buffer;
-         this->set_front_idx(rhs.m_front_idx);
-         this->set_back_idx(rhs.m_back_idx);
-         this->set_capacity(rhs.m_capacity);
-         rhs.m_capacity = 0u;
-         rhs.m_buffer = pointer();
-         rhs.m_front_idx = 0;
-         rhs.m_back_idx = 0;
+         this->priv_steal(rhs);
       }
-      else if (const size_type n = rhs.size()) {
-         //Unequal allocators, we can take rhs's so we need to allocate
-         this->m_buffer = this->allocate(n);
-         this->set_capacity(n);
-         this->set_back_idx(n);
-         this->construct_from_range(boost::make_move_iterator(rhs.begin()), boost::make_move_iterator(rhs.end()));
+      else {
+         //Unequal allocators: allocate and move the elements
+         this->priv_construct_from_range
+            (boost::make_move_iterator(rhs.begin()), boost::make_move_iterator(rhs.end()), rhs.size());
       }
       BOOST_ASSERT(      invariants_ok());
       BOOST_ASSERT(rhs.invariants_ok());
@@ -900,9 +881,7 @@ class devector
    devector(const std::initializer_list<T>& il, const allocator_type& a = allocator_type())
       : alloc_holder_t(a)
    {
-      const size_type n = il.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(il.begin(), il.end());
+      this->priv_construct_from_range(il.begin(), il.end(), il.size());
       BOOST_ASSERT(invariants_ok());
    }
    #endif
@@ -957,25 +936,12 @@ class devector
             this->clear();
             this->deallocate_buffer();
             //Leave a valid empty devector in case the copy below throws
-            this->m_capacity = 0u;
-            this->m_buffer = pointer();
-            this->m_front_idx = 0u;
-            this->set_back_idx(0u);
+            this->priv_reset();
          }
-         dtl::bool_<do_propagate> flag;
-         dtl::assign_alloc(this_alloc, other_alloc, flag);
+         dtl::assign_alloc(this_alloc, other_alloc, dtl::bool_<true>());
       }
 
-      size_type n = x.size();
-      if (this->m_capacity >= n) {
-         this->overwrite_buffer(x.begin(), x.end());
-      }
-      else {
-         this->allocate_and_copy_range(x.begin(), x.end());
-      }
-
-      BOOST_ASSERT(invariants_ok());
-
+      this->assign(x.begin(), x.end());
       return *this;
    }
 
@@ -2502,16 +2468,7 @@ class devector
       dtl::bool_<allocator_traits_type::
          propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
-
-      this->m_capacity = x.m_capacity;
-      this->m_buffer = x.m_buffer;
-      this->m_front_idx = x.m_front_idx;
-      this->m_back_idx = x.m_back_idx;
-
-      // leave x in valid state
-      x.m_capacity = 0u;
-      x.m_buffer = pointer();
-      x.m_back_idx = x.m_front_idx = 0;
+      this->priv_steal(x);
    }
 
    void priv_move_assign(BOOST_RV_REF(devector) x, dtl::bool_<false> /*steal_resources*/)
@@ -2522,22 +2479,29 @@ class devector
          this->priv_move_assign(boost::move(x), dtl::true_());
       }
       else {
-         // We can't steal memory.
-         move_iterator<iterator> xbegin = boost::make_move_iterator(x.begin());
-         move_iterator<iterator> xend = boost::make_move_iterator(x.end());
-
-         //Move allocator if needed
-         dtl::bool_<allocator_traits_type::
-            propagate_on_container_move_assignment::value> flag;
-         dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
-
-         if (this->m_capacity >= x.size()) {
-            this->overwrite_buffer(xbegin, xend);
-         }
-         else {
-            this->allocate_and_copy_range(xbegin, xend);
-         }
+         //The allocator is not propagated (else this overload is not called)
+         //and it is different: move the elements
+         this->assign(boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
       }
+   }
+
+   //Takes the buffer of x and leaves x empty. The buffer of *this must be deallocated.
+   void priv_steal(devector &x) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      this->m_buffer = x.m_buffer;
+      this->set_front_idx(x.m_front_idx);
+      this->set_back_idx(x.m_back_idx);
+      this->set_capacity(x.m_capacity);
+      x.priv_reset();
+   }
+
+   //Makes *this empty without a buffer. The buffer must be deallocated.
+   void priv_reset() BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      this->m_buffer = pointer();
+      this->set_front_idx(0u);
+      this->set_back_idx(0u);
+      this->set_capacity(0u);
    }
 
    using base_t::pos_to_index;
@@ -2740,24 +2704,10 @@ class devector
    void resize_back_slow_path(size_type, size_type n, InsertionProxy proxy)
    {  this->insert_range_slow_path(this->cend(), n, proxy);  }
 
+   //Moves the elements to a new buffer of new_capacity elements, starting at buffer_offset
    void reallocate_at(size_type new_capacity, size_type buffer_offset)
    {
-      pointer new_buffer = allocate(new_capacity);
-      {
-         allocator_type &al = static_cast<allocator_type&>(*this);
-         allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
-         boost::container::uninitialized_move_alloc(al, this->begin(), this->end(), new_buffer + buffer_offset);
-         new_buffer_guard.release();
-      }
-      this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
-      this->deallocate_buffer();
-
-      this->m_buffer = new_buffer;
-      //Safe cast, allocate() will handle stored_size_type overflow
-      this->set_capacity(new_capacity);
-      this->set_back_idx(size_type(this->m_back_idx - this->m_front_idx) + buffer_offset);
-      this->set_front_idx(buffer_offset);
-
+      this->priv_relocate_with_gap(this->allocate(new_capacity), new_capacity, buffer_offset, this->size(), 0u);
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -2916,9 +2866,12 @@ class devector
    }
 
 
+   //Allocates a buffer of n elements and constructs [b, e), of n elements, in it.
+   //Used by the constructors: the buffer is deallocated if a construction throws.
    template <typename Iterator>
-   void construct_from_range(Iterator b, Iterator e)
+   void priv_construct_from_range(Iterator b, Iterator e, size_type n)
    {
+      this->priv_reserve(n, 0u, n);
       allocation_guard buffer_guard(this->m_buffer, static_cast<allocator_type&>(*this), this->m_capacity);
       boost::container::uninitialized_copy_alloc(static_cast<allocator_type&>(*this), b, e, this->m_buffer);
       buffer_guard.release();
