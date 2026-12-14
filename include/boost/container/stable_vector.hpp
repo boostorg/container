@@ -655,6 +655,21 @@ class stable_vector
 
    class push_back_rollback;
    friend class push_back_rollback;
+
+   typedef value_init_construct_iterator<value_type>     value_init_iterator;
+   typedef default_init_construct_iterator<value_type>   default_init_iterator;
+   typedef constant_iterator<value_type>                 cvalue_iterator;
+
+   //Constructor body: inserts [first, last) in the empty container. If it throws,
+   //the elements and the node pool are freed before the exception leaves the constructor.
+   template<class InpIt>
+   void priv_construct_at_end(InpIt first, InpIt last)
+   {
+      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
+      this->insert(this->cend(), first, last);
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      cod.release();
+   }
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -696,10 +711,7 @@ class stable_vector
    explicit stable_vector(size_type n)
       : internal_data(), index()
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(value_init_iterator(n), value_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector
@@ -714,10 +726,7 @@ class stable_vector
    stable_vector(size_type n, default_init_t)
       : internal_data(), index()
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n, default_init);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(default_init_iterator(n), default_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -730,10 +739,7 @@ class stable_vector
    explicit stable_vector(size_type n, const allocator_type &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(value_init_iterator(n), value_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -748,10 +754,7 @@ class stable_vector
    stable_vector(size_type n, default_init_t, const allocator_type &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n, default_init);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(default_init_iterator(n), default_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -764,10 +767,7 @@ class stable_vector
    stable_vector(size_type n, const T& t, const allocator_type& al = allocator_type())
       : internal_data(al), index(al)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), n, t);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(cvalue_iterator(t, n), cvalue_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -785,10 +785,7 @@ class stable_vector
       )
       : internal_data(al), index(al)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), first, last);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(first, last);
    }
 
    //! <b>Effects</b>: Copy constructs a stable_vector.
@@ -802,10 +799,7 @@ class stable_vector
       , index(allocator_traits<allocator_type>::
          select_on_container_copy_construction(x.index.get_stored_allocator()))
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), x.begin(), x.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(x.begin(), x.end());
    }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -819,10 +813,7 @@ class stable_vector
    stable_vector(std::initializer_list<value_type> il, const allocator_type& l = allocator_type())
       : internal_data(l), index(l)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      insert(cend(), il.begin(), il.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(il.begin(), il.end());
    }
 #endif
 
@@ -845,10 +836,7 @@ class stable_vector
    stable_vector(const stable_vector& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), x.begin(), x.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(x.begin(), x.end());
    }
 
    //! <b>Effects</b>: Move constructor using the specified allocator.
@@ -867,10 +855,7 @@ class stable_vector
          this->priv_swap_members(x);
       }
       else{
-         stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-         this->insert(this->cend(), boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
-         BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-         cod.release();
+         this->priv_construct_at_end(boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
       }
    }
 
@@ -962,7 +947,6 @@ class stable_vector
    //! <b>Complexity</b>: Linear to n.
    inline void assign(size_type n, const T& t)
    {
-      typedef constant_iterator<value_type> cvalue_iterator;
       this->assign(cvalue_iterator(t, n), cvalue_iterator());
    }
 
@@ -1201,7 +1185,6 @@ class stable_vector
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    void resize(size_type n)
    {
-      typedef value_init_construct_iterator<value_type> value_init_iterator;
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(n > this->size())
          this->insert( this->cend()
@@ -1220,7 +1203,6 @@ class stable_vector
    //! <b>Note</b>: Non-standard extension
    void resize(size_type n, default_init_t)
    {
-      typedef default_init_construct_iterator<value_type> default_init_iterator;
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(n > this->size())
          this->insert(this->cend(), default_init_iterator(n - this->size()), default_init_iterator());
@@ -1680,7 +1662,6 @@ class stable_vector
    {
       BOOST_ASSERT(this->priv_in_range_or_end(p));
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      typedef constant_iterator<value_type> cvalue_iterator;
       return this->insert(p, cvalue_iterator(t, n), cvalue_iterator());
    }
 
