@@ -587,6 +587,52 @@ struct deque_members_holder<Allocator, StoredSizeType, true> : Allocator
    {}
 };
 
+//Deallocates the nodes [first, last) of a deque map when destroyed, unless release() is called.
+//If Enabled is false, the specialization does nothing.
+template<class DequeBase, bool Enabled = true>
+class scoped_deque_nodes_deallocator
+{
+   typedef typename DequeBase::ptr_alloc_ptr ptr_alloc_ptr;
+
+   public:
+   scoped_deque_nodes_deallocator(DequeBase &d, ptr_alloc_ptr first, ptr_alloc_ptr last) BOOST_NOEXCEPT_OR_NOTHROW
+      : m_d(d), m_first(first), m_last(last)
+   {}
+
+   ~scoped_deque_nodes_deallocator()
+   {  m_d.prot_deallocate_nodes(m_first, m_last);  }
+
+   void add_node() BOOST_NOEXCEPT_OR_NOTHROW
+   {  ++m_last;  }
+
+   void release() BOOST_NOEXCEPT_OR_NOTHROW
+   {  m_last = m_first;  }
+
+   private:
+   scoped_deque_nodes_deallocator(const scoped_deque_nodes_deallocator &);
+   scoped_deque_nodes_deallocator &operator=(const scoped_deque_nodes_deallocator &);
+
+   DequeBase &m_d;
+   ptr_alloc_ptr m_first;
+   ptr_alloc_ptr m_last;
+};
+
+template<class DequeBase>
+class scoped_deque_nodes_deallocator<DequeBase, false>
+{
+   typedef typename DequeBase::ptr_alloc_ptr ptr_alloc_ptr;
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE scoped_deque_nodes_deallocator(DequeBase &, ptr_alloc_ptr, ptr_alloc_ptr) BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE void add_node() BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+};
+
 ////////////////////////////////////////////////////////////////////////////
 //
 //                            deque_base
@@ -997,7 +1043,7 @@ class deque_base
 
    void prot_allocate_nodes(ptr_alloc_ptr start, size_type n)
    {
-      scoped_nodes_deallocator rollback(*this, start, start);
+      scoped_deque_nodes_deallocator<deque_base> rollback(*this, start, start);
       for (size_type i = 0; i < n; ++i){
          start[difference_type(i)] = this->prot_allocate_node();
          rollback.add_node();
@@ -1034,48 +1080,10 @@ class deque_base
          this->prot_deallocate_nodes(nstart, nfinish);
    }
 
-   //Deallocates the nodes [first, last) when destroyed, unless release() is called.
-   class scoped_nodes_deallocator
-   {
-      public:
-      scoped_nodes_deallocator(deque_base &d, ptr_alloc_ptr first, ptr_alloc_ptr last) BOOST_NOEXCEPT_OR_NOTHROW
-         : m_d(d), m_first(first), m_last(last)
-      {}
-
-      ~scoped_nodes_deallocator()
-      {  m_d.prot_deallocate_nodes(m_first, m_last);  }
-
-      void add_node() BOOST_NOEXCEPT_OR_NOTHROW
-      {  ++m_last;  }
-
-      void release() BOOST_NOEXCEPT_OR_NOTHROW
-      {  m_last = m_first;  }
-
-      private:
-      scoped_nodes_deallocator(const scoped_nodes_deallocator &);
-      scoped_nodes_deallocator &operator=(const scoped_nodes_deallocator &);
-
-      deque_base &m_d;
-      ptr_alloc_ptr m_first;
-      ptr_alloc_ptr m_last;
-   };
-
-   class null_scoped_nodes_deallocator
-   {
-      public:
-      BOOST_CONTAINER_FORCEINLINE null_scoped_nodes_deallocator(deque_base &, ptr_alloc_ptr, ptr_alloc_ptr) BOOST_NOEXCEPT_OR_NOTHROW
-      {}
-
-      BOOST_CONTAINER_FORCEINLINE void add_node() BOOST_NOEXCEPT_OR_NOTHROW
-      {}
-
-      BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
-      {}
-   };
+   template<class, bool> friend class scoped_deque_nodes_deallocator;
 
    //Nodes allocated for new elements: a reservable deque keeps them in the map on exception
-   typedef typename dtl::if_c
-      < is_reservable, null_scoped_nodes_deallocator, scoped_nodes_deallocator>::type new_nodes_rollback;
+   typedef scoped_deque_nodes_deallocator<deque_base, !is_reservable> new_nodes_rollback;
 
    void prot_deallocate_all_nodes()
    {
@@ -2418,10 +2426,6 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       this->emplace_front(::boost::forward<U>(u));
    }
 
-   //Destroys the n elements that start at an iterator, unless release() is called.
-   //Not selected with a type trait of value_type: value_type can be incomplete here.
-   typedef dtl::scoped_destructor_n<allocator_type, iterator> elements_rollback;
-
    typedef typename Base::new_nodes_rollback new_nodes_rollback;
 
    void prot_destroy_range(iterator start, iterator finish)
@@ -2494,7 +2498,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             new_nodes_rollback nodes_guard(*this, new_start.m_node, old_start.get_node());
             this->priv_segmented_proxy_uninitialized_copy_n_and_update(mid_start, mid_count, proxy);
             //Destroys the new elements before their nodes are freed
-            elements_rollback elements_guard(mid_start, this->alloc(), mid_count);
+            dtl::scoped_destructor_n<allocator_type, iterator> elements_guard(mid_start, this->alloc(), mid_count);
             (void)(segmented_uninitialized_move_n<allocator_traits_type>)
                (this->alloc(), old_start, elemsbefore, new_start);
             elements_guard.release();
@@ -2535,7 +2539,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             (this->alloc(), pos, elemsafter, old_finish + difference_type(raw_gap));
          //Destroys the moved elements (the new elements constructed in
          //[old_finish, old_finish + raw_gap) are destroyed by the failed copy)
-         elements_rollback elements_guard(old_finish + difference_type(raw_gap), this->alloc(), elemsafter);
+         dtl::scoped_destructor_n<allocator_type, iterator> elements_guard(old_finish + difference_type(raw_gap), this->alloc(), elemsafter);
          this->priv_segmented_proxy_copy_n_and_update(pos, elemsafter, proxy);
          this->priv_segmented_proxy_uninitialized_copy_n_and_update(old_finish, raw_gap, proxy);
          elements_guard.release();
@@ -2578,7 +2582,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          index_pointer current_node = first.get_node();
          //Destroys the elements constructed in the complete chunks (the proxy destroys
          //the elements of a chunk that throws)
-         elements_rollback rollback(first, this->alloc(), 0u);
+         dtl::scoped_destructor_n<allocator_type, iterator> rollback(first, this->alloc(), 0u);
 
          const pointer cur = first.get_cur();
          const size_type block = size_type(block_size - size_type(cur - *current_node));

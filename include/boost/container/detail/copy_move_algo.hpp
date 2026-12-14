@@ -951,17 +951,6 @@ template
 inline void move_assign_range_alloc_n( Allocator &a, I inp_start, std::size_t n_i, O out_start, std::size_t n_o )
 {  boost::container::copy_assign_range_alloc_n(a, boost::make_move_iterator(inp_start), n_i, out_start, n_o);  }
 
-template<class Allocator>
-struct array_destructor
-{
-   typedef typename ::boost::container::allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::if_c
-      <dtl::is_trivially_destructible<value_type>::value
-      ,dtl::null_scoped_destructor_range<Allocator>
-      ,dtl::scoped_destructor_range<Allocator>
-      >::type type;
-};
-
 template
    <typename Allocator
    ,typename F // F models ForwardIterator
@@ -977,7 +966,7 @@ void uninitialized_move_and_insert_alloc
    , std::size_t n
    , InsertionProxy insertion_proxy)
 {
-   typedef typename array_destructor<Allocator>::type array_destructor_t;
+   typedef dtl::scoped_destructor_range<Allocator> array_destructor_t;
 
    //Construct the new objects first: if this throws, the old buffer is not changed.
    //The new objects can also refer to old elements that are not yet moved.
@@ -1041,7 +1030,7 @@ typename dtl::disable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, vo
    BOOST_ASSERT(first != pos);
    BOOST_ASSERT(n != 0);
 
-   typedef typename array_destructor<Allocator>::type array_destructor_t;
+   typedef dtl::scoped_destructor_range<Allocator> array_destructor_t;
    const std::size_t elems_before = iterator_udistance(first, pos);
    if(elems_before >= n){
       //New elements can be just copied.
@@ -1111,7 +1100,7 @@ typename dtl::disable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, vo
    BOOST_ASSERT(last != pos);
    BOOST_ASSERT(n != 0);
 
-   typedef typename array_destructor<Allocator>::type array_destructor_t;
+   typedef dtl::scoped_destructor_range<Allocator> array_destructor_t;
    const std::size_t elems_after = iterator_udistance(pos, last);
    if(elems_after >= n){
       //New elements can be just copied.
@@ -1179,11 +1168,7 @@ void expand_backward_forward_and_insert_alloc_move_backward
    BOOST_STATIC_CONSTEXPR bool trivial_dctr_after_move = has_trivial_destructor_after_move<value_type>::value;
    BOOST_STATIC_CONSTEXPR bool trivial_dctr = dtl::is_trivially_destructible<value_type>::value;
 
-   typedef typename dtl::if_c
-      <trivial_dctr
-      , dtl::null_scoped_destructor_n<Allocator, B>
-      , dtl::scoped_destructor_n<Allocator, B>
-      >::type   array_destructor_t;
+   typedef dtl::scoped_destructor_n<Allocator, B> array_destructor_t;
 
    //n can be zero to just expand capacity
    B old_finish = make_iterator_uadvance(old_start, old_size);
@@ -1477,13 +1462,8 @@ inline void expand_backward_forward_and_insert_alloc_move_forward
    typedef std::size_t size_type;
    typedef typename allocator_traits<Allocator>::value_type value_type;
    BOOST_STATIC_CONSTEXPR bool trivial_dctr_after_move = has_trivial_destructor_after_move<value_type>::value;
-   BOOST_STATIC_CONSTEXPR bool trivial_dctr = dtl::is_trivially_destructible<value_type>::value;
 
-   typedef typename dtl::if_c
-      <trivial_dctr
-      , dtl::null_scoped_destructor_n<Allocator, B>
-      , dtl::scoped_destructor_n<Allocator, B>
-      >::type   array_destructor_t;
+   typedef dtl::scoped_destructor_n<Allocator, B> array_destructor_t;
 
    //n can be zero to just expand capacity
 

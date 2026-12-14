@@ -348,11 +348,7 @@ struct vector_value_traits
    typedef vector_value_traits_base<typename Allocator::value_type> base_t;
    //This is the anti-exception array destructor
    //to deallocate values already constructed
-   typedef typename dtl::if_c
-      <base_t::trivial_dctr
-      ,dtl::null_scoped_destructor_n<Allocator>
-      ,dtl::scoped_destructor_n<Allocator>
-      >::type   ArrayDestructor;
+   typedef dtl::scoped_destructor_n<Allocator> ArrayDestructor;
    //This is the anti-exception array deallocator
    typedef dtl::scoped_array_deallocator<Allocator> ArrayDeallocator;
 };

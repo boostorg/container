@@ -23,6 +23,7 @@
 
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/detail/version_type.hpp>
+#include <boost/container/detail/type_traits.hpp>
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <boost/move/algo/detail/rotate.hpp>
@@ -77,25 +78,6 @@ struct scoped_deallocator
    {  m_ptr = pointer(); }
 };
 
-template <class Allocator>
-struct null_scoped_deallocator
-{
-   typedef boost::container::allocator_traits<Allocator> AllocTraits;
-   typedef typename AllocTraits::pointer    pointer;
-
-   null_scoped_deallocator(pointer, Allocator&, std::size_t)
-   {}
-
-   void release()
-   {}
-
-   pointer get() const
-   {  return pointer();  }
-
-   void set(const pointer &)
-   {}
-};
-
 //!A deleter for scoped_ptr that deallocates the memory
 //!allocated for an array of objects using a STL allocator.
 template <class Allocator>
@@ -118,19 +100,6 @@ struct scoped_array_deallocator
    pointer     m_ptr;
    Allocator&  m_alloc;
    std::size_t m_length;
-};
-
-template <class Allocator>
-struct null_scoped_array_deallocator
-{
-   typedef boost::container::allocator_traits<Allocator> AllocTraits;
-   typedef typename AllocTraits::pointer    pointer;
-
-   null_scoped_array_deallocator(pointer, Allocator&, std::size_t)
-   {}
-
-   void release()
-   {}
 };
 
 template <class Allocator>
@@ -169,9 +138,13 @@ struct scoped_node_destroy_deallocator
 };
 
 
-//!A deleter for scoped_ptr that destroys
-//!an object using a STL allocator.
-template <class Allocator, class Ptr = typename allocator_traits<Allocator>::pointer>
+//!Destroys n objects that start at p when destroyed, unless release() is called.
+//!Ptr can be a pointer or an iterator of a non-contiguous range (e.g. deque).
+//!If value_type is trivially destructible, the specialization does nothing.
+template < class Allocator
+         , class Ptr = typename allocator_traits<Allocator>::pointer
+         , bool TrivialDtor = dtl::is_trivially_destructible
+            <typename allocator_traits<Allocator>::value_type>::value>
 struct scoped_destructor_n
 {
    typedef boost::container::allocator_traits<Allocator> AllocTraits;
@@ -197,7 +170,6 @@ struct scoped_destructor_n
    inline void set_size(std::size_t sz)
    {  m_n = sz;   }
 
-   //Ptr can be a pointer or an iterator of a non-contiguous range (e.g. deque)
    ~scoped_destructor_n()
    {
       while(m_n){
@@ -213,15 +185,12 @@ struct scoped_destructor_n
    Allocator& m_a;
 };
 
-//!A deleter for scoped_ptr that destroys
-//!an object using a STL allocator.
-template <class Allocator, class Ptr = typename allocator_traits<Allocator>::pointer>
-struct null_scoped_destructor_n
+template <class Allocator, class Ptr>
+struct scoped_destructor_n<Allocator, Ptr, true>
 {
-   typedef boost::container::allocator_traits<Allocator> AllocTraits;
    typedef Ptr pointer;
 
-   inline null_scoped_destructor_n(Ptr, Allocator&, std::size_t)
+   inline scoped_destructor_n(Ptr, Allocator&, std::size_t)
    {}
 
    inline void increment_size(std::size_t)
@@ -241,9 +210,11 @@ struct null_scoped_destructor_n
 };
 
 
-//!A deleter for scoped_ptr that destroys
-//!an object using a STL allocator.
-template <class Allocator>
+//!Destroys the objects of [p, e) when destroyed, unless release() is called.
+//!If value_type is trivially destructible, the specialization does nothing.
+template < class Allocator
+         , bool TrivialDtor = dtl::is_trivially_destructible
+            <typename allocator_traits<Allocator>::value_type>::value>
 struct scoped_destructor_range
 {
    typedef boost::container::allocator_traits<Allocator> AllocTraits;
@@ -281,15 +252,12 @@ struct scoped_destructor_range
    Allocator & m_a;
 };
 
-//!A deleter for scoped_ptr that destroys
-//!an object using a STL allocator.
 template <class Allocator>
-struct null_scoped_destructor_range
+struct scoped_destructor_range<Allocator, true>
 {
-   typedef boost::container::allocator_traits<Allocator> AllocTraits;
-   typedef typename AllocTraits::pointer pointer;
+   typedef typename allocator_traits<Allocator>::pointer pointer;
 
-   inline null_scoped_destructor_range(pointer, pointer, Allocator&)
+   inline scoped_destructor_range(pointer, pointer, Allocator&)
    {}
 
    inline void release()

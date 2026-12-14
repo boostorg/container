@@ -2817,7 +2817,7 @@ class devector
    BOOST_CONTAINER_NOINLINE void priv_relocate_with_gap
       (pointer new_buffer, size_type new_capacity, size_type new_front_index, size_type index, size_type n)
    {
-      typedef typename array_destructor<allocator_type>::type array_destructor_t;
+      typedef dtl::scoped_destructor_range<allocator_type> array_destructor_t;
       allocator_type &al = static_cast<allocator_type&>(*this);
       allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
       size_type const old_size = this->size();
