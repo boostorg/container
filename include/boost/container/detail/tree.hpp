@@ -721,14 +721,7 @@ class tree
    tree& operator=(BOOST_COPY_ASSIGN_REF(tree) x)
    {
       if (BOOST_LIKELY(this != &x)) {
-         NodeAlloc &this_alloc     = this->get_stored_allocator();
-         const NodeAlloc &x_alloc  = x.get_stored_allocator();
-         dtl::bool_<allocator_traits<NodeAlloc>::
-            propagate_on_container_copy_assignment::value> flag;
-         if(flag && this_alloc != x_alloc){
-            this->clear();
-         }
-         this->AllocHolder::copy_assign_alloc(x);
+         this->AllocHolder::copy_assign_alloc_and_clear(x);
          //Transfer all the nodes to a temporary tree
          //If anything goes wrong, all the nodes will be destroyed
          //automatically

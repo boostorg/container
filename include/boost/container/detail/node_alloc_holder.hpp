@@ -24,9 +24,11 @@
 
 // container
 #include <boost/container/allocator_traits.hpp>
+#include <boost/container/throw_exception.hpp>
 // container/detail
 #include <boost/container/detail/addressof.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/compare_functors.hpp>
 #include <boost/container/detail/allocator_version_traits.hpp>
 #include <boost/container/detail/construct_in_place.hpp>
 #include <boost/container/detail/destroyers.hpp>
@@ -360,6 +362,69 @@ struct node_alloc_holder
       dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc( static_cast<NodeAlloc &>(*this)
                      , static_cast<NodeAlloc &>(x), flag);
+   }
+
+   //First step of a copy assignment: copies the allocator of x if it propagates.
+   //If the new allocator is not equal, the nodes are destroyed first,
+   //because only the old allocator can deallocate them.
+   void copy_assign_alloc_and_clear(const node_alloc_holder &x)
+   {
+      const bool propagate = allocator_traits_type::propagate_on_container_copy_assignment::value;
+      if(propagate && this->node_alloc() != x.node_alloc()){
+         this->clear(alloc_version());
+      }
+      this->copy_assign_alloc(x);
+   }
+
+   //Move assignment when the nodes of x can be used by *this: destroys the
+   //nodes of *this, moves the allocator if it propagates and takes the nodes of x.
+   void move_assign_steal(node_alloc_holder &x)
+   {
+      this->clear(alloc_version());
+      this->move_assign_alloc(x);
+      this->icont() = boost::move(x.icont());
+   }
+
+   //Helpers for the sequence containers (list and slist).
+
+   //Returns true if n elements can be added without exceeding max_size().
+   bool can_add(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return n <= size_type(this->max_size() - this->icont().size());  }
+
+   template <class ValuePred>
+   size_type remove_and_destroy_if(ValuePred pred)
+   {
+      typedef value_to_node_compare<Node, ValuePred> node_pred_t;
+      return this->icont().remove_and_dispose_if(node_pred_t(pred), Destroyer(this->node_alloc()));
+   }
+
+   template <class ValuePred>
+   size_type unique_and_destroy(ValuePred pred)
+   {
+      typedef value_to_node_compare<Node, ValuePred> node_pred_t;
+      return this->icont().unique_and_dispose(node_pred_t(pred), Destroyer(this->node_alloc()));
+   }
+
+   template <class ValueCompare>
+   void merge_nodes(node_alloc_holder &x, ValueCompare comp, const char *max_size_msg)
+   {
+      //Boost.Intrusive merge has no effect if &x == this
+      BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      if(this != &x && !this->can_add(x.icont().size())){
+         boost::container::throw_length_error(max_size_msg);
+      }
+      typedef value_to_node_compare<Node, ValueCompare> node_comp_t;
+      this->icont().merge(x.icont(), node_comp_t(comp));
+   }
+
+   template <class ValueCompare>
+   void sort_nodes(ValueCompare comp)
+   {
+      //Nothing to do if the container has less than two elements
+      if (this->icont().size() < 2)
+         return;
+      typedef value_to_node_compare<Node, ValueCompare> node_comp_t;
+      this->icont().sort(node_comp_t(comp));
    }
 
    inline ~node_alloc_holder()

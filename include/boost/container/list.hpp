@@ -325,14 +325,7 @@ class list
    list& operator=(BOOST_COPY_ASSIGN_REF(list) x)
    {
       if (BOOST_LIKELY(this != &x)) {
-         NodeAlloc &this_alloc     = this->node_alloc();
-         const NodeAlloc &x_alloc  = x.node_alloc();
-         dtl::bool_<allocator_traits_type::
-            propagate_on_container_copy_assignment::value> flag;
-         if(flag && this_alloc != x_alloc){
-            this->clear();
-         }
-         this->AllocHolder::copy_assign_alloc(x);
+         this->AllocHolder::copy_assign_alloc_and_clear(x);
          this->assign(x.begin(), x.end());
       }
       return *this;
@@ -1056,7 +1049,7 @@ class list
       BOOST_ASSERT((priv_is_linked)(p));
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      BOOST_ASSERT(this->priv_can_add(x.size()));
+      BOOST_ASSERT(this->AllocHolder::can_add(x.size()));
       this->icont().splice(p.get(), x.icont());
    }
 
@@ -1098,7 +1091,7 @@ class list
    {
       BOOST_ASSERT((priv_is_linked)(p));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      BOOST_ASSERT(this == &x || this->priv_can_add(1u));
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(1u));
       this->icont().splice(p.get(), x.icont(), i.get());
    }
 
@@ -1144,7 +1137,7 @@ class list
       BOOST_ASSERT(first == last || (first != x.cend() && x.priv_is_linked(first)));
       BOOST_ASSERT(first == last || x.priv_is_linked(last));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      BOOST_ASSERT(this == &x || this->priv_can_add(static_cast<size_type>(boost::container::iterator_udistance(first, last))));
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(static_cast<size_type>(boost::container::iterator_udistance(first, last))));
       this->icont().splice(p.get(), x.icont(), first.get(), last.get());
    }
 
@@ -1191,7 +1184,7 @@ class list
       BOOST_ASSERT(first == last || (first != x.cend() && x.priv_is_linked(first)));
       BOOST_ASSERT(first == last || x.priv_is_linked(last));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      BOOST_ASSERT(this == &x || this->priv_can_add(n));
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(n));
       this->icont().splice(p.get(), x.icont(), first.get(), last.get(), n);
    }
 
@@ -1240,10 +1233,7 @@ class list
    //!   and iterators to elements that are not removed remain valid.
    template <class Pred>
    size_type remove_if(Pred pred)
-   {
-      typedef value_to_node_compare<Node, Pred> value_to_node_compare_type;
-      return this->icont().remove_and_dispose_if(value_to_node_compare_type(pred), Destroyer(this->node_alloc()));
-   }
+   {  return this->AllocHolder::remove_and_destroy_if(pred);  }
 
    //! <b>Effects</b>: Removes adjacent duplicate elements or adjacent
    //!   elements that are equal from the list.
@@ -1272,10 +1262,7 @@ class list
    //!   and iterators to elements that are not removed remain valid.
    template <class BinaryPredicate>
    size_type unique(BinaryPredicate binary_pred)
-   {
-      typedef value_to_node_compare<Node, BinaryPredicate> value_to_node_compare_type;
-      return this->icont().unique_and_dispose(value_to_node_compare_type(binary_pred), Destroyer(this->node_alloc()));
-   }
+   {  return this->AllocHolder::unique_and_destroy(binary_pred);  }
 
    //! <b>Effects</b>: If x is *this, the function has no effect. Otherwise,
    //!   this function removes all of x's elements and inserts them
@@ -1325,15 +1312,7 @@ class list
    //! <b>Note</b>: Iterators and references to *this are not invalidated.
    template <class StrictWeakOrdering>
    void merge(list &x, const StrictWeakOrdering &comp)
-   {
-      //Boost.Intrusive merge has no effect if &x == this
-      BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      typedef value_to_node_compare<Node, StrictWeakOrdering> value_to_node_compare_type;
-      if(this != &x && !this->priv_can_add(x.size())){
-         throw_length_error("list::merge max_size() exceeded");
-      }
-      this->icont().merge(x.icont(), value_to_node_compare_type(comp));
-   }
+   {  this->AllocHolder::merge_nodes(x, comp, "list::merge max_size() exceeded");  }
 
    //! <b>Requires</b>: p must be a comparison function that induces a strict weak
    //!   ordering and both *this and x must be sorted according to that ordering
@@ -1378,13 +1357,7 @@ class list
    //!   is the list's size.
    template <class StrictWeakOrdering>
    void sort(StrictWeakOrdering comp)
-   {
-      // nothing if the list has length 0 or 1.
-      if (this->size() < 2)
-         return;
-      typedef value_to_node_compare<Node, StrictWeakOrdering> value_to_node_compare_type;
-      this->icont().sort(value_to_node_compare_type(comp));
-   }
+   {  this->AllocHolder::sort_nodes(comp);  }
 
    //! <b>Effects</b>: Reverses the order of elements in the list.
    //!
@@ -1453,12 +1426,7 @@ class list
 
    void priv_move_assign(BOOST_RV_REF(list) x, dtl::bool_<true> /*steal_resources*/)
    {
-      //Destroy objects but retain memory in case x reuses it in the future
-      this->clear();
-      //Move allocator if needed
-      this->AllocHolder::move_assign_alloc(x);
-      //Obtain resources
-      this->icont() = boost::move(x.icont());
+      this->AllocHolder::move_assign_steal(x);
    }
 
    void priv_move_assign(BOOST_RV_REF(list) x, dtl::bool_<false> /*steal_resources*/)
@@ -1472,15 +1440,6 @@ class list
          this->assign(boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
       }
    }
-
-   //Returns true if n elements can be added without exceeding max_size().
-   //If size_type is narrower than the address space, two lists with valid sizes
-   //can hold more elements than size_type can represent, and the size counter of
-   //the destination would wrap. Splice cannot throw and the standard does not
-   //specify this case, so for splice it is a precondition checked with an
-   //assertion. Merge can throw, so it throws length_error.
-   bool priv_can_add(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return n <= size_type(this->max_size() - this->size());  }
 
    static bool priv_is_linked(const_iterator const position)
    {
