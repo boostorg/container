@@ -41,90 +41,116 @@
 namespace boost {
 namespace container {
 
-template <class T>
-class constant_iterator
+//Base of the iterators that count the elements of a range with an integer:
+//the iterator position is the number of remaining elements. Derived is the
+//iterator class. This base gives the increment, decrement, comparison
+//and signed arithmetic operations.
+template <class Derived, class T>
+class counting_iterator_base
   : public ::boost::container::iterator
       <std::random_access_iterator_tag, T, std::ptrdiff_t, const T*, const T &>
 {
-   typedef  constant_iterator<T> this_type;
-
    public:
-   inline explicit constant_iterator(const T &ref, std::size_t range_size) BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_ptr(&ref), m_num(range_size){}
+   inline Derived& operator++() BOOST_NOEXCEPT_OR_NOTHROW
+   {  --m_num;   return this->derived();   }
 
-   //Constructors
-   inline constant_iterator() BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_ptr(0), m_num(0){}
-
-   inline constant_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
-   { increment();   return *this;   }
-
-   inline constant_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
+   inline Derived operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      constant_iterator result (*this);
-      increment();
+      Derived result (this->derived());
+      --m_num;
       return result;
    }
 
-   inline constant_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
-   { decrement();   return *this;   }
+   inline Derived& operator--() BOOST_NOEXCEPT_OR_NOTHROW
+   {  ++m_num;   return this->derived();   }
 
-   inline constant_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
+   inline Derived operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      constant_iterator result (*this);
-      decrement();
+      Derived result (this->derived());
+      ++m_num;
       return result;
    }
 
-   inline friend bool operator== (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.equal(i2); }
+   inline friend bool operator== (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return i.m_num == i2.m_num;  }
 
-   inline friend bool operator!= (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i == i2); }
+   inline friend bool operator!= (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return !(i == i2);  }
 
-   inline friend bool operator< (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.less(i2); }
+   inline friend bool operator< (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return i2.m_num < i.m_num;  }
 
-   inline friend bool operator> (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2 < i; }
+   inline friend bool operator> (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return i2 < i;  }
 
-   inline friend bool operator<= (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i > i2); }
+   inline friend bool operator<= (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return !(i > i2);  }
 
-   inline friend bool operator>= (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i < i2); }
+   inline friend bool operator>= (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return !(i < i2);  }
 
-   inline friend std::ptrdiff_t operator- (const constant_iterator& i, const constant_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2.distance_to(i); }
+   inline friend std::ptrdiff_t operator- (const Derived& i, const Derived& i2) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return std::ptrdiff_t(i2.m_num - i.m_num);  }
 
-   //Arithmetic signed
-   inline constant_iterator& operator+=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(off); return *this;   }
+   inline Derived& operator+=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
+   {  m_num = std::size_t(std::ptrdiff_t(m_num) - off);  return this->derived();  }
 
-   inline constant_iterator operator+(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
+   inline Derived operator+(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
    {
-      constant_iterator other(*this);
-      other.advance(off);
+      Derived other(this->derived());
+      other += off;
       return other;
    }
 
-   inline friend constant_iterator operator+(std::ptrdiff_t off, const constant_iterator& right) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return right + off; }
+   inline friend Derived operator+(std::ptrdiff_t off, const Derived& right) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return right + off;  }
 
-   inline constant_iterator& operator-=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(-off); return *this;   }
+   inline Derived& operator-=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *this += -off;  }
 
-   inline constant_iterator operator-(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
+   inline Derived operator-(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
    {  return *this + (-off);  }
 
+   protected:
+   inline explicit counting_iterator_base(std::size_t range_size) BOOST_NOEXCEPT_OR_NOTHROW
+      :  m_num(range_size){}
+
+   private:
+   inline Derived& derived() BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *static_cast<Derived*>(this);  }
+
+   inline const Derived& derived() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *static_cast<const Derived*>(this);  }
+
+   std::size_t m_num;
+};
+
+template <class T>
+class constant_iterator
+  : public counting_iterator_base<constant_iterator<T>, T>
+{
+   typedef counting_iterator_base<constant_iterator<T>, T> base_t;
+
+   public:
+   inline explicit constant_iterator(const T &ref, std::size_t range_size) BOOST_NOEXCEPT_OR_NOTHROW
+      :  base_t(range_size), m_ptr(&ref){}
+
+   inline constant_iterator() BOOST_NOEXCEPT_OR_NOTHROW
+      :  base_t(0u), m_ptr(0){}
+
+   using base_t::operator+=;
+   using base_t::operator+;
+   using base_t::operator-=;
+   using base_t::operator-;
+
    inline const T& operator[] (std::ptrdiff_t ) const BOOST_NOEXCEPT_OR_NOTHROW
-   { return dereference(); }
+   {  return *m_ptr;  }
 
    inline const T& operator*() const BOOST_NOEXCEPT_OR_NOTHROW
-   { return dereference(); }
+   {  return *m_ptr;  }
 
    inline const T* operator->() const BOOST_NOEXCEPT_OR_NOTHROW
-   { return &(dereference()); }
+   {  return m_ptr;  }
 
    //Arithmetic unsigned
    inline constant_iterator& operator+=(std::size_t off) BOOST_NOEXCEPT_OR_NOTHROW
@@ -143,109 +169,24 @@ class constant_iterator
    {  return *this - std::ptrdiff_t(off);  }
 
    inline const T& operator[] (std::size_t off) const BOOST_NOEXCEPT_OR_NOTHROW
-   { return (*this)[std::ptrdiff_t(off)]; }
+   {  return (*this)[std::ptrdiff_t(off)];  }
 
    private:
    const T *   m_ptr;
-   std::size_t m_num;
-
-   inline void increment() BOOST_NOEXCEPT_OR_NOTHROW
-   { --m_num; }
-
-   inline void decrement() BOOST_NOEXCEPT_OR_NOTHROW
-   { ++m_num; }
-
-   inline bool equal(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_num == other.m_num;   }
-
-   inline bool less(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return other.m_num < m_num;   }
-
-   inline const T & dereference() const BOOST_NOEXCEPT_OR_NOTHROW
-   { return *m_ptr; }
-
-   inline void advance(std::ptrdiff_t n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  m_num = std::size_t(std::ptrdiff_t(m_num) - n); }
-
-   inline std::ptrdiff_t distance_to(const this_type &other)const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return std::ptrdiff_t(m_num - other.m_num);   }
 };
 
 template <class T>
 class value_init_construct_iterator
-  : public ::boost::container::iterator
-      <std::random_access_iterator_tag, T, std::ptrdiff_t, const T*, const T &>
+  : public counting_iterator_base<value_init_construct_iterator<T>, T>
 {
-   typedef  value_init_construct_iterator<T> this_type;
+   typedef counting_iterator_base<value_init_construct_iterator<T>, T> base_t;
 
    public:
    inline explicit value_init_construct_iterator(std::size_t range_size) BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(range_size){}
+      :  base_t(range_size){}
 
-   //Constructors
    inline value_init_construct_iterator() BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(0){}
-
-   inline value_init_construct_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
-   { increment();   return *this;   }
-
-   inline value_init_construct_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      value_init_construct_iterator result (*this);
-      increment();
-      return result;
-   }
-
-   inline value_init_construct_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
-   { decrement();   return *this;   }
-
-   inline value_init_construct_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      value_init_construct_iterator result (*this);
-      decrement();
-      return result;
-   }
-
-   inline friend bool operator== (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.equal(i2); }
-
-   inline friend bool operator!= (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i == i2); }
-
-   inline friend bool operator< (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.less(i2); }
-
-   inline friend bool operator> (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2 < i; }
-
-   inline friend bool operator<= (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i > i2); }
-
-   inline friend bool operator>= (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i < i2); }
-
-   inline friend std::ptrdiff_t operator- (const value_init_construct_iterator& i, const value_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2.distance_to(i); }
-
-   //Arithmetic
-   inline value_init_construct_iterator& operator+=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(off); return *this;   }
-
-   inline value_init_construct_iterator operator+(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      value_init_construct_iterator other(*this);
-      other.advance(off);
-      return other;
-   }
-
-   inline friend value_init_construct_iterator operator+(std::ptrdiff_t off, const value_init_construct_iterator& right) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return right + off; }
-
-   inline value_init_construct_iterator& operator-=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(-off); return *this;   }
-
-   inline value_init_construct_iterator operator-(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return *this + (-off);  }
+      :  base_t(0u){}
 
    //This pseudo-iterator's dereference operations have no sense since value is not
    //constructed until ::boost::container::construct_in_place is called.
@@ -254,110 +195,20 @@ class value_init_construct_iterator
    //const T* operator->() const;
    inline const value_init_t& operator*() const BOOST_NOEXCEPT_OR_NOTHROW
    {  return value_init;  }
-
-   private:
-   std::size_t  m_num;
-
-   inline void increment() BOOST_NOEXCEPT_OR_NOTHROW
-   { --m_num; }
-
-   inline void decrement() BOOST_NOEXCEPT_OR_NOTHROW
-   { ++m_num; }
-
-   inline bool equal(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_num == other.m_num;   }
-
-   inline bool less(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return other.m_num < m_num;   }
-
-   inline const T & dereference() const
-   {
-      static T dummy;
-      return dummy;
-   }
-
-   inline void advance(std::ptrdiff_t n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  m_num = std::size_t(std::ptrdiff_t(m_num) - n); }
-
-   inline std::ptrdiff_t distance_to(const this_type &other)const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return std::ptrdiff_t(m_num - other.m_num);   }
 };
 
 template <class T>
 class default_init_construct_iterator
-  : public ::boost::container::iterator
-      <std::random_access_iterator_tag, T, std::ptrdiff_t, const T*, const T &>
+  : public counting_iterator_base<default_init_construct_iterator<T>, T>
 {
-   typedef  default_init_construct_iterator<T> this_type;
+   typedef counting_iterator_base<default_init_construct_iterator<T>, T> base_t;
 
    public:
    inline explicit default_init_construct_iterator(std::size_t range_size) BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(range_size){}
+      :  base_t(range_size){}
 
-   //Constructors
    inline default_init_construct_iterator() BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(0){}
-
-   inline default_init_construct_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
-   { increment();   return *this;   }
-
-   inline default_init_construct_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      default_init_construct_iterator result (*this);
-      increment();
-      return result;
-   }
-
-   inline default_init_construct_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
-   { decrement();   return *this;   }
-
-   inline default_init_construct_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      default_init_construct_iterator result (*this);
-      decrement();
-      return result;
-   }
-
-   inline friend bool operator== (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.equal(i2); }
-
-   inline friend bool operator!= (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i == i2); }
-
-   inline friend bool operator< (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.less(i2); }
-
-   inline friend bool operator> (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2 < i; }
-
-   inline friend bool operator<= (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i > i2); }
-
-   inline friend bool operator>= (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i < i2); }
-
-   inline friend std::ptrdiff_t operator- (const default_init_construct_iterator& i, const default_init_construct_iterator& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2.distance_to(i); }
-
-   //Arithmetic
-   inline default_init_construct_iterator& operator+=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(off); return *this;   }
-
-   inline default_init_construct_iterator operator+(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      default_init_construct_iterator other(*this);
-      other.advance(off);
-      return other;
-   }
-
-   inline friend default_init_construct_iterator operator+(std::ptrdiff_t off, const default_init_construct_iterator& right) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return right + off; }
-
-   inline default_init_construct_iterator& operator-=(std::ptrdiff_t off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(-off); return *this;   }
-
-   inline default_init_construct_iterator operator-(std::ptrdiff_t off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return *this + (-off);  }
+      :  base_t(0u){}
 
    //This pseudo-iterator's dereference operations have no sense since value is not
    //constructed until ::boost::container::construct_in_place is called.
@@ -365,111 +216,22 @@ class default_init_construct_iterator
    //const T& operator*() const;
    //const T& operator[](difference_type) const;
    //const T* operator->() const;
-
-   private:
-   std::size_t  m_num;
-
-   inline void increment() BOOST_NOEXCEPT_OR_NOTHROW
-   { --m_num; }
-
-   inline void decrement() BOOST_NOEXCEPT_OR_NOTHROW
-   { ++m_num; }
-
-   inline bool equal(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_num == other.m_num;   }
-
-   inline bool less(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return other.m_num < m_num;   }
-
-   inline const T & dereference() const
-   {
-      static T dummy;
-      return dummy;
-   }
-
-   inline void advance(std::ptrdiff_t n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  m_num = std::size_t(std::ptrdiff_t(m_num) - n); }
-
-   inline std::ptrdiff_t distance_to(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return std::ptrdiff_t(m_num - other.m_num);   }
 };
 
 
 template <class T, class EmplaceFunctor>
 class emplace_iterator
-  : public ::boost::container::iterator
-      <std::random_access_iterator_tag, T, std::ptrdiff_t, const T*, const T &>
+  : public counting_iterator_base<emplace_iterator<T, EmplaceFunctor>, T>
 {
-   typedef emplace_iterator this_type;
+   typedef counting_iterator_base<emplace_iterator<T, EmplaceFunctor>, T> base_t;
 
    public:
    typedef std::ptrdiff_t difference_type;
    inline explicit emplace_iterator(EmplaceFunctor&e) BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(1), m_pe(&e){}
+      :  base_t(1u), m_pe(&e){}
 
    inline emplace_iterator() BOOST_NOEXCEPT_OR_NOTHROW
-      :  m_num(0), m_pe(0){}
-
-   inline this_type& operator++() BOOST_NOEXCEPT_OR_NOTHROW
-   { increment();   return *this;   }
-
-   inline this_type operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      this_type result (*this);
-      increment();
-      return result;
-   }
-
-   inline this_type& operator--() BOOST_NOEXCEPT_OR_NOTHROW
-   { decrement();   return *this;   }
-
-   inline this_type operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      this_type result (*this);
-      decrement();
-      return result;
-   }
-
-   inline friend bool operator== (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.equal(i2); }
-
-   inline friend bool operator!= (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i == i2); }
-
-   inline friend bool operator< (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i.less(i2); }
-
-   inline friend bool operator> (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2 < i; }
-
-   inline friend bool operator<= (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i > i2); }
-
-   inline friend bool operator>= (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return !(i < i2); }
-
-   inline friend difference_type operator- (const this_type& i, const this_type& i2) BOOST_NOEXCEPT_OR_NOTHROW
-   { return i2.distance_to(i); }
-
-   //Arithmetic
-   inline this_type& operator+=(difference_type off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(off); return *this;   }
-
-   inline this_type operator+(difference_type off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {
-      this_type other(*this);
-      other.advance(off);
-      return other;
-   }
-
-   inline friend this_type operator+(difference_type off, const this_type& right) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return right + off; }
-
-   inline this_type& operator-=(difference_type off) BOOST_NOEXCEPT_OR_NOTHROW
-   {  this->advance(-off); return *this;   }
-
-   inline this_type operator-(difference_type off) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return *this + (-off);  }
+      :  base_t(0u), m_pe(0){}
 
    private:
    //This pseudo-iterator's dereference operations have no sense since value is not
@@ -489,32 +251,7 @@ class emplace_iterator
    {  (*m_pe)(dest);  }
 
    private:
-   std::size_t m_num;
    EmplaceFunctor *            m_pe;
-
-   inline void increment() BOOST_NOEXCEPT_OR_NOTHROW
-   { --m_num; }
-
-   inline void decrement() BOOST_NOEXCEPT_OR_NOTHROW
-   { ++m_num; }
-
-   inline bool equal(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_num == other.m_num;   }
-
-   inline bool less(const this_type &other) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return other.m_num < m_num;   }
-
-   inline const T & dereference() const
-   {
-      static T dummy;
-      return dummy;
-   }
-
-   inline void advance(difference_type n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  m_num = std::size_t(difference_type(m_num) - n); }
-
-   inline difference_type distance_to(const this_type &other)const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return difference_type(m_num - other.m_num);   }
 };
 
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
