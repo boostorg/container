@@ -26,7 +26,7 @@
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/detail/construct_in_place.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/memtransfer.hpp>
 
 // move

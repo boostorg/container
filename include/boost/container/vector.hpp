@@ -36,7 +36,6 @@
 #include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/allocation_type.hpp>
 #include <boost/container/detail/copy_move_algo.hpp>
-#include <boost/container/detail/destroyers.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>

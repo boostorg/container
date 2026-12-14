@@ -30,7 +30,7 @@
 // container/detail
 #include <boost/container/detail/algorithm.hpp> //algo_equal(), algo_lexicographical_compare
 #include <boost/container/detail/compare_functors.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/container/detail/node_alloc_holder.hpp>

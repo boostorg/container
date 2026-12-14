@@ -36,7 +36,7 @@
 #include <boost/container/new_allocator.hpp>        //default allocator when Allocator = void
 #include <boost/container/throw_exception.hpp>
 #include <boost/container/detail/addressof.hpp>     //dtl::addressof (avoids <memory>)
-#include <boost/container/detail/destroyers.hpp>    //dtl::scoped_array_deallocator
+#include <boost/container/detail/rollback_utils.hpp>    //dtl::scoped_array_deallocator
 #include <boost/container/detail/aligned_allocation.hpp> //portable (over)aligned nothrow alloc
 #include <boost/container/detail/std_fwd.hpp>       //forward declares std::allocator
 #include <boost/intrusive/pointer_traits.hpp>

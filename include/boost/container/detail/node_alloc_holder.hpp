@@ -31,7 +31,7 @@
 #include <boost/container/detail/compare_functors.hpp>
 #include <boost/container/detail/allocator_version_traits.hpp>
 #include <boost/container/detail/construct_in_place.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <boost/move/detail/launder.hpp>
 #include <boost/container/detail/mpl.hpp>

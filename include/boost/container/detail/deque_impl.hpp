@@ -30,6 +30,7 @@
 #include <boost/container/detail/advanced_insert_int.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
 #include <boost/container/detail/copy_move_algo.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/experimental/segmented_copy.hpp>
 #include <boost/container/experimental/segmented_copy_n.hpp>
 #include <boost/container/experimental/segmented_equal.hpp>
@@ -763,25 +764,18 @@ class deque_base
       //The end position must be representable in stored_size_type
       this->test_size_against_n_nodes(map_size);
 
-      this->members_.m_map = this->prot_allocate_map(map_size);
+      const ptr_alloc_ptr map = this->prot_allocate_map(map_size);
+      ptr_alloc_t palloc(this->alloc());
+      dtl::scoped_array_deallocator<ptr_alloc_t> map_guard(map, palloc, map_size);
+      BOOST_IF_CONSTEXPR(is_reservable){   //reservable implies all slots are allocated with nodes
+         this->prot_allocate_nodes(map, map_size);
+      }
+      else{  //Otherwise only create the nodes that will hold values
+         this->prot_allocate_nodes(map + difference_type(start_map_pos), num_nodes);
+      }
+      map_guard.release();
+      this->members_.m_map = map;
       this->members_.m_map_size = static_cast<stored_size_type>(map_size);
-
-
-      BOOST_CONTAINER_TRY {
-         BOOST_IF_CONSTEXPR(is_reservable){   //reservable implies all slots are allocated with nodes
-            this->prot_allocate_nodes(this->members_.m_map, map_size);
-         }
-         else{  //Otherwise only create the nodes that will hold values
-            this->prot_allocate_nodes(this->members_.m_map + difference_type(start_map_pos), num_nodes);
-         }
-      }
-      BOOST_CONTAINER_CATCH(...){
-         this->prot_deallocate_map(this->members_.m_map, this->members_.m_map_size);
-         this->members_.m_map = ptr_alloc_ptr();
-         this->members_.m_map_size = 0;
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
 
       this->members_.set_start_off(static_cast<stored_size_type>(start_map_pos*block_size));
       this->members_.m_finish_off = static_cast<stored_size_type>(members_.get_start_off() + num_elements);
@@ -826,14 +820,10 @@ class deque_base
       const ptr_alloc_ptr new_map = this->prot_allocate_map(new_map_size);
       const size_type new_nodes = size_type(new_map_size - old_map_size);
 
-      BOOST_CONTAINER_TRY {
-         this->prot_allocate_nodes(new_map + difference_type(old_map_size), new_nodes);
-      }
-      BOOST_CONTAINER_CATCH(...) {
-         this->prot_deallocate_map(new_map, new_map_size);
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
+      ptr_alloc_t palloc(this->alloc());
+      dtl::scoped_array_deallocator<ptr_alloc_t> map_guard(new_map, palloc, new_map_size);
+      this->prot_allocate_nodes(new_map + difference_type(old_map_size), new_nodes);
+      map_guard.release();
 
       boost::container::move_n(old_map, old_map_size, new_map);
       this->prot_deallocate_map(old_map, old_map_size);
@@ -922,14 +912,10 @@ class deque_base
 
          const size_type new_nodes = size_type(new_map_size - old_map_size);
 
-         BOOST_CONTAINER_TRY {
-            this->prot_allocate_nodes(new_map, new_nodes);
-         }
-         BOOST_CONTAINER_CATCH(...){
-            this->prot_deallocate_map(new_map, new_map_size);
-            BOOST_CONTAINER_RETHROW
-         }
-         BOOST_CONTAINER_CATCH_END
+         ptr_alloc_t palloc(this->alloc());
+         dtl::scoped_array_deallocator<ptr_alloc_t> map_guard(new_map, palloc, new_map_size);
+         this->prot_allocate_nodes(new_map, new_nodes);
+         map_guard.release();
 
          const ptr_alloc_ptr new_old_node_limit = new_map + difference_type(new_nodes);
 
@@ -1011,17 +997,12 @@ class deque_base
 
    void prot_allocate_nodes(ptr_alloc_ptr start, size_type n)
    {
-      size_type i = 0;
-      BOOST_CONTAINER_TRY {
-         for (; i < n; ++i)
-            start[difference_type(i)] = this->prot_allocate_node();
+      scoped_nodes_deallocator rollback(*this, start, start);
+      for (size_type i = 0; i < n; ++i){
+         start[difference_type(i)] = this->prot_allocate_node();
+         rollback.add_node();
       }
-      BOOST_CONTAINER_CATCH(...) {
-         for (size_type j = 0; j < i; ++j)
-            this->prot_deallocate_node(start[difference_type(j)]);
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
+      rollback.release();
    }
 
 
@@ -1052,6 +1033,49 @@ class deque_base
       BOOST_IF_CONSTEXPR(is_reservable)
          this->prot_deallocate_nodes(nstart, nfinish);
    }
+
+   //Deallocates the nodes [first, last) when destroyed, unless release() is called.
+   class scoped_nodes_deallocator
+   {
+      public:
+      scoped_nodes_deallocator(deque_base &d, ptr_alloc_ptr first, ptr_alloc_ptr last) BOOST_NOEXCEPT_OR_NOTHROW
+         : m_d(d), m_first(first), m_last(last)
+      {}
+
+      ~scoped_nodes_deallocator()
+      {  m_d.prot_deallocate_nodes(m_first, m_last);  }
+
+      void add_node() BOOST_NOEXCEPT_OR_NOTHROW
+      {  ++m_last;  }
+
+      void release() BOOST_NOEXCEPT_OR_NOTHROW
+      {  m_last = m_first;  }
+
+      private:
+      scoped_nodes_deallocator(const scoped_nodes_deallocator &);
+      scoped_nodes_deallocator &operator=(const scoped_nodes_deallocator &);
+
+      deque_base &m_d;
+      ptr_alloc_ptr m_first;
+      ptr_alloc_ptr m_last;
+   };
+
+   class null_scoped_nodes_deallocator
+   {
+      public:
+      BOOST_CONTAINER_FORCEINLINE null_scoped_nodes_deallocator(deque_base &, ptr_alloc_ptr, ptr_alloc_ptr) BOOST_NOEXCEPT_OR_NOTHROW
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE void add_node() BOOST_NOEXCEPT_OR_NOTHROW
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
+      {}
+   };
+
+   //Nodes allocated for new elements: a reservable deque keeps them in the map on exception
+   typedef typename dtl::if_c
+      < is_reservable, null_scoped_nodes_deallocator, scoped_nodes_deallocator>::type new_nodes_rollback;
 
    void prot_deallocate_all_nodes()
    {
@@ -2394,6 +2418,12 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       this->emplace_front(::boost::forward<U>(u));
    }
 
+   //Destroys the n elements that start at an iterator, unless release() is called.
+   //Not selected with a type trait of value_type: value_type can be incomplete here.
+   typedef dtl::scoped_destructor_n<allocator_type, iterator> elements_rollback;
+
+   typedef typename Base::new_nodes_rollback new_nodes_rollback;
+
    void prot_destroy_range(iterator start, iterator finish)
    {
       (void)start; (void)finish;
@@ -2448,14 +2478,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          if(single_t::value || elemsbefore >= n) {
             iterator start_n = old_start;
             priv_itadd(start_n, n, single_t());
-            BOOST_CONTAINER_TRY {
-               this->priv_segmented_uninitialized_move_alloc_n(old_start, n, new_start, single_t());
-            }
-            BOOST_CONTAINER_CATCH(...) {
-               this->prot_deallocate_nodes_if_not_reservable(new_start.m_node, old_start.m_node);
-               BOOST_CONTAINER_RETHROW
-            }
-            BOOST_CONTAINER_CATCH_END
+            new_nodes_rollback nodes_guard(*this, new_start.m_node, old_start.m_node);
+            this->priv_segmented_uninitialized_move_alloc_n(old_start, n, new_start, single_t());
+            nodes_guard.release();
 
             this->members_.dec_start(n);
             iterator p = (segmented_move_n)(start_n, size_type(elemsbefore - n), old_start);
@@ -2466,24 +2491,14 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             const size_type mid_count = size_type(n - elemsbefore);
             iterator mid_start = old_start - difference_type(mid_count);
 
-            BOOST_CONTAINER_TRY {
-               this->priv_segmented_proxy_uninitialized_copy_n_and_update(mid_start, mid_count, proxy);
-               BOOST_CONTAINER_TRY {
-                  (void)(segmented_uninitialized_move_n<allocator_traits_type>)
-                     (this->alloc(), old_start, elemsbefore, new_start);
-               }
-               BOOST_CONTAINER_CATCH(...) {
-                  //Destroy the new elements before their nodes are freed
-                  this->prot_destroy_range(mid_start, old_start);
-                  BOOST_CONTAINER_RETHROW
-               }
-               BOOST_CONTAINER_CATCH_END
-            }
-            BOOST_CONTAINER_CATCH(...) {
-               this->prot_deallocate_nodes_if_not_reservable(new_start.m_node, old_start.get_node());
-               BOOST_CONTAINER_RETHROW
-            }
-            BOOST_CONTAINER_CATCH_END
+            new_nodes_rollback nodes_guard(*this, new_start.m_node, old_start.get_node());
+            this->priv_segmented_proxy_uninitialized_copy_n_and_update(mid_start, mid_count, proxy);
+            //Destroys the new elements before their nodes are freed
+            elements_rollback elements_guard(mid_start, this->alloc(), mid_count);
+            (void)(segmented_uninitialized_move_n<allocator_traits_type>)
+               (this->alloc(), old_start, elemsbefore, new_start);
+            elements_guard.release();
+            nodes_guard.release();
             //The start changes only when all the new elements are constructed
             this->members_.dec_start(n);
             this->priv_segmented_proxy_copy_n_and_update(old_start, elemsbefore, proxy);
@@ -2500,14 +2515,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       if(single_t::value || elemsafter >= n) {
          iterator finish_n = old_finish;
          priv_itsub(finish_n, n, single_t());
-         BOOST_CONTAINER_TRY {
-            this->priv_segmented_uninitialized_move_alloc_n(finish_n, n, old_finish, single_t());
-         }
-         BOOST_CONTAINER_CATCH(...) {
-            this->prot_deallocate_nodes_if_not_reservable(old_finish.get_node() + 1, (old_finish + difference_type(n)).m_node + 1);
-            BOOST_CONTAINER_RETHROW
-         }
-         BOOST_CONTAINER_CATCH_END
+         new_nodes_rollback nodes_guard(*this, old_finish.get_node() + 1, (old_finish + difference_type(n)).m_node + 1);
+         this->priv_segmented_uninitialized_move_alloc_n(finish_n, n, old_finish, single_t());
+         nodes_guard.release();
 
          this->prot_inc_finish(n);
          const size_type move_n = size_type(elemsafter - n);
@@ -2520,26 +2530,16 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          const size_type raw_gap = size_type(n - elemsafter);
          iterator pos            = old_finish - difference_type(elemsafter);
 
-         BOOST_CONTAINER_TRY{
-            (void)(segmented_uninitialized_move_n<allocator_traits_type>)
-               (this->alloc(), pos, elemsafter, old_finish + difference_type(raw_gap));
-            BOOST_CONTAINER_TRY{
-               this->priv_segmented_proxy_copy_n_and_update(pos, elemsafter, proxy);
-               this->priv_segmented_proxy_uninitialized_copy_n_and_update(old_finish, raw_gap, proxy);
-            }
-            BOOST_CONTAINER_CATCH(...) {
-               //Destroy the moved elements (the new elements constructed in
-               //[old_finish, old_finish + raw_gap) are destroyed by the failed copy)
-               this->prot_destroy_range(old_finish + difference_type(raw_gap), old_finish + difference_type(n));
-               BOOST_CONTAINER_RETHROW
-            }
-            BOOST_CONTAINER_CATCH_END
-         }
-         BOOST_CONTAINER_CATCH(...) {
-            this->prot_deallocate_nodes_if_not_reservable(old_finish.get_node() + 1, (old_finish + difference_type(n)).m_node + 1);
-            BOOST_CONTAINER_RETHROW
-         }
-         BOOST_CONTAINER_CATCH_END
+         new_nodes_rollback nodes_guard(*this, old_finish.get_node() + 1, (old_finish + difference_type(n)).m_node + 1);
+         (void)(segmented_uninitialized_move_n<allocator_traits_type>)
+            (this->alloc(), pos, elemsafter, old_finish + difference_type(raw_gap));
+         //Destroys the moved elements (the new elements constructed in
+         //[old_finish, old_finish + raw_gap) are destroyed by the failed copy)
+         elements_rollback elements_guard(old_finish + difference_type(raw_gap), this->alloc(), elemsafter);
+         this->priv_segmented_proxy_copy_n_and_update(pos, elemsafter, proxy);
+         this->priv_segmented_proxy_uninitialized_copy_n_and_update(old_finish, raw_gap, proxy);
+         elements_guard.release();
+         nodes_guard.release();
          this->prot_inc_finish(n);
          return pos;
       }
@@ -2576,31 +2576,25 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          BOOST_CONSTEXPR_OR_CONST size_type block_size = get_block_size();
 
          index_pointer current_node = first.get_node();
-         //Number of elements constructed in the complete chunks (the proxy destroys
+         //Destroys the elements constructed in the complete chunks (the proxy destroys
          //the elements of a chunk that throws)
-         size_type constructed = 0u;
+         elements_rollback rollback(first, this->alloc(), 0u);
 
-         BOOST_CONTAINER_TRY{
-            const pointer cur = first.get_cur();
-            const size_type block = size_type(block_size - size_type(cur - *current_node));
-            size_type cnt = n < block ? n: block;
-            proxy.uninitialized_copy_n_and_update(this->alloc(), boost::movelib::to_raw_pointer(cur), cnt);
-            constructed = cnt;
+         const pointer cur = first.get_cur();
+         const size_type block = size_type(block_size - size_type(cur - *current_node));
+         size_type cnt = n < block ? n: block;
+         proxy.uninitialized_copy_n_and_update(this->alloc(), boost::movelib::to_raw_pointer(cur), cnt);
+         rollback.increment_size(cnt);
+         n = size_type(n - cnt);
+
+         while (n) {
+            ++current_node;
+            cnt = n < block_size ? n: block_size;
+            proxy.uninitialized_copy_n_and_update(this->alloc(), boost::movelib::to_raw_pointer(*current_node), cnt);
+            rollback.increment_size(cnt);
             n = size_type(n - cnt);
-
-            while (n) {
-               ++current_node;
-               cnt = n < block_size ? n: block_size;
-               proxy.uninitialized_copy_n_and_update(this->alloc(), boost::movelib::to_raw_pointer(*current_node), cnt);
-               constructed = size_type(constructed + cnt);
-               n = size_type(n - cnt);
-            }
          }
-         BOOST_CONTAINER_CATCH(...) {
-            this->prot_destroy_range(first, first + difference_type(constructed));
-            BOOST_CONTAINER_RETHROW
-         }
-         BOOST_CONTAINER_CATCH_END
+         rollback.release();
       }
    }
 
@@ -2662,14 +2656,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    void priv_insert_segmented_uninitialized_copy_n_and_update
       (const iterator first, size_type n, InsertProxy proxy, index_pointer new_nodes_first, index_pointer new_nodes_last)
    {
-      BOOST_CONTAINER_TRY{
-         this->priv_segmented_proxy_uninitialized_copy_n_and_update(first, n, proxy);
-      }
-      BOOST_CONTAINER_CATCH(...) {
-         this->prot_deallocate_nodes_if_not_reservable(new_nodes_first, new_nodes_last);
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
+      new_nodes_rollback nodes_guard(*this, new_nodes_first, new_nodes_last);
+      this->priv_segmented_proxy_uninitialized_copy_n_and_update(first, n, proxy);
+      nodes_guard.release();
    }
 
    template<class It>
@@ -2706,18 +2695,12 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    {
       this->priv_reserve_elements_at_back(n);
       const iterator old_finish = this->prot_finish();
-      BOOST_CONTAINER_TRY{
-         (void)(segmented_uninitialized_copy_n<allocator_traits_type>)
-            (this->alloc(), first, n, old_finish);
-      }
-      BOOST_CONTAINER_CATCH(...) {
-         //Free the nodes allocated for the new elements: after the node of
-         //old_finish, up to the node of the new finish
-         this->prot_deallocate_nodes_if_not_reservable
-            (old_finish.get_node() + 1, (old_finish + difference_type(n)).get_node() + 1);
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
+      //Nodes allocated for the new elements: after the node of old_finish,
+      //up to the node of the new finish
+      new_nodes_rollback nodes_guard(*this, old_finish.get_node() + 1, (old_finish + difference_type(n)).get_node() + 1);
+      (void)(segmented_uninitialized_copy_n<allocator_traits_type>)
+         (this->alloc(), first, n, old_finish);
+      nodes_guard.release();
       this->prot_inc_finish(n);
    }
 

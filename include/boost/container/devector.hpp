@@ -36,7 +36,6 @@
 
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
-#include <boost/container/detail/destroyers.hpp>
 #include <boost/container/detail/min_max.hpp>
 #include <boost/container/detail/next_capacity.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
