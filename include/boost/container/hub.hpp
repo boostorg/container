@@ -1526,7 +1526,7 @@ public:
             auto pb = static_cast_block_pointer(pbb);
             pbb = pb->next;
             BOOST_CONTAINER_HUB_PREFETCH_BLOCK(pbb, block);
-            size_ -= destroy_all_in_nonempty_block(pb);
+            size_ -= destroy_all_in_block(pb);
             blist.unlink(pb);
             if(BOOST_LIKELY(pb->mask != full)) blist.unlink_available(pb);
             blist.link_available_at_back(pb);
@@ -1922,6 +1922,35 @@ private:
       return (size_type)N;
    }
 
+   BOOST_CONTAINER_FORCEINLINE size_type destroy_all_in_block(
+      block_pointer pb) noexcept
+   {
+      return pb->mask == full ? destroy_all_in_full_block(pb)
+                              : destroy_all_in_nonempty_block(pb);
+   }
+
+   //Moves a block that has become empty from the main list to the reserved
+   //blocks, at the back of the available list. It must be in both lists.
+   BOOST_CONTAINER_FORCEINLINE void reserve_emptied_block(block_pointer pb) noexcept
+   {
+      BOOST_ASSERT(pb->mask == 0);
+      blist.unlink(pb);
+      blist.unlink_available(pb);
+      blist.link_available_at_back(pb);
+   }
+
+   //Moves the element in slot m of pby to the empty slot n of pbx, where n is
+   //the first empty slot of pbx. pbx and pby can be the same block.
+   BOOST_CONTAINER_FORCEINLINE void relocate_slot(
+      block_pointer pbx, int n, block_pointer pby, int m)
+   {
+      block_alloc_traits::construct(
+         al(), boost::movelib::to_raw_pointer(pbx->data() + n), std::move(pby->data()[m]));
+      block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pby->data() + m));
+      pbx->mask |= pbx->mask + 1;
+      pby->mask &= ~((mask_type)(1) << m);
+   }
+
    //Destroys the elements of a block of the main list and makes it empty.
    //Full blocks are not in the available list: add them. The other blocks
    //are already there.
@@ -1957,8 +1986,7 @@ private:
          BOOST_IF_CONSTEXPR(!std::is_trivially_destructible<T>::value) {
             BOOST_CONTAINER_HUB_PREFETCH_BLOCK(pbb, block);
          }
-         if(pb->mask == full) destroy_all_in_full_block(pb);
-         else                 destroy_all_in_nonempty_block(pb);
+         destroy_all_in_block(pb);
          delete_block(pb);
       }
       blist.reset();
@@ -2003,11 +2031,7 @@ private:
       block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pb->data() + n));
       if(BOOST_UNLIKELY(pb->mask == full)) blist.link_available_at_front(pb);
       pb->mask &= ~((mask_type)(1) << n);
-      if(BOOST_UNLIKELY(pb->mask == 0)) {
-         blist.unlink(pb);
-         blist.unlink_available(pb);
-         blist.link_available_at_back(pb); 
-      }
+      if(BOOST_UNLIKELY(pb->mask == 0)) reserve_emptied_block(pb);
       --size_;
    }
 
@@ -2248,9 +2272,7 @@ private:
                   compact(pbx,pby);
                   if(pby->mask == 0) {
                      pbby = pby->next;
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby); 
+                     reserve_emptied_block(pby);
                   }
                }
             }while(pbx->mask != full);
@@ -2273,11 +2295,7 @@ private:
       while(c--) {
          auto n = dtl::unchecked_countr_one(pbx->mask);
          auto m = N - 1 - dtl::unchecked_countl_zero(pby->mask);
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pbx->data() + n), std::move(pby->data()[m]));
-         block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pby->data() + m));
-         pbx->mask |= pbx->mask + 1;
-         pby->mask &= ~((mask_type)(1) << m);
+         relocate_slot(pbx, n, pby, m);
       }
    }
 
@@ -2287,11 +2305,7 @@ private:
          auto n = dtl::unchecked_countr_one(pb->mask);
          auto m = N - 1 - dtl::unchecked_countl_zero(pb->mask);
          if(n > m) return;
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pb->data() + n), std::move(pb->data()[m]));
-         block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pb->data() + m));
-         pb->mask |= pb->mask + 1;
-         pb->mask &= ~((mask_type)(1) << m);
+         relocate_slot(pb, n, pb, m);
       }
    }
 
