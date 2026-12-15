@@ -579,6 +579,16 @@ template<class Cont>
 bool assoc_zero_size_node_ops(Cont &, dtl::false_type)
 {  return true;   }
 
+//The hinted insertion of a node returns an iterator or, if
+//BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE is defined, an insert_return_type
+template<class Iterator>
+Iterator zero_size_node_position(const Iterator &, const Iterator &it)
+{  return it;   }
+
+template<class Iterator, class InsertReturnType>
+Iterator zero_size_node_position(const Iterator &, const InsertReturnType &r)
+{  return r.position;   }
+
 template<class Cont>
 bool assoc_zero_size_node_ops(Cont &c, dtl::true_type)
 {
@@ -591,7 +601,8 @@ bool assoc_zero_size_node_ops(Cont &c, dtl::true_type)
    c.insert(boost::move(nh));
    if(!zero_size_check(c, n)) return false;
    node_type nh2;
-   return c.insert(c.cend(), boost::move(nh2)) == c.end() && zero_size_check(c, n);
+   return zero_size_node_position(c.end(), c.insert(c.cend(), boost::move(nh2))) == c.end()
+      && zero_size_check(c, n);
 }
 
 //////////////////////////////////////////
