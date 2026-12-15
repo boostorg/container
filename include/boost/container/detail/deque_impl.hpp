@@ -2262,7 +2262,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       const size_type sz = this->prot_size();
       if (new_size < sz)
          this->priv_erase_last_n(size_type(sz - new_size));
-      else
+      else if (new_size > sz) //A default constructed deque has no map
          this->priv_insert_back_aux_impl(size_type(new_size - sz), proxy);
    }
 
