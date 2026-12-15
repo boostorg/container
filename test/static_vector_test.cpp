@@ -907,9 +907,6 @@ BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(swap(boost::move_detail::declval<throw
 
 int main(int, char* [])
 {
-   if(!test_unqualified_swap())
-      return 1;
-
    using boost::container::test::movable_and_copyable_int;
    using boost::container::test::produce_movable_and_copyable_int;
    BOOST_TEST(counting_value::count() == 0);
@@ -1033,6 +1030,14 @@ int main(int, char* [])
    test_other_capacity_and_options();
 
    test_count_value_constructor();
+
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::movable_int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::movable_and_copyable_int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::copyable_int, 10>, true, false>()));
+
+   if(!test_unqualified_swap())
+      return 1;
 
    return boost::report_errors();
 }

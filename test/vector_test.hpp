@@ -34,6 +34,7 @@
 #include <boost/container/container_fwd.hpp>
 #include "insert_test.hpp"
 #include "container_common_tests.hpp"
+#include "sequence_zero_size_test.hpp"
 
 #include <cstddef>
 #include <string>
@@ -893,6 +894,9 @@ int vector_test()
       return 1;
 
    if (0 != vector_single_pass_test<MyBoostVector>())
+      return 1;
+
+   if (!sequence_zero_size_test<MyBoostVector, true, true>())
       return 1;
 
    std::cout << std::endl << "Test OK!" << std::endl;

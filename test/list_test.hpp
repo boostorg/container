@@ -18,6 +18,7 @@
 #include "print_container.hpp"
 #include "input_from_forward_iterator.hpp"
 #include "shared_input_iterator.hpp"
+#include "sequence_zero_size_test.hpp"
 #include <boost/intrusive/detail/mpl.hpp>
 #include <boost/move/utility_core.hpp>
 #include <boost/move/iterator.hpp>
@@ -644,6 +645,9 @@ int list_test (bool copied_allocators_equal = true)
    }
 
    if (0 != list_single_pass_test<MyBoostList>())
+      return 1;
+
+   if (!sequence_zero_size_test<MyBoostList, false, true>())
       return 1;
    return 0;
 }
