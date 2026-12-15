@@ -1579,7 +1579,7 @@ class nest
    //!   elements. The past-the-end iterator stays valid.
    void shrink_to_fit()
    {
-      priv_compact_noop_track();
+      priv_compact(compact_no_track());
       trim_capacity();
    }
 
@@ -1899,7 +1899,7 @@ class nest
             BOOST_IF_CONSTEXPR(prefetch_enabled) {
                BOOST_CONTAINER_NEST_PREFETCH_BLOCK(pbb);
             }
-            size_ -= priv_destroy_all_in_nonempty_block(boost::movelib::to_raw_pointer(pb->data()), m);
+            size_ -= priv_destroy_all_in_block(boost::movelib::to_raw_pointer(pb->data()), m);
             blist.unlink(pb);
             //Block is being fully emptied. If it was partial it is already in
             //the available list, so take it out first; then (re)link it at the
@@ -2282,6 +2282,25 @@ class nest
       return (size_type)N;
    }
 
+   //Destroys the elements of a full or partially full block
+   BOOST_CONTAINER_FORCEINLINE size_type priv_destroy_all_in_block(T* data, mask_type m) BOOST_NOEXCEPT
+   {
+      return m == full ? priv_destroy_all_in_full_block(data, m)
+                       : priv_destroy_all_in_nonempty_block(data, m);
+   }
+
+   //Takes a block that has become empty out of the main list and moves it to
+   //the back of the available list, so reserved blocks stay grouped there (keeps
+   //trim_capacity linear on the number of reserved blocks). The block must be
+   //in both lists.
+   BOOST_CONTAINER_FORCEINLINE void priv_reserve_emptied_block(block_pointer pb) BOOST_NOEXCEPT
+   {
+      BOOST_ASSERT(pb->mask == 0);
+      blist.unlink(pb);
+      blist.unlink_available(pb);
+      blist.link_available_at_back(pb);
+   }
+
    // Per-block work shared by clear()'s traversal variants: destroy the live
    // elements of 'pb' (using the captured pre-clear mask 'm') and, for a full
    // block (which is not on the available list), append it there. The caller is
@@ -2308,11 +2327,7 @@ class nest
    BOOST_CONTAINER_FORCEINLINE void priv_reset_block(block_pointer pb, mask_type m) BOOST_NOEXCEPT
    {
       BOOST_ASSERT(m != 0);
-      T* const pd = boost::movelib::to_raw_pointer(pb->data());
-      if (m == full)
-         priv_destroy_all_in_full_block(pd, m);
-      else
-         priv_destroy_all_in_nonempty_block(pd, m);
+      priv_destroy_all_in_block(boost::movelib::to_raw_pointer(pb->data()), m);
       priv_delete_block(pb);
    }
 
@@ -2407,14 +2422,8 @@ class nest
          blist.link_available_at_front(pb);
 
       //With N > 1 both conditions can't be true
-      else if(BOOST_UNLIKELY(new_mask == 0)) {
-         //Block just became empty: take it out of the main list and move it
-         //to the back of the available list so reserved blocks stay grouped
-         //there (keeps trim_capacity linear on the number of reserved blocks).
-         blist.unlink(pb);
-         blist.unlink_available(pb);
-         blist.link_available_at_back(pb);
-      }
+      else if(BOOST_UNLIKELY(new_mask == 0))
+         priv_reserve_emptied_block(pb);
 
       --size_;
    }
@@ -2745,6 +2754,22 @@ class nest
       return true;
    }
 
+   struct compact_no_track
+   {
+      BOOST_CONTAINER_FORCEINLINE void operator()(block_pointer) const BOOST_NOEXCEPT {}
+   };
+
+   //Stores the address of the data of each block
+   struct compact_data_track
+   {
+      explicit compact_data_track(T**& out) BOOST_NOEXCEPT : m_out(out) {}
+
+      BOOST_CONTAINER_FORCEINLINE void operator()(block_pointer pb) const BOOST_NOEXCEPT
+      {  *m_out++ = boost::movelib::to_raw_pointer(pb->data());  }
+
+      T**& m_out;
+   };
+
    template<class Compare>
    void priv_compact_sort(Compare comp)
    {
@@ -2756,9 +2781,9 @@ class nest
          nest_detail::raw_memory_holder holder(raw);
          T** ptrs = static_cast<T**>(raw);
 
-         std::size_t idx = 0;
-         priv_compact_with_tracking(ptrs, idx);
-         BOOST_ASSERT(idx == nblocks);
+         T** ptrs_end = ptrs;
+         priv_compact(compact_data_track(ptrs_end));
+         BOOST_ASSERT(ptrs_end == ptrs + nblocks);
 
          std::sort( sort_iter(ptrs, 0)
                   , sort_iter(ptrs, (std::ptrdiff_t)size_), comp);
@@ -2771,7 +2796,9 @@ class nest
    //
    //////////////////////////////////////////////
 
-   void priv_compact_noop_track()
+   //Calls track(pb) for each block, in the final order of the main list
+   template<class Track>
+   void priv_compact(Track track)
    {
       block_base_pointer pbbx = blist.next;
       while(pbbx != blist.header()) {
@@ -2781,7 +2808,7 @@ class nest
             do {
                if(pbby->mask == full) {
                   do {
-                     // skip full blocks (noop track)
+                     track(static_cast_block_pointer(pbby));
                      pbby = pbby->next;
                   } while(pbby->mask == full);
                   blist.unlink(pbx);
@@ -2789,6 +2816,7 @@ class nest
                }
                if(pbby == blist.header()) {
                   priv_compact_single(pbx);
+                  track(pbx);
                   return;
                }
                else {
@@ -2796,62 +2824,29 @@ class nest
                   priv_compact_pair(pbx, pby);
                   if(pby->mask == 0) {
                      pbby = pby->next;
-                     //pby was non-full (hence in the available list) and has
-                     //just been drained empty. Move it to the back so all
-                     //reserved blocks stay grouped there for trim_capacity.
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby);
+                     priv_reserve_emptied_block(pby);
                   }
                }
             } while(pbx->mask != full);
             blist.unlink_available(pbx);
          }
+         track(pbx);
          pbbx = pbby;
       }
    }
 
-   void priv_compact_with_tracking(T** ptrs, std::size_t& idx)
+   //Moves the element in slot m of pby to the empty slot n of pbx, where n is
+   //the first empty slot of pbx. pbx and pby can be the same block.
+   BOOST_CONTAINER_FORCEINLINE void priv_relocate_slot
+      (block_pointer pbx, std::size_t n, block_pointer pby, std::size_t m)
    {
-      block_base_pointer pbbx = blist.next;
-      while(pbbx != blist.header()) {
-         block_pointer pbx = static_cast_block_pointer(pbbx);
-         block_base_pointer pbby = pbbx->next;
-         if(pbx->mask != full) {
-            do {
-               if(pbby->mask == full) {
-                  do {
-                     ptrs[idx++] = boost::movelib::to_raw_pointer(
-                        static_cast_block_pointer(pbby)->data());
-                     pbby = pbby->next;
-                  } while(pbby->mask == full);
-                  blist.unlink(pbx);
-                  blist.link_before(pbx, pbby);
-               }
-               if(pbby == blist.header()) {
-                  priv_compact_single(pbx);
-                  ptrs[idx++] = boost::movelib::to_raw_pointer(pbx->data());
-                  return;
-               }
-               else {
-                  block_pointer pby = static_cast_block_pointer(pbby);
-                  priv_compact_pair(pbx, pby);
-                  if(pby->mask == 0) {
-                     pbby = pby->next;
-                     //pby was non-full (hence in the available list) and has
-                     //just been drained empty. Move it to the back so all
-                     //reserved blocks stay grouped there for trim_capacity.
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby);
-                  }
-               }
-            } while(pbx->mask != full);
-            blist.unlink_available(pbx);
-         }
-         ptrs[idx++] = boost::movelib::to_raw_pointer(pbx->data());
-         pbbx = pbby;
-      }
+      block_alloc_traits::construct(
+         al(), boost::movelib::to_raw_pointer(pbx->data() + n),
+         boost::move(pby->data()[m]));
+      block_alloc_traits::destroy(
+         al(), boost::movelib::to_raw_pointer(pby->data() + m));
+      pbx->mask |= pbx->mask + 1;
+      pby->mask &= ~((mask_type)(1) << m);
    }
 
    void priv_compact_pair(block_pointer pbx, block_pointer pby)
@@ -2866,13 +2861,7 @@ class nest
       while(c--) {
          std::size_t n = static_cast<std::size_t>(dtl::unchecked_countr_one(pbx->mask));
          std::size_t m = static_cast<std::size_t>(nest_detail::last_in_mask(pby->mask));
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pbx->data() + n),
-            boost::move(pby->data()[m]));
-         block_alloc_traits::destroy(
-            al(), boost::movelib::to_raw_pointer(pby->data() + m));
-         pbx->mask |= pbx->mask + 1;
-         pby->mask &= ~((mask_type)(1) << m);
+         priv_relocate_slot(pbx, n, pby, m);
       }
    }
 
@@ -2882,13 +2871,7 @@ class nest
          std::size_t n = (std::size_t)dtl::unchecked_countr_one(pb->mask);
          std::size_t m = static_cast<std::size_t>(nest_detail::last_in_mask(pb->mask));
          if(n > m) return;
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pb->data() + n),
-            boost::move(pb->data()[m]));
-         block_alloc_traits::destroy(
-            al(), boost::movelib::to_raw_pointer(pb->data() + m));
-         pb->mask |= pb->mask + 1;
-         pb->mask &= ~((mask_type)(1) << m);
+         priv_relocate_slot(pb, n, pb, m);
       }
    }
 
