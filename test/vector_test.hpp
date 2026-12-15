@@ -34,7 +34,7 @@
 #include <boost/container/container_fwd.hpp>
 #include "insert_test.hpp"
 #include "container_common_tests.hpp"
-#include "sequence_zero_size_test.hpp"
+#include "container_zero_size_test.hpp"
 
 #include <cstddef>
 #include <string>

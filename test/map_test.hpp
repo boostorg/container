@@ -17,6 +17,7 @@
 #include "movable_int.hpp"
 #include "throwing_utilities.hpp"
 #include "shared_input_iterator.hpp"
+#include "container_zero_size_test.hpp"
 #include <boost/container/container_fwd.hpp>
 #include <boost/move/detail/meta_utils.hpp>   //declval
 #include <boost/container/detail/pair.hpp>
@@ -1704,6 +1705,12 @@ int map_test()
       return 1;
 
    if(map_single_pass_test<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap>())
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostMap, dtl::pair<IntType, IntType>, true>(ordered_unique_range))
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostMultiMap, dtl::pair<IntType, IntType>, true>(ordered_range))
       return 1;
    return 0;
 }

@@ -18,7 +18,7 @@
 #include "print_container.hpp"
 #include "input_from_forward_iterator.hpp"
 #include "shared_input_iterator.hpp"
-#include "sequence_zero_size_test.hpp"
+#include "container_zero_size_test.hpp"
 #include <boost/intrusive/detail/mpl.hpp>
 #include <boost/move/utility_core.hpp>
 #include <boost/move/iterator.hpp>

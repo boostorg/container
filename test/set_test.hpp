@@ -18,6 +18,7 @@
 #include "movable_int.hpp"
 #include "throwing_utilities.hpp"
 #include "shared_input_iterator.hpp"
+#include "container_zero_size_test.hpp"
 #include <boost/intrusive/detail/mpl.hpp>
 #include <boost/move/detail/meta_utils.hpp>   //declval
 #include <boost/move/utility_core.hpp>
@@ -1041,6 +1042,12 @@ int set_test ()
    }
 
    if(set_single_pass_test<MyBoostSet, MyStdSet, MyBoostMultiSet, MyStdMultiSet>())
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostSet, IntType, false>(ordered_unique_range))
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostMultiSet, IntType, false>(ordered_range))
       return 1;
 
    return 0;
