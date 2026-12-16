@@ -24,6 +24,11 @@
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/detail/version_type.hpp>
 #include <boost/container/detail/type_traits.hpp>
+#include <boost/move/utility_core.hpp>
+#if defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+#include <boost/move/detail/fwd_macros.hpp>
+#endif
+#include <boost/move/detail/launder.hpp>
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <boost/move/algo/detail/rotate.hpp>
@@ -137,6 +142,46 @@ struct scoped_node_destroy_deallocator
    Allocator&  m_alloc;
 };
 
+
+//!Object of type T constructed with allocator_traits<Allocator>::construct and destroyed
+//!with allocator_traits<Allocator>::destroy at the end of the scope.
+template<class Allocator, class T>
+class scoped_alloc_temporary
+{
+   scoped_alloc_temporary(const scoped_alloc_temporary &);
+   scoped_alloc_temporary &operator=(const scoped_alloc_temporary &);
+
+   typename dtl::aligned_storage<sizeof(T), dtl::alignment_of<T>::value>::type m_storage;
+   //Initialized after the object is constructed: if the construction throws, nothing is destroyed
+   scoped_alloc_object_destructor<Allocator, T> m_destructor;
+
+   BOOST_CONTAINER_FORCEINLINE T *priv_ptr()
+   {  return move_detail::launder_cast<T *>(&m_storage);  }
+
+   public:
+   #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+   template<class ...Args>
+   inline explicit scoped_alloc_temporary(Allocator &a, BOOST_FWD_REF(Args) ...args)
+      : m_destructor(a, (allocator_traits<Allocator>::construct(a, (T *)(&m_storage), ::boost::forward<Args>(args)...), this->priv_ptr()))
+   {}
+
+   #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+   #define BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE(N) \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   inline explicit scoped_alloc_temporary(Allocator &a BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+      : m_destructor(a, (allocator_traits<Allocator>::construct(a, (T *)(&m_storage) BOOST_MOVE_I##N BOOST_MOVE_FWD##N), this->priv_ptr()))\
+   {}\
+   //
+   BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE)
+   #undef BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE
+
+   #endif   // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+   BOOST_CONTAINER_FORCEINLINE T &get()
+   {  return *this->priv_ptr();  }
+};
 
 //!Destroys n objects that start at p when destroyed, unless release() is called.
 //!Ptr can be a pointer or an iterator of a non-contiguous range (e.g. deque).
