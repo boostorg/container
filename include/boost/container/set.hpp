@@ -1111,19 +1111,10 @@ set(InputIterator, InputIterator) ->
 //! trailing argument is used as the allocator if it is an allocator type, otherwise
 //! it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `set` to be constructed from the iterator range
 //! <code>[first, last)</code>, deducing the key type from `InputIterator` and taking
@@ -1149,19 +1140,10 @@ set(ordered_unique_range_t, InputIterator, InputIterator) ->
 //! `InputIterator`. The trailing argument is used as the allocator if it is an
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `set` to be constructed from an already ordered,
 //! unique iterator range <code>[first, last)</code>, deducing the key type from
@@ -1849,18 +1831,9 @@ multiset(InputIterator, InputIterator) ->
 //! it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 multiset(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `multiset` to be constructed from the iterator
 //! range <code>[first, last)</code>, deducing the key type from `InputIterator` and
@@ -1886,18 +1859,9 @@ multiset(ordered_range_t, InputIterator, InputIterator) ->
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 multiset(ordered_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `multiset` to be constructed from an already
 //! ordered iterator range <code>[first, last)</code>, deducing the key type from

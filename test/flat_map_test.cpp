@@ -445,6 +445,45 @@ BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain
 BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_flat_map_t&>().value_comp()) ));
 #endif
 
+//The deduction guides with a trailing argument that is a comparator or an allocator
+#ifndef BOOST_CONTAINER_NO_CXX17_CTAD
+namespace ctad_types_test {
+
+using boost::container::dtl::is_same;
+typedef std::pair<int, long>* it_t;
+typedef std::greater<int> comp_t;
+typedef std::allocator<std::pair<int, long> > alloc_t;
+typedef boost::container::new_allocator<std::pair<int, long> > def_alloc_t;
+
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_map(it_t(), it_t(), comp_t()))
+   , boost::container::flat_map<int, long, comp_t, def_alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_map(it_t(), it_t(), alloc_t()))
+   , boost::container::flat_map<int, long, std::less<int>, alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_map(boost::container::ordered_unique_range, it_t(), it_t(), comp_t()))
+   , boost::container::flat_map<int, long, comp_t, def_alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_map(boost::container::ordered_unique_range, it_t(), it_t(), alloc_t()))
+   , boost::container::flat_map<int, long, std::less<int>, alloc_t> >::value));
+
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_multimap(it_t(), it_t(), comp_t()))
+   , boost::container::flat_multimap<int, long, comp_t, def_alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_multimap(it_t(), it_t(), alloc_t()))
+   , boost::container::flat_multimap<int, long, std::less<int>, alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_multimap(boost::container::ordered_range, it_t(), it_t(), comp_t()))
+   , boost::container::flat_multimap<int, long, comp_t, def_alloc_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((is_same
+   < decltype(boost::container::flat_multimap(boost::container::ordered_range, it_t(), it_t(), alloc_t()))
+   , boost::container::flat_multimap<int, long, std::less<int>, alloc_t> >::value));
+
+}  //namespace ctad_types_test {
+#endif
+
 int main()
 {
    if(!test_unqualified_swap())

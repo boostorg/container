@@ -244,6 +244,16 @@ using require_allocator_t = typename enable_if_c<is_allocator<T>::value, T>::typ
 template<class T>
 using require_nonallocator_t = typename enable_if_c<!is_allocator<T>::value, T>::type;
 
+//For the deduction guides with a single trailing argument, that can be the
+//comparator or the allocator. The other one takes the default type.
+template<class AllocatorOrCompare, class DefaultCompare>
+using ctad_compare_t = typename if_c
+   <is_allocator<AllocatorOrCompare>::value, DefaultCompare, AllocatorOrCompare>::type;
+
+template<class AllocatorOrCompare, class DefaultAllocator>
+using ctad_alloc_t = typename if_c
+   <is_allocator<AllocatorOrCompare>::value, AllocatorOrCompare, DefaultAllocator>::type;
+
 #endif
 
 }  //namespace dtl {

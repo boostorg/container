@@ -1592,20 +1592,11 @@ map(InputIterator, InputIterator) ->
 //! The trailing argument is used as the allocator if it is an allocator type,
 //! otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    map(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    map< it_based_non_const_first_type_t<InputIterator>
-            , it_based_second_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_non_const_first_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>
-                >::type
-            >;
+map(InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   map< it_based_non_const_first_type_t<InputIterator>
+      , it_based_second_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_non_const_first_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>>>;
 
 //! <b>Deduction guide</b>: allows a `map` to be constructed from the iterator range
 //! <code>[first, last)</code>, deducing the key and mapped types from `InputIterator`
@@ -1634,18 +1625,9 @@ map(ordered_unique_range_t, InputIterator, InputIterator) ->
 template < typename InputIterator, typename AllocatorOrCompare>
 map(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
    map< it_based_non_const_first_type_t<InputIterator>
-           , it_based_second_type_t<InputIterator>
-           , typename dtl::if_c<   // Compare
-               dtl::is_allocator<AllocatorOrCompare>::value
-               , std::less<it_based_non_const_first_type_t<InputIterator>>
-               , AllocatorOrCompare
-               >::type
-           , typename dtl::if_c<   // Allocator
-               dtl::is_allocator<AllocatorOrCompare>::value
-               , AllocatorOrCompare
-               , new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>
-               >::type
-           >;
+      , it_based_second_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_non_const_first_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>>>;
 
 //! <b>Deduction guide</b>: allows a `map` to be constructed from an already ordered,
 //! unique iterator range <code>[first, last)</code>, deducing the key and mapped types
@@ -2607,18 +2589,9 @@ multimap(InputIterator, InputIterator) ->
 template < typename InputIterator, typename AllocatorOrCompare>
 multimap(InputIterator, InputIterator, AllocatorOrCompare const&) ->
    multimap< it_based_non_const_first_type_t<InputIterator>
-                , it_based_second_type_t<InputIterator>
-                , typename dtl::if_c<   // Compare
-                    dtl::is_allocator<AllocatorOrCompare>::value
-                    , std::less<it_based_non_const_first_type_t<InputIterator>>
-                    , AllocatorOrCompare
-                    >::type
-                , typename dtl::if_c<   // Allocator
-                    dtl::is_allocator<AllocatorOrCompare>::value
-                    , AllocatorOrCompare
-                    , new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>
-                    >::type
-                >;
+      , it_based_second_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_non_const_first_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>>>;
 
 //! <b>Deduction guide</b>: allows a `multimap` to be constructed from the iterator
 //! range <code>[first, last)</code>, deducing the key and mapped types from
@@ -2648,18 +2621,9 @@ multimap(ordered_range_t, InputIterator, InputIterator) ->
 template < typename InputIterator, typename AllocatorOrCompare>
 multimap(ordered_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
    multimap< it_based_non_const_first_type_t<InputIterator>
-                , it_based_second_type_t<InputIterator>
-                , typename dtl::if_c<   // Compare
-                    dtl::is_allocator<AllocatorOrCompare>::value
-                    , std::less<it_based_const_first_type_t<InputIterator>>
-                    , AllocatorOrCompare
-                    >::type
-                , typename dtl::if_c<   // Allocator
-                    dtl::is_allocator<AllocatorOrCompare>::value
-                    , AllocatorOrCompare
-                    , new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>
-                    >::type
-                >;
+      , it_based_second_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_non_const_first_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<std::pair<it_based_const_first_type_t<InputIterator>, it_based_second_type_t<InputIterator>>>>>;
 
 //! <b>Deduction guide</b>: allows a `multimap` to be constructed from an already
 //! ordered iterator range <code>[first, last)</code>, deducing the key and mapped
