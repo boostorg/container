@@ -486,13 +486,6 @@ class flat_map_tree_adaptor
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_MAP_TREE_ADAPTOR_EMPLACE_CODE)
    #undef BOOST_CONTAINER_FLAT_MAP_TREE_ADAPTOR_EMPLACE_CODE
 
-   template <class K>
-   BOOST_CONTAINER_FORCEINLINE iterator emplace_key_at(const_iterator p, BOOST_FWD_REF(K) k)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.emplace_key_at(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<K>(k)));
-   }
-
    template <class K, class M>
    BOOST_CONTAINER_FORCEINLINE iterator_bool_t insert_or_assign(BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
    {
@@ -1341,13 +1334,7 @@ class flat_map
    //!
    //! Complexity: logarithmic.
    BOOST_CONTAINER_NODISCARD T& at(const key_type& k)
-   {
-      iterator i = this->find(k);
-      if(i == this->end()){
-         throw_out_of_range("flat_map::at key not found");
-      }
-      return i->second;
-   }
+   {  return const_cast<T&>(this->priv_at(k));  }
 
    //! Returns: A reference to the element whose key is equivalent to x.
    //!
@@ -1355,13 +1342,7 @@ class flat_map
    //!
    //! Complexity: logarithmic.
    BOOST_CONTAINER_NODISCARD const T& at(const key_type& k) const
-   {
-      const_iterator i = this->find(k);
-      if(i == this->cend()){
-         throw_out_of_range("flat_map::at key not found");
-      }
-      return i->second;
-   }
+   {  return this->priv_at(k);  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -1379,13 +1360,7 @@ class flat_map
                                                 BOOST_MOVE_I T&
                                               >::type)  //transparent
       at(const K& k)
-   {
-      iterator i = this->find(k);
-      if(i == this->end()){
-         throw_out_of_range("flat_map::at key not found");
-      }
-      return i->second;
-   }
+   {  return const_cast<T&>(this->priv_at(k));  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -1403,13 +1378,7 @@ class flat_map
                                                 BOOST_MOVE_I const T&
                                               >::type)  //transparent
       at(const K& k) const
-   {
-      const_iterator i = this->find(k);
-      if(i == this->cend()){
-         throw_out_of_range("flat_map::at key not found");
-      }
-      return i->second;
-   }
+   {  return this->priv_at(k);  }
 
    //////////////////////////////////////////////
    //
@@ -2158,16 +2127,17 @@ class flat_map
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
    template<class K>
-   inline mapped_type& priv_subscript(BOOST_FWD_REF(K) key)
-   {
-      const typename dtl::remove_cvref<K>::type & k = key;  //Support emulated rvalue references
-      iterator i = this->lower_bound(k);
+   BOOST_CONTAINER_FORCEINLINE mapped_type& priv_subscript(BOOST_FWD_REF(K) k)
+   {  return this->tree_t::try_emplace(boost::forward<K>(k)).first->second;  }
 
-      if (i == this->end() || this->key_comp()(k, (*i).first)) {
-         //i is the insertion position: construct the new element in place
-         i = this->tree_t::emplace_key_at(i, ::boost::forward<K>(key));
+   template<class K>
+   const T& priv_at(const K& k) const
+   {
+      const const_iterator i = this->find(k);
+      if(i == this->cend()){
+         throw_out_of_range("flat_map::at key not found");
       }
-      return (*i).second;
+      return i->second;
    }
 
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED

@@ -733,25 +733,13 @@ class map
    //! Throws: An exception object of type out_of_range if no such element is present.
    //! <b>Complexity</b>: logarithmic.
    BOOST_CONTAINER_NODISCARD T& at(const key_type& k)
-   {
-      iterator i = this->find(k);
-      if(i == this->end()){
-         throw_out_of_range("map::at key not found");
-      }
-      return i->second;
-   }
+   {  return const_cast<T&>(this->priv_at(k));  }
 
    //! <b>Returns</b>: A reference to the element whose key is equivalent to x.
    //! Throws: An exception object of type out_of_range if no such element is present.
    //! <b>Complexity</b>: logarithmic.
    BOOST_CONTAINER_NODISCARD const T& at(const key_type& k) const
-   {
-      const_iterator i = this->find(k);
-      if(i == this->cend()){
-         throw_out_of_range("map::at key not found");
-      }
-      return i->second;
-   }
+   {  return this->priv_at(k);  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -769,13 +757,7 @@ class map
                                                 BOOST_MOVE_I T&
                                               >::type)  //transparent
       at(const K& k)
-   {
-      iterator i = this->find(k);
-      if(i == this->end()){
-         throw_out_of_range("map::at key not found");
-      }
-      return i->second;
-   }
+   {  return const_cast<T&>(this->priv_at(k));  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -793,13 +775,7 @@ class map
                                                 BOOST_MOVE_I const T&
                                               >::type)  //transparent
       at(const K& k) const
-   {
-      const_iterator i = this->find(k);
-      if(i == this->cend()){
-         throw_out_of_range("map::at key not found");
-      }
-      return i->second;
-   }
+   {  return this->priv_at(k);  }
 
    //////////////////////////////////////////////
    //
@@ -1542,11 +1518,20 @@ class map
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
-   template<class KeyConvertible>
-   BOOST_CONTAINER_FORCEINLINE mapped_type& priv_subscript(BOOST_FWD_REF(KeyConvertible) k)
+   template<class K>
+   BOOST_CONTAINER_FORCEINLINE mapped_type& priv_subscript(BOOST_FWD_REF(K) k)
+   {  return this->base_t::try_emplace(boost::forward<K>(k)).first->second;  }
+
+   template<class K>
+   const T& priv_at(const K& k) const
    {
-      return this->try_emplace(boost::forward<KeyConvertible>(k)).first->second;
+      const const_iterator i = this->find(k);
+      if(i == this->cend()){
+         throw_out_of_range("map::at key not found");
+      }
+      return i->second;
    }
+
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 };
 
