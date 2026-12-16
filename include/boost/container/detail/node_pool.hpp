@@ -22,10 +22,9 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 
-#include <boost/container/detail/mutex.hpp>
+#include <boost/container/detail/pool_common.hpp>
 #include <boost/container/detail/pool_common_alloc.hpp>
 #include <boost/container/detail/node_pool_impl.hpp>
-#include <boost/container/detail/mutex.hpp>
 #include <boost/move/utility_core.hpp>
 #include <cstddef>
 #include <cassert>
@@ -64,93 +63,14 @@ class private_node_pool
 
 };
 
+//The name of this class is part of the key that modules use to share the pool
 template< std::size_t NodeSize
         , std::size_t NodesPerBlock
         , std::size_t NodeAlign
         >
 class BOOST_SYMBOL_VISIBLE shared_node_pool
-   : public private_node_pool<NodeSize, NodesPerBlock, NodeAlign>
-{
-   private:
-   typedef private_node_pool<NodeSize, NodesPerBlock, NodeAlign> private_node_pool_t;
-
-   public:
-   typedef typename private_node_pool_t::free_nodes_t  free_nodes_t;
-   typedef typename private_node_pool_t::multiallocation_chain multiallocation_chain;
-
-   //!Constructor from a segment manager. Never throws
-   shared_node_pool()
-   : private_node_pool_t(){}
-
-   //!Destructor. Deallocates all allocated blocks. Never throws
-   ~shared_node_pool()
-   {}
-
-   //!Allocates array of count elements. Can throw bad_alloc
-   void *allocate_node()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      return private_node_pool_t::allocate_node();
-   }
-
-   //!Deallocates an array pointed by ptr. Never throws
-   void deallocate_node(void *ptr)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_node_pool_t::deallocate_node(ptr);
-   }
-
-   //!Allocates a singly linked list of n nodes ending in null pointer.
-   //!can throw bad_alloc
-   void allocate_nodes(const std::size_t n, multiallocation_chain &chain)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      return private_node_pool_t::allocate_nodes(n, chain);
-   }
-
-   void deallocate_nodes(multiallocation_chain &chain)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_node_pool_t::deallocate_nodes(chain);
-   }
-
-   //!Deallocates all the free blocks of memory. Never throws
-   void deallocate_free_blocks()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_node_pool_t::deallocate_free_blocks();
-   }
-
-   //!Deallocates all blocks. Never throws
-   void purge_blocks()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_node_pool_t::purge_blocks();
-   }
-
-   std::size_t num_free_nodes()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      return private_node_pool_t::num_free_nodes();
-   }
-
-   private:
-   default_mutex mutex_;
-};
+   : public locked_pool< private_node_pool<NodeSize, NodesPerBlock, NodeAlign> >
+{};
 
 }  //namespace dtl {
 }  //namespace container {
