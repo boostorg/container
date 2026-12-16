@@ -26,9 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class T>
-void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val);
-
 namespace detail_algo {
 
 template <class FwdIt, class Sent, class T, class Tag>

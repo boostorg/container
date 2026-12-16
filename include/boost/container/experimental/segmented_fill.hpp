@@ -27,9 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class T>
-void segmented_fill(FwdIt first, Sent last, const T& value);
-
 namespace detail_algo {
 
 template <class FwdIt, class Sent, class T, class Tag>

@@ -28,13 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class BidirIter, class BidirOutIter>
-BidirOutIter segmented_copy_backward(BidirIter first, BidirIter last, BidirOutIter d_last);
-
-template <class BidirIter, class BidirOutIter>
-std::pair<BidirIter, BidirOutIter> segmented_copy_backward
-   (BidirIter first, BidirIter last, BidirOutIter d_first, BidirOutIter d_last);
-
 namespace detail_algo {
 
 //Leaf: two non-segmented ranges

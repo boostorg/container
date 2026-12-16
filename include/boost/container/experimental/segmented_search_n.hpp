@@ -26,10 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class Size, class T>
-FwdIt segmented_search_n
-   (FwdIt first, Sent last, Size count, const T& BOOST_RESTRICT value);
-
 namespace detail_algo {
 
 // search_n_scan_segment scans a single (sub-)segment for a run of "count"

@@ -28,9 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class OutIt, class Size, class Generator>
-OutIt segmented_generate_n(OutIt first, Size count, Generator gen);
-
 namespace detail_algo {
 
 template <class OutIter, class Generator>

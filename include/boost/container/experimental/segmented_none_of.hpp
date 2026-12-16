@@ -26,9 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class Pred>
-bool segmented_none_of(InpIter first, Sent last, Pred pred);
-
 namespace detail_algo {
 
 template <class InpIter, class Sent, class Pred, class Tag>

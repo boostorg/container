@@ -27,9 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class F>
-F segmented_for_each(InpIter first, Sent last, F f);
-
 namespace detail_algo {
 
 template <class InpIter, class Sent, class F, class Tag>

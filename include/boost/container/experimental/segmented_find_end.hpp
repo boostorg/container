@@ -28,14 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class BinaryPred>
-FwdIt1 segmented_find_end
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred);
-
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
-FwdIt1 segmented_find_end
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last);
-
 namespace detail_algo {
 
 //! Proxy-safe "pred(x, *it)" adaptor.  The needle iterator is held by value

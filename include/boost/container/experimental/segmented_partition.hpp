@@ -29,9 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class Pred>
-FwdIt segmented_partition(FwdIt first, Sent last, Pred pred);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////

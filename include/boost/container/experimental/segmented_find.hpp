@@ -31,9 +31,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class T>
-InpIter segmented_find(InpIter first, Sent last, const T& BOOST_RESTRICT value);
-
 namespace detail_algo {
 
 //True when the leaf can search [first, last) with memchr: a contiguous range

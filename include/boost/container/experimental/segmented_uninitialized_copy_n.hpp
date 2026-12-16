@@ -54,14 +54,6 @@ struct segmented_construct_is_placement_new< ::boost::container::allocator_trait
    static const bool value = true;
 };
 
-template <class AllocTraits, class InIter, class Size, class FwdIter>
-FwdIter segmented_uninitialized_copy_n
-   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter result);
-
-template <class AllocTraits, class InIter, class Size, class FwdIter>
-std::pair<InIter, FwdIter> segmented_uninitialized_copy_n
-   (typename AllocTraits::allocator_type &a, InIter first, Size count, FwdIter d_first, FwdIter d_last);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////

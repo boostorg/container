@@ -27,12 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Sent, class OutIter>
-OutIter segmented_copy(InIter first, Sent last, OutIter result);
-
-template <class InIter, class Sent, class OutIter>
-std::pair<InIter, OutIter> segmented_copy(InIter first, Sent last, OutIter dst_first, OutIter dst_last);
-
 namespace detail_algo {
    
 //Leaf: two non-segmented ranges. The other leaves need a source ended by an

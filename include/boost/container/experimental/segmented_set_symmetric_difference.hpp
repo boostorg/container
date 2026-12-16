@@ -28,24 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
-OutIter segmented_set_symmetric_difference
-   (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result, Comp comp);
-
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
-OutIter segmented_set_symmetric_difference
-   (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result);
-
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
-segtrio<InIter1, InIter2, OutIter> segmented_set_symmetric_difference
-   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
-   , OutIter dst_first, OutIter dst_last, Comp comp);
-
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
-segtrio<InIter1, InIter2, OutIter> segmented_set_symmetric_difference
-   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
-   , OutIter dst_first, OutIter dst_last);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////

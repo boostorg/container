@@ -29,9 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Size, class OutIter>
-OutIter segmented_copy_n(InIter first, Size count, OutIter result);
-
 namespace detail_algo {
 
 //Loop of the leaves: copies at most count elements and stops when one of the

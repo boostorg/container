@@ -26,10 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class T>
-typename boost::container::iterator_traits<InpIter>::difference_type
-segmented_count(InpIter first, Sent last, const T& BOOST_RESTRICT value);
-
 namespace detail_algo {
 
 template <class InpIter, class Sent, class T, class Tag>

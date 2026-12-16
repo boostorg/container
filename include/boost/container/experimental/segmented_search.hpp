@@ -28,10 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
-FwdIt1 segmented_search
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////

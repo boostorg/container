@@ -27,9 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class Generator>
-void segmented_generate(FwdIt first, Sent last, Generator gen);
-
 namespace detail_algo {
 
 template <class FwdIt, class Sent, class Generator, class Tag>

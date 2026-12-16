@@ -39,9 +39,6 @@ struct segmented_destroy_is_trivial
       dtl::is_trivially_alloc_destructible<typename AllocTraits::allocator_type, T>::value;
 };
 
-template <class AllocTraits, class FwdIter, class Size>
-void segmented_destroy_n(typename AllocTraits::allocator_type &a, FwdIter first, Size count);
-
 namespace detail_algo {
 
 //The allocator of the destroy_n functions. AllocTraits is deduced from it, so

@@ -26,9 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class Pred, class T>
-void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val);
-
 namespace detail_algo {
 
 template <class FwdIt, class Sent, class Pred, class T, class Tag>

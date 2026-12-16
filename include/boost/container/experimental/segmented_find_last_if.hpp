@@ -26,9 +26,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Sent, class Pred>
-FwdIt segmented_find_last_if(FwdIt first, Sent last, Pred pred);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////

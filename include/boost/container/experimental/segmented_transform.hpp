@@ -27,9 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Sent, class OutIter, class UnaryOp>
-OutIter segmented_transform(InIter first, Sent last, OutIter result, UnaryOp op);
-
 namespace detail_algo {
 
 //Writes op(*first1, *first2) to *d_first

@@ -29,13 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Sent, class OutIter, class T>
-OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& value);
-
-template <class InIter, class Sent, class OutIter, class T>
-std::pair<InIter, OutIter> segmented_remove_copy
-   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, const T& value);
-
 namespace detail_algo {
 
 //Leaf: generic iterators

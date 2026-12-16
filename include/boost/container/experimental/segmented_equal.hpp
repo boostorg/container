@@ -29,18 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter1, class Sent, class InpIter2, class BinaryPred>
-bool segmented_equal(InpIter1 first1, Sent last1, InpIter2 first2, BinaryPred pred);
-
-template <class InpIter1, class Sent, class InpIter2>
-bool segmented_equal(InpIter1 first1, Sent last1, InpIter2 first2);
-
-template <class InpIter1, class Sent1, class InpIter2, class Sent2, class BinaryPred>
-bool segmented_equal(InpIter1 first1, Sent1 last1, InpIter2 first2, Sent2 last2, BinaryPred pred);
-
-template <class InpIter1, class Sent1, class InpIter2>
-bool segmented_equal(InpIter1 first1, Sent1 last1, InpIter2 first2, InpIter2 last2);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////

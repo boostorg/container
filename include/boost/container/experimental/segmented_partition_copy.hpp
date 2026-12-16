@@ -29,15 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Sent, class OutIter1, class OutIter2, class Pred>
-std::pair<OutIter1, OutIter2>
-segmented_partition_copy(InIter first, Sent last, OutIter1 out_true, OutIter2 out_false, Pred pred);
-
-template <class InIter, class Sent, class OutIter1, class OutIter2, class Pred>
-segtrio<InIter, OutIter1, OutIter2> segmented_partition_copy
-   ( InIter first, Sent last, OutIter1 t_first, OutIter1 t_last
-   , OutIter2 f_first, OutIter2 f_last, Pred pred);
-
 namespace detail_algo {
 
 template <std::size_t BlockSize, class TIter, class FIter, class Diff>

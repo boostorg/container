@@ -34,9 +34,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt>
-FwdIt segmented_rotate(FwdIt first, FwdIt middle, FwdIt last);
-
 namespace detail_algo {
 
 //////////////////////////////////////////////////////////////////////////////

@@ -27,9 +27,6 @@
 namespace boost {
 namespace container {
 
-template <class BidirIter, class OutIter>
-OutIter segmented_reverse_copy(BidirIter first, BidirIter last, OutIter result);
-
 namespace detail_algo {
 
 //Leaf: two non-segmented ranges

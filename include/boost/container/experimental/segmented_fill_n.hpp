@@ -28,9 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt, class Size, class T>
-FwdIt segmented_fill_n(FwdIt first, Size count, const T& value);
-
 namespace detail_algo {
 
 //Generic leaf: not used for random-access iterators when the random-access leaf is enabled

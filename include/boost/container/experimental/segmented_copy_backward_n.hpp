@@ -29,13 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class BidirIter, class Size, class BidirOutIter>
-BidirOutIter segmented_copy_backward_n(BidirIter last, Size count, BidirOutIter d_last);
-
-template <class BidirIter, class Size, class BidirOutIter>
-std::pair<BidirIter, BidirOutIter> segmented_copy_backward_n
-   (BidirIter last, Size count, BidirOutIter d_first, BidirOutIter d_last);
-
 namespace detail_algo {
 
 //Loop of the leaves: copies at most count elements and stops when one of the

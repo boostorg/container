@@ -28,13 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class InIter, class Sent, class OutIter, class Pred>
-OutIter segmented_copy_if(InIter first, Sent last, OutIter result, Pred pred);
-
-template <class InIter, class Sent, class OutIter, class Pred>
-std::pair<InIter, OutIter> segmented_copy_if
-   (InIter first, Sent last, OutIter dst_first, OutIter dst_last, Pred pred);
-
 namespace detail_algo {
 
 

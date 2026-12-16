@@ -29,12 +29,6 @@
 namespace boost {
 namespace container {
 
-template <class InpIter1, class Sent1, class InpIter2, class Sent2, class Compare>
-bool segmented_lexicographical_compare(InpIter1 first1, Sent1 last1, InpIter2 first2, Sent2 last2, Compare comp);
-
-template <class InpIter1, class Sent1, class InpIter2, class Sent2>
-bool segmented_lexicographical_compare(InpIter1 first1, Sent1 last1, InpIter2 first2, Sent2 last2);
-
 namespace detail_algo {
 
 //Result of a leaf: an element of range 1 is less than its pair in range 2,

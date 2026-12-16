@@ -33,12 +33,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt1, class Sent, class FwdIt2>
-FwdIt2 segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt2 first2);
-
-template <class FwdIt1, class Sent, class FwdIt2>
-std::pair<FwdIt1, FwdIt2> segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt2 first2, FwdIt2 last2);
-
 namespace detail_algo {
 
 //Swaps [a, a + n) and [b, b + n), which do not overlap. The parameters are
