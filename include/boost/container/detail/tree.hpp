@@ -626,7 +626,7 @@ class tree
       //for the constructor
       const const_iterator end_it(this->cend());
       for ( ; first != last; ++first){
-         this->insert_equal_hint_convertible(end_it, *first);
+         this->emplace_hint_equal(end_it, *first);
       }
    }
 
@@ -985,13 +985,8 @@ class tree
    }
 
    //Links a node created after a successful insert_unique_check
-   iterator priv_insert_unique_commit_node(NodePtr tmp, insert_commit_data &data)
-   {
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_unique_commit(*tmp, data));
-      destroy_deallocator.release();
-      return ret;
-   }
+   BOOST_CONTAINER_FORCEINLINE iterator priv_insert_unique_commit_node(NodePtr p, insert_commit_data &data)
+   {  return iterator(this->icont().insert_unique_commit(*p, data));  } //No-throw, no rollback needed
 
    protected:
 
@@ -1039,17 +1034,6 @@ class tree
          //The elements of x are moved-from: x is no longer sorted
          x.clear();
       }
-   }
-
-   template<class KeyConvertible, class M>
-   iiterator priv_insert_or_assign_commit
-      (BOOST_FWD_REF(KeyConvertible) key, BOOST_FWD_REF(M) obj, insert_commit_data &data)
-   {
-      NodePtr tmp = AllocHolder::create_node(boost::forward<KeyConvertible>(key), boost::forward<M>(obj));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iiterator ret(this->icont().insert_unique_commit(*tmp, data));
-      destroy_deallocator.release();
-      return ret;
    }
 
    bool priv_is_linked(const_iterator const position) const
@@ -1102,6 +1086,16 @@ class tree
       return iterator(this->icont().insert_unique_commit(*p, data));
    }
 
+   iterator priv_insert_equal_node(const_iterator hint, NodePtr p)
+   {
+      BOOST_ASSERT((priv_is_linked)(hint));
+      //Destroys and deallocates the node if the comparator throws
+      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(p, this->node_alloc());
+      iterator ret(this->icont().insert_equal(hint.get(), *p));
+      destroy_deallocator.release();
+      return ret;
+   }
+
    protected:
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -1135,22 +1129,13 @@ class tree
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
    {
-      NodePtr tmp(AllocHolder::create_node(boost::forward<Args>(args)...));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_equal(this->icont().end(), *tmp));
-      destroy_deallocator.release();
-      return ret;
+      return this->priv_insert_equal_node(this->cend(), AllocHolder::create_node(boost::forward<Args>(args)...));
    }
 
    template <class... Args>
    iterator emplace_hint_equal(const_iterator hint, BOOST_FWD_REF(Args)... args)
    {
-      BOOST_ASSERT((priv_is_linked)(hint));
-      NodePtr tmp(AllocHolder::create_node(boost::forward<Args>(args)...));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_equal(hint.get(), *tmp));
-      destroy_deallocator.release();
-      return ret;
+      return this->priv_insert_equal_node(hint, AllocHolder::create_node(boost::forward<Args>(args)...));
    }
 
    template <class KeyType, class... Args>
@@ -1211,24 +1196,11 @@ class tree
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
-   {\
-      NodePtr tmp(AllocHolder::create_node(BOOST_MOVE_FWD##N));\
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());\
-      iterator ret(this->icont().insert_equal(this->icont().end(), *tmp));\
-      destroy_deallocator.release();\
-      return ret;\
-   }\
+   {  return this->priv_insert_equal_node(this->cend(), AllocHolder::create_node(BOOST_MOVE_FWD##N));  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_hint_equal(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {\
-      BOOST_ASSERT((priv_is_linked)(hint));\
-      NodePtr tmp(AllocHolder::create_node(BOOST_MOVE_FWD##N));\
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());\
-      iterator ret(this->icont().insert_equal(hint.get(), *tmp));\
-      destroy_deallocator.release();\
-      return ret;\
-   }\
+   {  return this->priv_insert_equal_node(hint, AllocHolder::create_node(BOOST_MOVE_FWD##N));  }\
    \
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
    inline std::pair<iterator, bool>\
@@ -1273,32 +1245,11 @@ class tree
          this->emplace_hint_unique(end_it, *first);
    }
 
-   template<class MovableConvertible>
-   iterator insert_equal_convertible(BOOST_FWD_REF(MovableConvertible) v)
-   {
-      NodePtr tmp(AllocHolder::create_node(boost::forward<MovableConvertible>(v)));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_equal(this->icont().end(), *tmp));
-      destroy_deallocator.release();
-      return ret;
-   }
-
-   template<class MovableConvertible>
-   iterator insert_equal_hint_convertible(const_iterator hint, BOOST_FWD_REF(MovableConvertible) v)
-   {
-      BOOST_ASSERT((priv_is_linked)(hint));
-      NodePtr tmp(AllocHolder::create_node(boost::forward<MovableConvertible>(v)));
-      scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(tmp, this->node_alloc());
-      iterator ret(this->icont().insert_equal(hint.get(), *tmp));
-      destroy_deallocator.release();
-      return ret;
-   }
-
    template <class InputIterator>
    void insert_equal_range(InputIterator first, InputIterator last)
    {
       for( ; first != last; ++first)
-         this->insert_equal_convertible(*first);
+         this->emplace_equal(*first);
    }
 
    template<class KeyType, class M>
@@ -1308,7 +1259,8 @@ class tree
       const typename remove_cvref<KeyType>::type & k = key;  //Support emulated rvalue references
       std::pair<iiterator, bool> ret = this->icont().insert_unique_check(k, KeyNodeCompare(key_comp()), data);
       if(ret.second){
-         ret.first = this->priv_insert_or_assign_commit(boost::forward<KeyType>(key), boost::forward<M>(obj), data);
+         ret.first = this->icont().insert_unique_commit
+            (*AllocHolder::create_node(boost::forward<KeyType>(key), boost::forward<M>(obj)), data);
       }
       else{
          ret.first->get_data().second = boost::forward<M>(obj);
@@ -1323,7 +1275,8 @@ class tree
       const typename remove_cvref<KeyType>::type & k = key;  //Support emulated rvalue references
       std::pair<iiterator, bool> ret = this->icont().insert_unique_check(hint.get(), k, KeyNodeCompare(key_comp()), data);
       if(ret.second){
-         ret.first = this->priv_insert_or_assign_commit(boost::forward<KeyType>(key), boost::forward<M>(obj), data);
+         ret.first = this->icont().insert_unique_commit
+            (*AllocHolder::create_node(boost::forward<KeyType>(key), boost::forward<M>(obj)), data);
       }
       else{
          ret.first->get_data().second = boost::forward<M>(obj);
