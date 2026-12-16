@@ -797,9 +797,6 @@ class flat_tree
 
    public:
    typedef typename dtl::if_c
-      <has_stored_allocator_type, const stored_allocator_type &, allocator_type>::type get_stored_allocator_const_return_t;
-
-   typedef typename dtl::if_c
       <has_stored_allocator_type, stored_allocator_type &, allocator_type>::type get_stored_allocator_noconst_return_t;
 
    //Type of the parameter of get_stored_allocator(): it can not be built when the
@@ -1624,21 +1621,6 @@ class flat_tree
       return ret;
    }
 
-   protected:
-
-   template <class K>
-   inline typename dtl::enable_if_transparent_key<flat_tree, K, size_type>::type
-      erase_unique(const K& k)
-   {
-      const_iterator i = static_cast<const flat_tree&>(*this).find(k);
-      size_type ret = static_cast<size_type>(i != this->cend());
-      if (ret)
-         this->erase(i);
-      return ret;
-   }
-
-   public:
-
    //The condition is in the exception specification and not in a static member
    //because the exception specification is instantiated only when needed: a
    //recursive container has an incomplete value_type when flat_tree is instantiated
@@ -1929,18 +1911,6 @@ class flat_tree
 
    BOOST_CONTAINER_NODISCARD inline
       std::pair<const_iterator, const_iterator> lower_bound_range(const key_type& k) const
-   {  return this->priv_lower_bound_range(this->cbegin(), this->cend(), k);  }
-
-   template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      typename dtl::enable_if_transparent<key_compare, K,std::pair<iterator,iterator> >::type
-         lower_bound_range(const K& k)
-   {  return this->priv_lower_bound_range(this->begin(), this->end(), k);  }
-
-   template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      typename dtl::enable_if_transparent<key_compare, K,std::pair<const_iterator,const_iterator> >::type
-         lower_bound_range(const K& k) const
    {  return this->priv_lower_bound_range(this->cbegin(), this->cend(), k);  }
 
    public:

@@ -52,7 +52,6 @@
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 #include <boost/move/detail/fwd_macros.hpp>
 #endif
-#include <boost/move/detail/move_helpers.hpp>
 
 
 
@@ -923,11 +922,6 @@ class tree
       return std::pair<iterator, bool>(iterator(ret.first), ret.second);
    }
 
-   template<class MovableConvertible>
-   BOOST_CONTAINER_FORCEINLINE iterator insert_unique_commit
-      (BOOST_FWD_REF(MovableConvertible) v, insert_commit_data &data)
-   {  return this->priv_insert_unique_commit_node(AllocHolder::create_node(boost::forward<MovableConvertible>(v)), data);  }
-
    //Searches the key of v first and creates the node only if the key is new.
    //v is a value or, with a transparent comparator, a key of other type.
    template<class K>
@@ -1300,9 +1294,6 @@ class tree
       return ret;
    }
 
-   BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG
-      (insert_equal, value_type, iterator, this->insert_equal_hint_convertible, const_iterator, const_iterator)
-
    template <class InputIterator>
    void insert_equal_range(InputIterator first, InputIterator last)
    {
@@ -1371,22 +1362,6 @@ class tree
       const typename remove_cvref<K>::type & k = key;  //Support emulated rvalue references
       return AllocHolder::erase_key(k, KeyNodeCompare(key_comp()), alloc_version());
    }
-
-   protected:
-
-   template <class K>
-   inline typename dtl::enable_if_transparent_key<tree, K, size_type>::type
-      erase_unique(const K& k)
-   {
-      iterator i = this->find(k);
-      size_type ret = static_cast<size_type>(i != this->end());
-
-      if (ret)
-         this->erase(i);
-      return ret;
-   }
-
-   public:
 
    iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -1643,27 +1618,6 @@ class tree
    {
       std::pair<iiterator, iiterator> ret =
          this->non_const_icont().lower_bound_range(k);
-      return std::pair<const_iterator,const_iterator>
-         (const_iterator(ret.first), const_iterator(ret.second));
-   }
-
-   template <class K>
-   BOOST_CONTAINER_NODISCARD inline
-      typename dtl::enable_if_transparent<key_compare, K, std::pair<iterator,iterator> >::type
-         lower_bound_range(const K& k)
-   {
-      std::pair<iiterator, iiterator> ret =
-         this->icont().lower_bound_range(k, KeyNodeCompare(key_comp()));
-      return std::pair<iterator,iterator>(iterator(ret.first), iterator(ret.second));
-   }
-
-   template <class K>
-   BOOST_CONTAINER_NODISCARD inline
-      typename dtl::enable_if_transparent<key_compare, K, std::pair<const_iterator, const_iterator> >::type
-         lower_bound_range(const K& k) const
-   {
-      std::pair<iiterator, iiterator> ret =
-         this->non_const_icont().lower_bound_range(k, KeyNodeCompare(key_comp()));
       return std::pair<const_iterator,const_iterator>
          (const_iterator(ret.first), const_iterator(ret.second));
    }
