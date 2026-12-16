@@ -1073,87 +1073,45 @@ class flat_tree
 
    protected:
    // insert/erase
-   std::pair<iterator,bool> insert_unique(const value_type& val)
+   template<class V>
+   std::pair<iterator,bool> insert_unique(BOOST_FWD_REF(V) val)
    {
       std::pair<iterator,bool> ret;
       insert_commit_data data;
-      ret.second = this->priv_insert_unique_prepare(KeyOfValue()(val), data);
-      ret.first = ret.second ? this->priv_insert_commit(data, val)
+      const typename remove_cvref<V>::type & v = val;  //Support emulated rvalue references
+      ret.second = this->priv_insert_unique_prepare(KeyOfValue()(v), data);
+      ret.first = ret.second ? this->priv_insert_commit(data, boost::forward<V>(val))
                              : this->begin() + (data.position - this->cbegin());
-                             //: iterator(vector_iterator_get_ptr(data.position));
       return ret;
    }
 
-   std::pair<iterator,bool> insert_unique(BOOST_RV_REF(value_type) val)
-   {
-      std::pair<iterator,bool> ret;
-      insert_commit_data data;
-      ret.second = this->priv_insert_unique_prepare(KeyOfValue()(val), data);
-      ret.first = ret.second ? this->priv_insert_commit(data, boost::move(val))
-                             : this->begin() + (data.position - this->cbegin());
-                             //: iterator(vector_iterator_get_ptr(data.position));
-      return ret;
-   }
-
-   template<class Convertible>
-   std::pair<iterator,bool> insert_unique(BOOST_FWD_REF(Convertible) val)
-   {
-      std::pair<iterator,bool> ret;
-      insert_commit_data data;
-      ret.second = this->priv_insert_unique_prepare(KeyOfValue()(val), data);
-      ret.first = ret.second ? this->priv_insert_commit(data, boost::forward<Convertible>(val))
-                             : this->begin() + (data.position - this->cbegin());
-                             //: iterator(vector_iterator_get_ptr(data.position));
-      return ret;
-   }
-
-   iterator insert_equal(const value_type& val)
-   {
-      iterator i = this->upper_bound(KeyOfValue()(val));
-      i = this->m_data.m_seq.insert(i, val);
-      return i;
-   }
-
-   iterator insert_equal(BOOST_RV_REF(value_type) mval)
-   {
-      iterator i = this->upper_bound(KeyOfValue()(mval));
-      i = this->m_data.m_seq.insert(i, boost::move(mval));
-      return i;
-   }
-
-   iterator insert_unique(const_iterator hint, const value_type& val)
+   template<class V>
+   iterator insert_unique(const_iterator hint, BOOST_FWD_REF(V) val)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(hint));
       insert_commit_data data;
-      return this->priv_insert_unique_prepare(hint, KeyOfValue()(val), data)
-            ? this->priv_insert_commit(data, val)
-            : this->begin() + (data.position - this->cbegin());
-            //: iterator(vector_iterator_get_ptr(data.position));
-   }
-
-   iterator insert_unique(const_iterator hint, BOOST_RV_REF(value_type) val)
-   {
-      BOOST_ASSERT(this->priv_in_range_or_end(hint));
-      insert_commit_data data;
-      return this->priv_insert_unique_prepare(hint, KeyOfValue()(val), data)
-         ? this->priv_insert_commit(data, boost::move(val))
+      const typename remove_cvref<V>::type & v = val;  //Support emulated rvalue references
+      return this->priv_insert_unique_prepare(hint, KeyOfValue()(v), data)
+         ? this->priv_insert_commit(data, boost::forward<V>(val))
          : this->begin() + (data.position - this->cbegin());
-         //: iterator(vector_iterator_get_ptr(data.position));
    }
 
-   template<class K>
-   inline typename dtl::enable_if_c<
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , iterator>::type
-    insert_unique(const_iterator hint, BOOST_FWD_REF(K) val)
+   template<class V>
+   iterator insert_equal(BOOST_FWD_REF(V) val)
+   {
+      const typename remove_cvref<V>::type & v = val;  //Support emulated rvalue references
+      iterator const i = this->upper_bound(KeyOfValue()(v));
+      return this->m_data.m_seq.insert(i, boost::forward<V>(val));
+   }
+
+   template<class V>
+   iterator insert_equal(const_iterator hint, BOOST_FWD_REF(V) val)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(hint));
       insert_commit_data data;
-      return this->priv_insert_unique_prepare(hint, KeyOfValue()(val), data)
-         ? this->priv_insert_commit(data, boost::forward<K>(val))
-         : this->begin() + (data.position - this->cbegin());
-         //: iterator(vector_iterator_get_ptr(data.position));
+      const typename remove_cvref<V>::type & v = val;  //Support emulated rvalue references
+      this->priv_insert_equal_prepare(hint, KeyOfValue()(v), data);
+      return this->priv_insert_commit(data, boost::forward<V>(val));
    }
 
    private:
@@ -1190,22 +1148,6 @@ class flat_tree
    }
 
    protected:
-
-   iterator insert_equal(const_iterator hint, const value_type& val)
-   {
-      BOOST_ASSERT(this->priv_in_range_or_end(hint));
-      insert_commit_data data;
-      this->priv_insert_equal_prepare(hint, val, data);
-      return this->priv_insert_commit(data, val);
-   }
-
-   iterator insert_equal(const_iterator hint, BOOST_RV_REF(value_type) mval)
-   {
-      BOOST_ASSERT(this->priv_in_range_or_end(hint));
-      insert_commit_data data;
-      this->priv_insert_equal_prepare(hint, mval, data);
-      return this->priv_insert_commit(data, boost::move(mval));
-   }
 
    template <class InIt>
    void insert_unique_range(InIt first, InIt last)
@@ -1297,24 +1239,18 @@ class flat_tree
    template <class... Args>
    std::pair<iterator, bool> priv_emplace_unique(false_, BOOST_FWD_REF(Args)... args)
    {
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
-      stored_allocator_traits::construct(a, (value_type *)(&v), ::boost::forward<Args>(args)... );
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
-      return this->insert_unique(::boost::move(*pval));
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a, ::boost::forward<Args>(args)...);
+      return this->insert_unique(::boost::move(v.get()));
    }
 
    template <class... Args>
    iterator priv_emplace_hint_unique(false_, const_iterator hint, BOOST_FWD_REF(Args)... args)
    {
       //hint checked in insert_unique
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
-      stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
-      return this->insert_unique(hint, ::boost::move(*pval));
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a, ::boost::forward<Args>(args)...);
+      return this->insert_unique(hint, ::boost::move(v.get()));
    }
 
    protected:
@@ -1322,24 +1258,18 @@ class flat_tree
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
    {
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
-      stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
-      return this->insert_equal(::boost::move(*pval));
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a, ::boost::forward<Args>(args)...);
+      return this->insert_equal(::boost::move(v.get()));
    }
 
    template <class... Args>
    iterator emplace_hint_equal(const_iterator hint, BOOST_FWD_REF(Args)... args)
    {
       //hint checked in insert_equal
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
-      stored_allocator_traits::construct(a, (value_type*)(&v), ::boost::forward<Args>(args)... );
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
-      return this->insert_equal(hint, ::boost::move(*pval));
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a, ::boost::forward<Args>(args)...);
+      return this->insert_equal(hint, ::boost::move(v.get()));
    }
 
    template <class KeyType, class... Args>
@@ -1404,13 +1334,9 @@ class flat_tree
    iterator priv_emplace_key_at
       (dtl::false_, const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
-      stored_allocator_traits::construct
-         (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);
-      return this->m_data.m_seq.emplace(position, ::boost::move(*pval));
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a, try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
+      return this->m_data.m_seq.emplace(position, ::boost::move(v.get()));
    }
 
    protected:
@@ -1436,46 +1362,34 @@ class flat_tree
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    std::pair<iterator, bool> priv_emplace_unique(false_ BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
-      stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
-      return this->insert_unique(::boost::move(*pval));\
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+      return this->insert_unique(::boost::move(v.get()));\
    }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator priv_emplace_hint_unique(false_, const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
-      stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
-      return this->insert_unique(hint, ::boost::move(*pval));\
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+      return this->insert_unique(hint, ::boost::move(v.get()));\
    }\
    \
    protected:\
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
    {\
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
-      stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
-      return this->insert_equal(::boost::move(*pval));\
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+      return this->insert_equal(::boost::move(v.get()));\
    }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_hint_equal(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      typename dtl::aligned_storage <sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
-      stored_allocator_traits::construct(a, (value_type *)(&v) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-      value_type *pval = move_detail::launder_cast<value_type *>(&v);\
-      scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
-      return this->insert_equal(hint, ::boost::move(*pval));\
+      scoped_alloc_temporary<stored_allocator_type, value_type> v(a BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+      return this->insert_equal(hint, ::boost::move(v.get()));\
    }\
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
    inline std::pair<iterator, bool>\
@@ -1533,6 +1447,7 @@ class flat_tree
    iterator priv_emplace_key_at\
       (dtl::false_, const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
+      /*Not scoped_alloc_temporary: it would need more arguments than its constructors have*/\
       typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();\
       stored_allocator_traits::construct\
@@ -1585,15 +1500,8 @@ class flat_tree
 
    public:
 
-   size_type erase(const key_type& k)
-   {
-      std::pair<iterator,iterator > itp = this->equal_range(k);
-      size_type ret = static_cast<size_type>(itp.second-itp.first);
-      if (ret){
-         this->m_data.m_seq.erase(itp.first, itp.second);
-      }
-      return ret;
-   }
+   inline size_type erase(const key_type& k)
+   {  return this->priv_erase_key(k);  }
 
    protected:
 
@@ -1613,12 +1521,7 @@ class flat_tree
       erase(BOOST_FWD_REF(K) key)
    {
       const typename remove_cvref<K>::type & k = key;  //Support emulated rvalue references
-      std::pair<iterator, iterator > itp = this->equal_range(k);
-      size_type ret = static_cast<size_type>(itp.second - itp.first);
-      if (ret) {
-         this->m_data.m_seq.erase(itp.first, itp.second);
-      }
-      return ret;
+      return this->priv_erase_key(k);
    }
 
    //The condition is in the exception specification and not in a static member
@@ -1680,53 +1583,23 @@ class flat_tree
    // set operations:
    BOOST_CONTAINER_NODISCARD
       iterator find(const key_type& k)
-   {
-      iterator i = this->lower_bound(k);
-      iterator end_it = this->end();
-      if (i != end_it && this->m_data.get_comp()(k, KeyOfValue()(*i))){
-         i = end_it;
-      }
-      return i;
-   }
+   {  return this->priv_find(this->begin(), this->end(), k);  }
 
    BOOST_CONTAINER_NODISCARD
    const_iterator find(const key_type& k) const
-   {
-      const_iterator i = this->lower_bound(k);
-
-      const_iterator end_it = this->cend();
-      if (i != end_it && this->m_data.get_comp()(k, KeyOfValue()(*i))){
-         i = end_it;
-      }
-      return i;
-   }
+   {  return this->priv_find(this->cbegin(), this->cend(), k);  }
 
    template<class K>
    BOOST_CONTAINER_NODISCARD
       typename dtl::enable_if_transparent<key_compare, K, iterator>::type
       find(const K& k)
-   {
-      iterator i = this->lower_bound(k);
-      iterator end_it = this->end();
-      if (i != end_it && this->m_data.get_comp()(k, KeyOfValue()(*i))){
-         i = end_it;
-      }
-      return i;
-   }
+   {  return this->priv_find(this->begin(), this->end(), k);  }
 
    template<class K>
    BOOST_CONTAINER_NODISCARD
       typename dtl::enable_if_transparent<key_compare, K, const_iterator>::type
       find(const K& k) const
-   {
-      const_iterator i = this->lower_bound(k);
-
-      const_iterator end_it = this->cend();
-      if (i != end_it && this->m_data.get_comp()(k, KeyOfValue()(*i))){
-         i = end_it;
-      }
-      return i;
-   }
+   {  return this->priv_find(this->cbegin(), this->cend(), k);  }
 
    BOOST_CONTAINER_NODISCARD
       size_type count(const key_type& k) const
@@ -2023,32 +1896,33 @@ class flat_tree
    }
 
    // insert/erase
+   template<class K>
    void priv_insert_equal_prepare
-      (const_iterator pos, const value_type& val, insert_commit_data &data)
+      (const_iterator pos, const K& k, insert_commit_data &data)
    {
       // N1780
-      //   To insert val at pos:
-      //   if pos == end || val <= *pos
-      //      if pos == begin || val >= *(pos-1)
-      //         insert val before pos
+      //   To insert k at pos:
+      //   if pos == end || k <= *pos
+      //      if pos == begin || k >= *(pos-1)
+      //         insert k before pos
       //      else
-      //         insert val before upper_bound(val)
+      //         insert k before upper_bound(k)
       //   else
-      //      insert val before lower_bound(val)
-      const value_compare &val_cmp = this->m_data;
+      //      insert k before lower_bound(k)
+      const key_compare &key_cmp = this->priv_key_comp();
 
-      if(pos == this->cend() || !val_cmp(*pos, val)){
-         if (pos == this->cbegin() || !val_cmp(val, pos[-1])){
+      if(pos == this->cend() || !key_cmp(KeyOfValue()(*pos), k)){
+         if (pos == this->cbegin() || !key_cmp(k, KeyOfValue()(pos[-1]))){
             data.position = pos;
          }
          else{
             data.position =
-               this->priv_upper_bound(this->cbegin(), pos, KeyOfValue()(val));
+               this->priv_upper_bound(this->cbegin(), pos, k);
          }
       }
       else{
          data.position =
-            this->priv_lower_bound(pos, this->cend(), KeyOfValue()(val));
+            this->priv_lower_bound(pos, this->cend(), k);
       }
    }
 
@@ -2117,6 +1991,24 @@ class flat_tree
       return this->m_data.m_seq.emplace
          ( commit_data.position
          , boost::forward<Convertible>(convertible));
+   }
+
+   template<class K>
+   size_type priv_erase_key(const K& k)
+   {
+      const std::pair<iterator, iterator> itp = this->equal_range(k);
+      const size_type ret = static_cast<size_type>(itp.second - itp.first);
+      if (ret){
+         this->m_data.m_seq.erase(itp.first, itp.second);
+      }
+      return ret;
+   }
+
+   template <class RanIt, class K>
+   RanIt priv_find(RanIt first, const RanIt last, const K& k) const
+   {
+      first = this->priv_lower_bound(first, last, k);
+      return (first != last && this->m_data.get_comp()(k, KeyOfValue()(*first))) ? last : first;
    }
 
    template <class RanIt, class K>
