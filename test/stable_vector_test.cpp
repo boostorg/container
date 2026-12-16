@@ -37,6 +37,7 @@
 #include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
 #include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -1127,6 +1128,11 @@ BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothro
 typedef boost::container::stable_vector<int, propagation_test_allocator<int, 0> > nonpropagating_stable_vector_t;
 BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_stable_vector_t&>().swap(boost::move_detail::declval<nonpropagating_stable_vector_t&>())) ));
 BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_stable_vector_t&>(), boost::move_detail::declval<nonpropagating_stable_vector_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::stable_vector>()));
 #endif
 
 int main()

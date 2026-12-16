@@ -37,6 +37,7 @@
 #include "lightweight_test.hpp"
 #include "unqualified_swap_test.hpp"
 #include "shared_input_iterator.hpp"
+#include "deduction_guides_test.hpp"
 #include <boost/core/lightweight_test_trait.hpp>
 #if BOOST_CXX_VERSION >= 201103L
 #include <boost/functional/hash.hpp>
@@ -2897,6 +2898,16 @@ BOOST_CONTAINER_STATIC_ASSERT(( !boost::container::allocator_traits<nonpropagati
 BOOST_CONTAINER_STATIC_ASSERT(( !boost::container::allocator_traits<nonpropagating_string_t::allocator_type>::is_always_equal::value ));
 BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_string_t&>().swap(boost::move_detail::declval<nonpropagating_string_t&>())) ));
 BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_string_t&>(), boost::move_detail::declval<nonpropagating_string_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::basic_string((const wchar_t*)0, (const wchar_t*)0))
+   , boost::container::basic_string<wchar_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::basic_string((const wchar_t*)0, (const wchar_t*)0, std::allocator<wchar_t>()))
+   , boost::container::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > >::value));
 #endif
 
 int main()

@@ -14,6 +14,7 @@
 #include "lightweight_test.hpp"
 #include "shared_input_iterator.hpp"
 #include "iterator_noexcept_utils.hpp"
+#include "deduction_guides_test.hpp"
 #include <algorithm>
 #include <functional>
 #include <vector>
@@ -890,6 +891,11 @@ void test_prefetch_at_header()
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
    < boost::container::nest<int> >::value));
 #endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::nest>()));
+#endif
 
 int main()
 {

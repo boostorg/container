@@ -17,6 +17,7 @@ int main() { return 0; }
 #include <boost/config.hpp>
 #include <boost/config/workaround.hpp>
 #include <boost/container/hub.hpp>
+#include "deduction_guides_test.hpp"
 #include "allocator_test.hpp"
 #include "propagation_test_allocator.hpp"
 #include <boost/container/new_allocator.hpp>
@@ -794,6 +795,25 @@ const char *get_shared_memory_name()
    static std::string str = s.str();
    return str.c_str();
 }
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::hub>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub({1, 2, 3}))
+   , boost::container::hub<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub({1, 2, 3}, std::allocator<int>()))
+   , boost::container::hub<int, std::allocator<int> > >::value));
+#if !defined(BOOST_CONTAINER_HUB_NO_RANGES)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub(boost::container::from_range, std::vector<short>()))
+   , boost::container::hub<short> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub(boost::container::from_range, std::vector<short>(), std::allocator<short>()))
+   , boost::container::hub<short, std::allocator<short> > >::value));
+#endif
 #endif
 
 //The operations of the iterators cannot throw

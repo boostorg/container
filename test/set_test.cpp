@@ -32,6 +32,7 @@
 #include "throwing_utilities.hpp"
 #include "unqualified_swap_test.hpp"
 #include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 #include <utility> //for std::pair
 
 using namespace boost::container;
@@ -509,43 +510,10 @@ BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain
 BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_set_t&>().value_comp()) ));
 #endif
 
-//The deduction guides with a trailing argument that is a comparator or an allocator
-#ifndef BOOST_CONTAINER_NO_CXX17_CTAD
-namespace ctad_types_test {
-
-using boost::container::dtl::is_same;
-typedef int* it_t;
-typedef std::greater<int> comp_t;
-typedef std::allocator<int > alloc_t;
-typedef boost::container::new_allocator<int > def_alloc_t;
-
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::set(it_t(), it_t(), comp_t()))
-   , boost::container::set<int, comp_t, def_alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::set(it_t(), it_t(), alloc_t()))
-   , boost::container::set<int, std::less<int>, alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::set(boost::container::ordered_unique_range, it_t(), it_t(), comp_t()))
-   , boost::container::set<int, comp_t, def_alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::set(boost::container::ordered_unique_range, it_t(), it_t(), alloc_t()))
-   , boost::container::set<int, std::less<int>, alloc_t> >::value));
-
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::multiset(it_t(), it_t(), comp_t()))
-   , boost::container::multiset<int, comp_t, def_alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::multiset(it_t(), it_t(), alloc_t()))
-   , boost::container::multiset<int, std::less<int>, alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::multiset(boost::container::ordered_range, it_t(), it_t(), comp_t()))
-   , boost::container::multiset<int, comp_t, def_alloc_t> >::value));
-BOOST_CONTAINER_STATIC_ASSERT((is_same
-   < decltype(boost::container::multiset(boost::container::ordered_range, it_t(), it_t(), alloc_t()))
-   , boost::container::multiset<int, std::less<int>, alloc_t> >::value));
-
-}  //namespace ctad_types_test {
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::set_deduction_guides<boost::container::set, boost::container::ordered_unique_range_t>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::set_deduction_guides<boost::container::multiset, boost::container::ordered_range_t>()));
 #endif
 
 int main ()
