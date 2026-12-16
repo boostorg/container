@@ -331,11 +331,7 @@ class flat_map_tree_adaptor
    {  return m_flat_tree.erase(x);  }
 
    template <class K>
-   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&         //transparent
-         !dtl::is_convertible<K, iterator>::value &&        //not convertible to iterator
-         !dtl::is_convertible<K, const_iterator>::value     //not convertible to const_iterator
-         , size_type>::type
+   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_transparent_key<flat_map_tree_adaptor, K, size_type>::type
       erase(BOOST_FWD_REF(K) x)
    {  return m_flat_tree.erase(boost::forward<K>(x));  }
 
@@ -1272,12 +1268,7 @@ class flat_map
    template <class K, class M>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-               dtl::is_transparent<key_compare>::value &&                  //transparent
-               !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-               !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_map BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert_or_assign(BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
    {  return this->tree_t::insert_or_assign(::boost::forward<K>(k), ::boost::forward<M>(obj));  }
 
@@ -1536,12 +1527,7 @@ class flat_map
    template <class K, class... Args>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_map BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       try_emplace(BOOST_FWD_REF(K) k, BOOST_FWD_REF(Args)... args)
    {  return this->tree_t::try_emplace(boost::forward<K>(k), boost::forward<Args>(args)...);  }
 
@@ -1595,12 +1581,7 @@ class flat_map
    {  return this->tree_t::try_emplace(hint, boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first; }\
    \
    template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
-          typename dtl::enable_if_c< \
-                                    dtl::is_transparent<key_compare>::value &&  \
-                                    !dtl::is_convertible<K BOOST_MOVE_I iterator>::value && \
-                                    !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value \
-                                    BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> \
-                                    >::type \
+          typename dtl::enable_if_transparent_key<flat_map BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type \
       try_emplace(BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N) \
    { \
       return this->tree_t::try_emplace(boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N); \
@@ -1852,11 +1833,7 @@ class flat_map
    template <class K>
    BOOST_CONTAINER_DOC1ST
       (size_type
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I size_type>::type)
+         , typename dtl::enable_if_transparent_key<flat_map BOOST_MOVE_I K BOOST_MOVE_I size_type>::type)
       erase(BOOST_FWD_REF(K) x);
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).
@@ -3114,11 +3091,7 @@ class flat_multimap
    template <class K>
    BOOST_CONTAINER_DOC1ST
    (size_type
-      , typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&                  //transparent
-      !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-      BOOST_MOVE_I size_type>::type)
+      , typename dtl::enable_if_transparent_key<flat_multimap BOOST_MOVE_I K BOOST_MOVE_I size_type>::type)
       erase(const K& x);
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).

@@ -1612,11 +1612,7 @@ class flat_tree
    public:
 
    template <class K>
-   inline typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&      //transparent
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , size_type>::type
+   inline typename dtl::enable_if_transparent_key<flat_tree, K, size_type>::type
       erase(BOOST_FWD_REF(K) key)
    {
       const typename remove_cvref<K>::type & k = key;  //Support emulated rvalue references
@@ -1631,11 +1627,7 @@ class flat_tree
    protected:
 
    template <class K>
-   inline typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&      //transparent
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , size_type>::type
+   inline typename dtl::enable_if_transparent_key<flat_tree, K, size_type>::type
       erase_unique(const K& k)
    {
       const_iterator i = static_cast<const flat_tree&>(*this).find(k);

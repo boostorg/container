@@ -215,6 +215,17 @@ struct enable_if_transparent
    : boost::move_detail::enable_if_c<dtl::is_transparent<C>::value, R>
 {};
 
+//Disabled also if K is convertible to an iterator, so that overloads
+//taking a position are preferred to overloads taking a transparent key.
+template <class Container, class K, typename R>
+struct enable_if_transparent_key
+   : boost::move_detail::enable_if_c
+      < dtl::is_transparent<typename Container::key_compare>::value
+        && !dtl::is_convertible<K, typename Container::iterator>::value
+        && !dtl::is_convertible<K, typename Container::const_iterator>::value
+      , R>
+{};
+
 #ifndef BOOST_CONTAINER_NO_CXX17_CTAD
 
 // void_t (void_t for C++11)

@@ -1365,11 +1365,7 @@ class tree
    public:
 
    template <class K>
-   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&      //transparent
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , size_type>::type
+   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_transparent_key<tree, K, size_type>::type
       erase(BOOST_FWD_REF(K) key)
    {
       const typename remove_cvref<K>::type & k = key;  //Support emulated rvalue references
@@ -1379,11 +1375,7 @@ class tree
    protected:
 
    template <class K>
-   inline typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&      //transparent
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , size_type>::type
+   inline typename dtl::enable_if_transparent_key<tree, K, size_type>::type
       erase_unique(const K& k)
    {
       iterator i = this->find(k);
@@ -1413,11 +1405,7 @@ class tree
    }
 
    template<class K>
-   inline typename dtl::enable_if_c<
-      dtl::is_transparent<key_compare>::value &&      //transparent
-      !dtl::is_convertible<K, iterator>::value &&     //not convertible to iterator
-      !dtl::is_convertible<K, const_iterator>::value  //not convertible to const_iterator
-      , node_type>::type
+   inline typename dtl::enable_if_transparent_key<tree, K, node_type>::type
       extract(BOOST_FWD_REF(K) k)
    {
       iterator const it = this->find(k);

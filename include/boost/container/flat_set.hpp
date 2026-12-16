@@ -705,12 +705,7 @@ class flat_set
    template <class K>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_set BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert(K &&x)
    {  return this->tree_t::insert_unique(boost::forward<K>(x)); }
 
@@ -758,12 +753,7 @@ class flat_set
    template <class K>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       ( iterator
-         , typename dtl::enable_if_c<
-            dtl::is_transparent<key_compare>::value &&                  //transparent
-            !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-            !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-            BOOST_MOVE_I iterator
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_set BOOST_MOVE_I K BOOST_MOVE_I iterator>::type)
       insert(const_iterator p, K &&x)
    {  return this->tree_t::insert_unique(p, boost::forward<K>(x)); }
 

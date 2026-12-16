@@ -1103,12 +1103,7 @@ class map
    template <class K, class... Args>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<map BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       try_emplace(BOOST_FWD_REF(K) k, BOOST_FWD_REF(Args)... args)
    {  return this->base_t::try_emplace(boost::forward<K>(k), boost::forward<Args>(args)...); }
 
@@ -1166,12 +1161,7 @@ class map
    {  return this->base_t::try_emplace(hint, boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first; }\
    \
    template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
-         typename dtl::enable_if_c< \
-                                    dtl::is_transparent<key_compare>::value && \
-                                    !dtl::is_convertible<K BOOST_MOVE_I iterator>::value && \
-                                    !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value \
-                                    BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> \
-       >::type \
+         typename dtl::enable_if_transparent_key<map BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type \
       try_emplace(BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N) \
    {  return this->base_t::try_emplace(boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N); } \
    \
@@ -1207,11 +1197,7 @@ class map
    template <class K>
    BOOST_CONTAINER_DOC1ST
          (size_type
-         , typename dtl::enable_if_c<
-            dtl::is_transparent<key_compare>::value &&                  //transparent
-            !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-            !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-            BOOST_MOVE_I size_type>::type)
+         , typename dtl::enable_if_transparent_key<map BOOST_MOVE_I K BOOST_MOVE_I size_type>::type)
       erase(BOOST_FWD_REF(K) x);
 
    //! <b>Effects</b>: Erases the element pointed to by p.
@@ -1261,11 +1247,7 @@ class map
    template<class K>
    BOOST_CONTAINER_DOC1ST
          (node_type
-         , typename dtl::enable_if_c<
-            dtl::is_transparent<key_compare>::value &&                  //transparent
-            !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-            !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-            BOOST_MOVE_I node_type>::type)
+         , typename dtl::enable_if_transparent_key<map BOOST_MOVE_I K BOOST_MOVE_I node_type>::type)
       extract(BOOST_FWD_REF(K) k);
 
    //! <b>Effects</b>: Removes the element pointed to by "position".
@@ -2300,11 +2282,7 @@ class multimap
    template<class K>
    BOOST_CONTAINER_DOC1ST
          (node_type
-         , typename dtl::enable_if_c<
-            dtl::is_transparent<key_compare>::value &&                  //transparent
-            !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-            !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-            BOOST_MOVE_I node_type>::type)
+         , typename dtl::enable_if_transparent_key<multimap BOOST_MOVE_I K BOOST_MOVE_I node_type>::type)
       extract(BOOST_FWD_REF(K) k);
 
    //! @copydoc ::boost::container::map::extract(const_iterator)
