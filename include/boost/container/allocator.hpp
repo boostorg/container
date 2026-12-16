@@ -25,6 +25,7 @@
 #include <boost/container/detail/version_type.hpp>
 #include <boost/container/throw_exception.hpp>
 #include <boost/container/detail/dlmalloc.hpp>
+#include <boost/container/detail/dlmalloc_typed_ops.hpp>
 #include <boost/container/detail/multiallocation_chain.hpp>
 
 #include <boost/move/detail/force_ptr.hpp>
@@ -106,6 +107,7 @@ class allocator
 
    //Self type
    typedef allocator<T, Version, AllocationDisableMask>   self_t;
+   typedef dtl::dlmalloc_typed_ops<T>                     dlmalloc_ops;
 
    //Not assignable from related allocator
    template<class T2, unsigned int Version2, unsigned int AllocationDisableMask2>
@@ -178,12 +180,7 @@ class allocator
    //!with deallocate() or (for Version == 2) deallocate_many()
    BOOST_CONTAINER_NODISCARD pointer allocate(size_type count)
    {
-      if(count > size_type(-1)/(2u*sizeof(T)))
-         boost::container::throw_bad_alloc();
-      void *ret = dlmalloc_heap().allocate_aligned(dtl::alignment_of<T>::value, count*sizeof(T));
-      if(!ret)
-         boost::container::throw_bad_alloc();
-      return static_cast<pointer>(ret);
+      return static_cast<pointer>(dlmalloc_ops::allocate(count));
    }
 
    //!Deallocates previously allocated memory.
@@ -224,10 +221,10 @@ class allocator
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       const allocation_type mask(AllocationDisableMask);
-      command &= ~mask;
-      pointer ret = this->priv_allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
-      if(!ret && !(command & nothrow_allocation))
-         boost::container::throw_bad_alloc();
+      void *reuse_void = reuse;
+      pointer const ret = static_cast<pointer>
+         (dlmalloc_ops::allocation_command(command & ~mask, limit_size, prefer_in_recvd_out_size, reuse_void));
+      reuse = static_cast<pointer>(reuse_void);
       return ret;
    }
 
@@ -286,13 +283,7 @@ class allocator
    void allocate_many(size_type elem_size, std::size_t n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(elem_size > size_type(-1)/sizeof(T))){
-         boost::container::throw_bad_alloc();
-      }
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_nodes_aligned
-         (n_elements, elem_size*sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous, chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_size, n_elements, chain);
    }
 
    //!Allocates n_elements elements, each one of size elem_sizes[i]
@@ -301,10 +292,7 @@ class allocator
    void allocate_many(const size_type *elem_sizes, size_type n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_arrays_aligned
-         (n_elements, elem_sizes, sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous, chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_sizes, n_elements, chain);
    }
 
    //!Deallocates several elements allocated by
@@ -316,30 +304,6 @@ class allocator
       dlmalloc_heap().multidealloc(chain);
    }
 
-   private:
-
-   pointer priv_allocation_command
-      (allocation_type command,    std::size_t limit_size
-      ,size_type &prefer_in_recvd_out_size
-      ,pointer &reuse_ptr)
-   {
-      std::size_t const preferred_size = prefer_in_recvd_out_size;
-      dlmalloc::command_ret_t ret = {0 , 0};
-      if((limit_size > this->max_size()) || (preferred_size > this->max_size())){
-         return pointer();
-      }
-      std::size_t l_size = limit_size*sizeof(T);
-      std::size_t p_size = preferred_size*sizeof(T);
-      std::size_t r_size;
-      {
-         void* reuse_ptr_void = reuse_ptr;
-         ret = dlmalloc_heap().allocation_command( command, sizeof(T), dtl::alignment_of<T>::value
-                                          , l_size, p_size, &r_size, reuse_ptr_void);
-         reuse_ptr = ret.second ? static_cast<T*>(reuse_ptr_void) : 0;
-      }
-      prefer_in_recvd_out_size = r_size/sizeof(T);
-      return (pointer)ret.first;
-   }
 };
 
 template<class T1, class T2, unsigned Version, unsigned int AllocationDisableMask>
