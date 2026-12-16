@@ -636,10 +636,20 @@ struct select_flat_tree_container_type<Value, AllocatorOrVoid, false>
 //          flat_tree
 //
 ///////////////////////////////////////
+#if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+template <class Key, class T, class Compare, class AllocatorOrContainer>
+class flat_map_tree_adaptor;
+#endif
+
 template <class Value, class KeyOfValue,
           class Compare, class AllocatorOrContainer>
 class flat_tree
 {
+   #if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+   template <class, class, class, class>
+   friend class flat_map_tree_adaptor;
+   #endif
+
    public:
    typedef typename select_flat_tree_container_type<Value, AllocatorOrContainer>::type container_type;
    typedef container_type sequence_type;  //For backwards compatibility
@@ -936,6 +946,8 @@ class flat_tree
                         dtl::is_nothrow_move_assignable<container_type>::value)
    {  m_data = boost::move(x.m_data); return *this;  }
 
+   protected:
+
    BOOST_CONTAINER_FORCEINLINE const value_compare &priv_value_comp() const
    { return static_cast<const value_compare &>(this->m_data); }
 
@@ -1062,7 +1074,7 @@ class flat_tree
                        && boost::container::dtl::is_nothrow_swappable<Compare>::value )
    {  this->m_data.swap(other.m_data);  }
 
-   public:
+   protected:
    // insert/erase
    std::pair<iterator,bool> insert_unique(const value_type& val)
    {
@@ -1180,7 +1192,7 @@ class flat_tree
          : this->begin() + (data.position - this->cbegin());
    }
 
-   public:
+   protected:
 
    iterator insert_equal(const_iterator hint, const value_type& val)
    {
@@ -1308,7 +1320,7 @@ class flat_tree
       return this->insert_unique(hint, ::boost::move(*pval));
    }
 
-   public:
+   protected:
 
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
@@ -1404,7 +1416,7 @@ class flat_tree
       return this->m_data.m_seq.emplace(position, ::boost::move(*pval));
    }
 
-   public:
+   protected:
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
@@ -1446,7 +1458,7 @@ class flat_tree
       return this->insert_unique(hint, ::boost::move(*pval));\
    }\
    \
-   public:\
+   protected:\
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
    {\
@@ -1533,7 +1545,7 @@ class flat_tree
       return this->m_data.m_seq.emplace(position, ::boost::move(*pval));\
    }\
    \
-   public:\
+   protected:\
    //
    BOOST_MOVE_ITERATE_0TO8(BOOST_CONTAINER_FLAT_TREE_EMPLACE_CODE)
    #undef BOOST_CONTAINER_FLAT_TREE_EMPLACE_CODE
@@ -1574,6 +1586,8 @@ class flat_tree
       return ret;
    }
 
+   public:
+
    size_type erase(const key_type& k)
    {
       std::pair<iterator,iterator > itp = this->equal_range(k);
@@ -1584,6 +1598,8 @@ class flat_tree
       return ret;
    }
 
+   protected:
+
    size_type erase_unique(const key_type& k)
    {
       const_iterator i = static_cast<const flat_tree &>(*this).find(k);
@@ -1592,6 +1608,8 @@ class flat_tree
          this->erase(i);
       return ret;
    }
+
+   public:
 
    template <class K>
    inline typename dtl::enable_if_c<
@@ -1610,6 +1628,8 @@ class flat_tree
       return ret;
    }
 
+   protected:
+
    template <class K>
    inline typename dtl::enable_if_c<
       dtl::is_transparent<key_compare>::value &&      //transparent
@@ -1624,6 +1644,8 @@ class flat_tree
          this->erase(i);
       return ret;
    }
+
+   public:
 
    //The condition is in the exception specification and not in a static member
    //because the exception specification is instantiated only when needed: a
@@ -1759,6 +1781,8 @@ class flat_tree
          contains(const K& x) const
    {  return this->find(x) != this->cend();  }
 
+   protected:
+
    //Moves to *this the elements of source whose key is not in *this. Of several elements of source
    //with equivalent keys (for the comparator of *this), only the first one in the order of source
    //is moved. The other elements stay in source.
@@ -1843,6 +1867,8 @@ class flat_tree
       sseq.clear();
    }
 
+   public:
+
    BOOST_CONTAINER_NODISCARD inline
       iterator lower_bound(const key_type& k)
    {  return this->priv_lower_bound(this->begin(), this->end(), k);  }
@@ -1903,6 +1929,7 @@ class flat_tree
          equal_range(const K& k) const
    {  return this->priv_equal_range(this->cbegin(), this->cend(), k);  }
 
+   protected:
 
    BOOST_CONTAINER_NODISCARD inline
       std::pair<iterator, iterator> lower_bound_range(const key_type& k)
@@ -1923,6 +1950,8 @@ class flat_tree
       typename dtl::enable_if_transparent<key_compare, K,std::pair<const_iterator,const_iterator> >::type
          lower_bound_range(const K& k) const
    {  return this->priv_lower_bound_range(this->cbegin(), this->cend(), k);  }
+
+   public:
 
    BOOST_CONTAINER_NODISCARD inline
       size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW
@@ -1950,8 +1979,10 @@ class flat_tree
    {  return m_data.m_seq; }
 
    BOOST_CONTAINER_NODISCARD inline
-      const container_type &get_sequence_cref() const
+      const container_type &sequence() const BOOST_NOEXCEPT_OR_NOTHROW
    {  return m_data.m_seq; }
+
+   protected:
 
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence_equal(BOOST_RV_REF(container_type) seq)
    {
@@ -1976,6 +2007,8 @@ class flat_tree
       BOOST_ASSERT((is_sorted_and_unique)(seq.cbegin(), seq.cend(), this->priv_value_comp()));
       m_data.m_seq = boost::move(seq);
    }
+
+   public:
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator==(const flat_tree& x, const flat_tree& y)
@@ -2004,10 +2037,6 @@ class flat_tree
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator>=(const flat_tree& x, const flat_tree& y)
       {  return !(x < y);  }
-
-   BOOST_CONTAINER_FORCEINLINE friend void swap(flat_tree& x, flat_tree& y)
-          BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
-      {  x.swap(y);  }
 
    private:
 

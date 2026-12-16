@@ -441,13 +441,18 @@ struct make_intrusive_tree_type
 
 template <class T, class KeyOfValue, class Compare, class Allocator, class Options>
 class tree
-   : public dtl::node_alloc_holder
+   : protected dtl::node_alloc_holder
       < typename real_allocator<T, Allocator>::type
       , typename make_intrusive_tree_type<T, KeyOfValue, Compare, Allocator, Options>::type
       >
 {
    typedef tree < T, KeyOfValue
                 , Compare, Allocator, Options>              ThisType;
+
+   //merge_unique and merge_equal use the node holder of a tree with other comparator
+   template <class, class, class, class, class>
+   friend class tree;
+
    public:
    typedef typename real_allocator<T, Allocator>::type      allocator_type;
 
@@ -1103,7 +1108,7 @@ class tree
       return iterator(this->icont().insert_unique_commit(*p, data));
    }
 
-   public:
+   protected:
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
@@ -1131,7 +1136,7 @@ class tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(false_, const_iterator hint, BOOST_FWD_REF(Args)... args)
    {  return this->emplace_hint_unique_node(hint, AllocHolder::create_node(boost::forward<Args>(args)...));   }
 
-   public:
+   protected:
 
    template <class... Args>
    iterator emplace_equal(BOOST_FWD_REF(Args)... args)
@@ -1208,7 +1213,7 @@ class tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_hint_unique(false_, const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->emplace_hint_unique_node(hint, AllocHolder::create_node(BOOST_MOVE_FWD##N)); }\
    \
-   public:\
+   protected:\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace_equal(BOOST_MOVE_UREF##N)\
@@ -1335,6 +1340,8 @@ class tree
       return std::pair<iterator, bool>(iterator(ret.first), ret.second);
    }
 
+   public:
+
    iterator erase(const_iterator position) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(position != this->cend() && (priv_is_linked)(position));
@@ -1344,6 +1351,8 @@ class tree
    BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& k)
    {  return AllocHolder::erase_key(k, alloc_version()); }
 
+   protected:
+
    size_type erase_unique(const key_type& k)
    {
       iterator i = this->find(k);
@@ -1352,6 +1361,8 @@ class tree
          this->erase(i);
       return ret;
    }
+
+   public:
 
    template <class K>
    BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
@@ -1364,6 +1375,8 @@ class tree
       const typename remove_cvref<K>::type & k = key;  //Support emulated rvalue references
       return AllocHolder::erase_key(k, KeyNodeCompare(key_comp()), alloc_version());
    }
+
+   protected:
 
    template <class K>
    inline typename dtl::enable_if_c<
@@ -1380,6 +1393,8 @@ class tree
          this->erase(i);
       return ret;
    }
+
+   public:
 
    iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -1419,6 +1434,8 @@ class tree
       this->icont().erase(iit);
       return node_type(iit.operator->(), this->node_alloc());
    }
+
+   protected:
 
    insert_return_type insert_unique_node(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {  return this->priv_insert_unique_node_irt(this->end(), nh);  }
@@ -1462,7 +1479,7 @@ class tree
       return ret.first;
    }
 
-   public:
+   protected:
 
    iterator insert_equal_node(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {
@@ -1498,6 +1515,9 @@ class tree
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge_equal(tree<T, KeyOfValue, C2, Allocator, Options>& source)
    {  return this->icont().merge_equal(source.icont());  }
+
+   public:
+
    BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
    {  AllocHolder::clear(alloc_version());  }
 
@@ -1620,6 +1640,8 @@ class tree
          (const_iterator(ret.first), const_iterator(ret.second));
    }
 
+   protected:
+
    BOOST_CONTAINER_NODISCARD inline
       std::pair<iterator,iterator> lower_bound_range(const key_type& k)
    {
@@ -1658,6 +1680,8 @@ class tree
          (const_iterator(ret.first), const_iterator(ret.second));
    }
 
+   public:
+
    BOOST_CONTAINER_FORCEINLINE void rebalance()
    {  intrusive_tree_proxy_t::rebalance(this->icont());   }
 
@@ -1684,10 +1708,6 @@ class tree
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator>=(const tree& x, const tree& y)
    {  return !(x < y);  }
-
-   BOOST_CONTAINER_FORCEINLINE friend void swap(tree& x, tree& y)
-      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
-   {  x.swap(y);  }
 };
 
 } //namespace dtl {

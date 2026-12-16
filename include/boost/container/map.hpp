@@ -1196,6 +1196,8 @@ class map
    BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
       { return this->base_t::erase_unique(x); }
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
    //!
@@ -1203,19 +1205,14 @@ class map
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    template <class K>
-   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_DOC1ST
          (size_type
          , typename dtl::enable_if_c<
             dtl::is_transparent<key_compare>::value &&                  //transparent
             !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
             !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
             BOOST_MOVE_I size_type>::type)
-      erase(BOOST_FWD_REF(K) x)
-      //Don't use erase_unique optimization here as transparent comparators with key K might
-      //match several elements (key_type can only match a single element)
-      { return this->base_t::erase(boost::forward<K>(x)); }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+      erase(BOOST_FWD_REF(K) x);
 
    //! <b>Effects</b>: Erases the element pointed to by p.
    //!
@@ -1234,8 +1231,11 @@ class map
    iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW;
 
    #else
+   //A key of other type can match several elements: the base version has no unique key optimization
    using base_t::erase;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Removes the first element in the container with key equivalent to k.
    //!
@@ -1245,8 +1245,7 @@ class map
    //!
    //! <b>Note</b>: Invalidates the iterators to the extracted element. The references and pointers
    //!   to it stay valid: they refer to the element owned by the node handle.
-   node_type extract(const key_type& k)
-   {  return this->base_t::extract(k);  }
+   node_type extract(const key_type& k);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1260,15 +1259,14 @@ class map
    //! <b>Note</b>: Invalidates the iterators to the extracted element. The references and pointers
    //!   to it stay valid: they refer to the element owned by the node handle.
    template<class K>
-   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_DOC1ST
          (node_type
          , typename dtl::enable_if_c<
             dtl::is_transparent<key_compare>::value &&                  //transparent
             !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
             !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
             BOOST_MOVE_I node_type>::type)
-      extract(BOOST_FWD_REF(K) k)
-   {  return this->base_t::extract(k);  }
+      extract(BOOST_FWD_REF(K) k);
 
    //! <b>Effects</b>: Removes the element pointed to by "position".
    //!
@@ -1278,8 +1276,9 @@ class map
    //!
    //! <b>Note</b>: Invalidates the iterators to the extracted element. The references and pointers
    //!   to it stay valid: they refer to the element owned by the node handle.
-   node_type extract(const_iterator position) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return this->base_t::extract(position);  }
+   node_type extract(const_iterator position) BOOST_NOEXCEPT_OR_NOTHROW;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: this->get_allocator() == source.get_allocator().
    //!
@@ -1322,15 +1321,17 @@ class map
    BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG multimap<Key, T, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<multimap<Key, T, C2, Allocator, Options>&>(source)); }
 
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: If the swap of the comparison objects throws. It is noexcept
    //!   if the swap of Compare is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(map& x)
-      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(map& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
@@ -1387,12 +1388,19 @@ class map
 
    #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using base_t::count;
+   #endif
+
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    BOOST_CONTAINER_NODISCARD inline
       size_type count(const key_type& x) const
    {  return static_cast<size_type>(this->find(x) != this->cend());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1402,12 +1410,7 @@ class map
    //! <b>Complexity</b>: log(size())+count(k)
    template<typename K>
    BOOST_CONTAINER_NODISCARD inline
-      size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::count(x);  }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+      size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
@@ -2306,25 +2309,26 @@ class multimap
    size_type erase(K && k);
    #endif
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! @copydoc ::boost::container::map::extract(const key_type&)
-   node_type extract(const key_type& k)
-   {  return this->base_t::extract(k);  }
+   node_type extract(const key_type& k);
 
    //! @copydoc ::boost::container::map::extract(K&&)
    template<class K>
-   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_DOC1ST
          (node_type
          , typename dtl::enable_if_c<
             dtl::is_transparent<key_compare>::value &&                  //transparent
             !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
             !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
             BOOST_MOVE_I node_type>::type)
-      extract(BOOST_FWD_REF(K) k)
-   {  return this->base_t::extract(k);  }
+      extract(BOOST_FWD_REF(K) k);
 
    //! @copydoc ::boost::container::map::extract(const_iterator)
-   node_type extract(const_iterator position) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return this->base_t::extract(position);  }
+   node_type extract(const_iterator position) BOOST_NOEXCEPT_OR_NOTHROW;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: this->get_allocator() == source.get_allocator().
    //!
@@ -2366,10 +2370,12 @@ class multimap
    BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG map<Key, T, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<map<Key, T, C2, Allocator, Options>&>(source)); }
 
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
    //! @copydoc ::boost::container::map::swap
-   void swap(multimap& x)
-      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(multimap& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::set::clear
    void clear() BOOST_NOEXCEPT_OR_NOTHROW;

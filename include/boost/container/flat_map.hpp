@@ -76,12 +76,7 @@ namespace boost {
       template <class Key, class T, class Compare, class AllocatorOrContainer>
       class flat_multimap;
 
-#if defined(BOOST_CONTAINER_STD_PAIR_IS_MOVABLE)
-
-#define BOOST_CONTAINER_FORCE(DEST_TYPE, SRC)       (SRC)
-#define BOOST_CONTAINER_FORCECOPY(DEST_TYPE, SRC)   (SRC)
-
-#else
+#if !defined(BOOST_CONTAINER_STD_PAIR_IS_MOVABLE)
 
 namespace forceimpl{
 
@@ -98,17 +93,515 @@ BOOST_CONTAINER_FORCEINLINE static const void* voidptr(const T& t)
    static_cast<DEST_TYPE>(*::boost::move_detail::launder_cast<const DEST_TYPE*>( \
       forceimpl::voidptr(SRC)))
 
-#endif   //BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
+#endif   //!defined(BOOST_CONTAINER_STD_PAIR_IS_MOVABLE)
 
 namespace dtl {
 
+//flat_map_tree<>::type is the base class of flat_map and flat_multimap: a flat_tree
+//of std::pair or, if std::pair is not movable, a class with the same interface.
+//flat_map_tree<>::impl_tree_t is the flat_tree that stores the elements.
+
 #if defined(BOOST_CONTAINER_STD_PAIR_IS_MOVABLE)
 
-template<class Value, class Sequence, class Pred>
-BOOST_CONTAINER_FORCEINLINE typename Sequence::size_type flat_map_erase_if(Sequence &seq, Pred pred)
-{  return (flat_tree_container_erase_if)(seq, pred);  }
+template <class Key, class T, class Compare, class AllocatorOrContainer>
+struct flat_map_tree
+{
+   typedef flat_tree<std::pair<Key, T>, select1st<Key>, Compare, AllocatorOrContainer>    type;
+   typedef type                                                                           impl_tree_t;
+};
+
+template<class Tree, class Pred>
+BOOST_CONTAINER_FORCEINLINE typename Tree::size_type flat_map_erase_if(Tree &t, Pred pred)
+{  return (flat_tree_container_erase_if)(t.get_sequence_ref(), pred);  }
 
 #else
+
+//Stores a flat_tree of dtl::pair (movable) and offers the interface of a flat_tree of
+//std::pair. Each function converts between the types of both trees.
+template <class Key, class T, class Compare, class AllocatorOrContainer>
+class flat_map_tree_adaptor
+{
+   BOOST_COPYABLE_AND_MOVABLE(flat_map_tree_adaptor)
+
+   public:
+   //This is the tree that we should store if pair was movable
+   typedef flat_tree< std::pair<Key, T>
+                    , select1st<Key>
+                    , Compare
+                    , AllocatorOrContainer>              tree_t;
+
+   //This is the real tree stored here. It's based on a movable pair
+   typedef dtl::pair<Key, T>                             impl_value_type;
+   typedef flat_tree< impl_value_type
+                    , select1st<Key>
+                    , Compare
+                    , typename container_or_allocator_rebind<AllocatorOrContainer, impl_value_type>::type
+                    >                                    impl_tree_t;
+
+   typedef typename impl_tree_t::const_iterator          impl_const_iterator;
+   typedef typename impl_tree_t::iterator                impl_iterator;
+   typedef typename impl_tree_t::allocator_type          impl_allocator_type;
+   typedef typename impl_tree_t::sequence_type           impl_sequence_type;
+   typedef typename impl_tree_t::get_stored_allocator_arg_t get_stored_allocator_arg_t;
+
+   typedef Key                                           key_type;
+   typedef Compare                                       key_compare;
+   typedef typename tree_t::value_type                   value_type;
+   typedef typename tree_t::value_compare                value_compare;
+   typedef typename tree_t::sequence_type                sequence_type;
+   typedef typename tree_t::stored_allocator_type        stored_allocator_type;
+   typedef typename tree_t::allocator_type               allocator_type;
+   typedef typename tree_t::size_type                    size_type;
+   typedef typename tree_t::iterator                     iterator;
+   typedef typename tree_t::const_iterator               const_iterator;
+   typedef typename tree_t::reverse_iterator             reverse_iterator;
+   typedef typename tree_t::const_reverse_iterator       const_reverse_iterator;
+
+   private:
+   typedef std::pair<iterator, bool>                     iterator_bool_t;
+   typedef std::pair<iterator, iterator>                 iterator_iterator_t;
+   typedef std::pair<const_iterator, const_iterator>     const_iterator_const_iterator_t;
+
+   template <class, class, class, class>
+   friend class flat_map_tree_adaptor;
+
+   impl_tree_t m_flat_tree;
+
+   public:
+
+   //The first parameter of the range constructors is bool (true for unique keys),
+   //ordered_unique_range_t or ordered_range_t
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor()
+      : m_flat_tree()
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE explicit flat_map_tree_adaptor(const allocator_type& a)
+      : m_flat_tree(BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE explicit flat_map_tree_adaptor(const Compare& comp)
+      : m_flat_tree(comp)
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(const Compare& comp, const allocator_type& a)
+      : m_flat_tree(comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   template <class Tag, class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(Tag tag, InputIterator first, InputIterator last)
+      : m_flat_tree(tag, first, last)
+   {}
+
+   template <class Tag, class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(Tag tag, InputIterator first, InputIterator last, const allocator_type& a)
+      : m_flat_tree(tag, first, last, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   template <class Tag, class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(Tag tag, InputIterator first, InputIterator last, const Compare& comp)
+      : m_flat_tree(tag, first, last, comp)
+   {}
+
+   template <class Tag, class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(Tag tag, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+      : m_flat_tree(tag, first, last, comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(const flat_map_tree_adaptor& x)
+      : m_flat_tree(x.m_flat_tree)
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(BOOST_RV_REF(flat_map_tree_adaptor) x)
+      : m_flat_tree(boost::move(x.m_flat_tree))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(const flat_map_tree_adaptor& x, const allocator_type& a)
+      : m_flat_tree(x.m_flat_tree, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor(BOOST_RV_REF(flat_map_tree_adaptor) x, const allocator_type& a)
+      : m_flat_tree(boost::move(x.m_flat_tree), BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor& operator=(BOOST_COPY_ASSIGN_REF(flat_map_tree_adaptor) x)
+   {  m_flat_tree = x.m_flat_tree;   return *this;  }
+
+   BOOST_CONTAINER_FORCEINLINE flat_map_tree_adaptor& operator=(BOOST_RV_REF(flat_map_tree_adaptor) x)
+   {  m_flat_tree = boost::move(x.m_flat_tree);   return *this;  }
+
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_map_tree_adaptor& x)
+   {  m_flat_tree.swap(x.m_flat_tree);  }
+
+   BOOST_CONTAINER_NODISCARD inline allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(allocator_type, m_flat_tree.get_allocator());  }
+
+   BOOST_CONTAINER_NODISCARD inline stored_allocator_type &get_stored_allocator
+      (get_stored_allocator_arg_t arg = get_stored_allocator_arg_t()) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator(arg));  }
+
+   BOOST_CONTAINER_NODISCARD inline const stored_allocator_type &get_stored_allocator
+      (get_stored_allocator_arg_t arg = get_stored_allocator_arg_t()) const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator(arg));  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator begin() BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.begin());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.begin());  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator end() BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.end());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.end());  }
+
+   BOOST_CONTAINER_NODISCARD inline reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rbegin());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rbegin());  }
+
+   BOOST_CONTAINER_NODISCARD inline reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rend());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rend());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cbegin());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cend());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crbegin());  }
+
+   BOOST_CONTAINER_NODISCARD inline const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crend());  }
+
+   BOOST_CONTAINER_NODISCARD inline bool empty() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.empty();  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type size() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.size();  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.max_size();  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.capacity();  }
+
+   BOOST_CONTAINER_FORCEINLINE void reserve(size_type cnt)
+   {  m_flat_tree.reserve(cnt);  }
+
+   BOOST_CONTAINER_FORCEINLINE void shrink_to_fit()
+   {  m_flat_tree.shrink_to_fit();  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.nth(n));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator nth(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.nth(n));  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type index_of(iterator p) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_iterator, p));  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type index_of(const_iterator p) const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p));  }
+
+   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator p)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>())))
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.erase(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator first, const_iterator last)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.erase( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, first)
+                          , BOOST_CONTAINER_FORCECOPY(impl_const_iterator, last)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
+   {  return m_flat_tree.erase(x);  }
+
+   template <class K>
+   BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
+         dtl::is_transparent<key_compare>::value &&         //transparent
+         !dtl::is_convertible<K, iterator>::value &&        //not convertible to iterator
+         !dtl::is_convertible<K, const_iterator>::value     //not convertible to const_iterator
+         , size_type>::type
+      erase(BOOST_FWD_REF(K) x)
+   {  return m_flat_tree.erase(boost::forward<K>(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline size_type count(const key_type& x) const
+   {  return m_flat_tree.count(x);  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline size_type count(const K& x) const
+   {  return m_flat_tree.count(x);  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator_iterator_t equal_range(const key_type& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.equal_range(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator_const_iterator_t equal_range(const key_type& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.equal_range(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline iterator_iterator_t equal_range(const K& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.equal_range(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline const_iterator_const_iterator_t equal_range(const K& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.equal_range(x));  }
+
+   BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
+   {  m_flat_tree.clear();  }
+
+   BOOST_CONTAINER_NODISCARD inline key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
+   {  return BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp());  }
+
+   BOOST_CONTAINER_NODISCARD inline value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
+   {  return value_compare(BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp()));  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator find(const key_type& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator find(const key_type& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline iterator find(const K& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline const_iterator find(const K& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline bool contains(const key_type& x) const
+   {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline bool contains(const K& x) const
+   {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator lower_bound(const key_type& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator lower_bound(const key_type& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline iterator lower_bound(const K& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline const_iterator lower_bound(const K& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator upper_bound(const key_type& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator upper_bound(const key_type& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline iterator upper_bound(const K& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x));  }
+
+   template<class K>
+   BOOST_CONTAINER_NODISCARD inline const_iterator upper_bound(const K& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline sequence_type extract_sequence()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value)
+   {  return boost::move(BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_ref()));  }
+
+   BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
+   {  return BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.sequence());  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator==(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator!=(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return !(x == y);  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator<(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return ::boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator>(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return y < x;  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator<=(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return !(y < x);  }
+
+   BOOST_CONTAINER_NODISCARD inline friend bool operator>=(const flat_map_tree_adaptor& x, const flat_map_tree_adaptor& y)
+   {  return !(x < y);  }
+
+   BOOST_CONTAINER_FORCEINLINE impl_sequence_type &get_impl_sequence_ref()
+   {  return m_flat_tree.get_sequence_ref();  }
+
+   protected:
+
+   #define BOOST_CONTAINER_FLAT_MAP_TREE_ADAPTOR_EMPLACE_CODE(N) \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t emplace_unique(BOOST_MOVE_UREF##N)\
+   {  return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, m_flat_tree.emplace_unique(BOOST_MOVE_FWD##N));  }\
+   \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_unique(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_hint_unique\
+         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
+   }\
+   \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_equal(BOOST_MOVE_UREF##N)\
+   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_equal(BOOST_MOVE_FWD##N));  }\
+   \
+   BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint_equal(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_hint_equal\
+         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
+   }\
+   \
+   template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t try_emplace(BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,\
+         m_flat_tree.try_emplace(boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
+   }\
+   \
+   template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t try_emplace(const_iterator hint, BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   {\
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, m_flat_tree.try_emplace\
+         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
+   }
+   //
+   BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_MAP_TREE_ADAPTOR_EMPLACE_CODE)
+   #undef BOOST_CONTAINER_FLAT_MAP_TREE_ADAPTOR_EMPLACE_CODE
+
+   template <class K>
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_key_at(const_iterator p, BOOST_FWD_REF(K) k)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.emplace_key_at(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<K>(k)));
+   }
+
+   template <class K, class M>
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t insert_or_assign(BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
+         m_flat_tree.insert_or_assign(boost::forward<K>(k), boost::forward<M>(obj)));
+   }
+
+   template <class K, class M>
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t insert_or_assign(const_iterator hint, BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, m_flat_tree.insert_or_assign
+         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), boost::forward<K>(k), boost::forward<M>(obj)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t insert_unique(const value_type& x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
+         m_flat_tree.insert_unique(BOOST_CONTAINER_FORCE(const impl_value_type, x)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator_bool_t insert_unique(BOOST_RV_REF(value_type) x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
+         m_flat_tree.insert_unique(boost::move(BOOST_CONTAINER_FORCE(impl_value_type, x))));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator insert_unique(const_iterator p, const value_type& x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.insert_unique( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
+                                  , BOOST_CONTAINER_FORCE(const impl_value_type, x)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator insert_unique(const_iterator p, BOOST_RV_REF(value_type) x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.insert_unique( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
+                                  , boost::move(BOOST_CONTAINER_FORCE(impl_value_type, x))));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator insert_equal(const value_type& x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.insert_equal(BOOST_CONTAINER_FORCE(const impl_value_type, x)));
+   }
+
+   BOOST_CONTAINER_FORCEINLINE iterator insert_equal(const_iterator p, const value_type& x)
+   {
+      return BOOST_CONTAINER_FORCECOPY(iterator,
+         m_flat_tree.insert_equal( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
+                                 , BOOST_CONTAINER_FORCE(const impl_value_type, x)));
+   }
+
+   template <class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE void insert_unique_range(InputIterator first, InputIterator last)
+   {  m_flat_tree.insert_unique_range(first, last);  }
+
+   template <class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE void insert_unique_range(ordered_unique_range_t, InputIterator first, InputIterator last)
+   {  m_flat_tree.insert_unique_range(ordered_unique_range, first, last);  }
+
+   template <class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE void insert_equal_range(InputIterator first, InputIterator last)
+   {  m_flat_tree.insert_equal_range(first, last);  }
+
+   template <class InputIterator>
+   BOOST_CONTAINER_FORCEINLINE void insert_equal_range(ordered_range_t, InputIterator first, InputIterator last)
+   {  m_flat_tree.insert_equal_range(ordered_range, first, last);  }
+
+   template<class C2>
+   BOOST_CONTAINER_FORCEINLINE void merge_unique(flat_map_tree_adaptor<Key, T, C2, AllocatorOrContainer>& source)
+   {  m_flat_tree.merge_unique(source.m_flat_tree);  }
+
+   template<class C2>
+   BOOST_CONTAINER_FORCEINLINE void merge_equal(flat_map_tree_adaptor<Key, T, C2, AllocatorOrContainer>& source)
+   {  m_flat_tree.merge_equal(source.m_flat_tree);  }
+
+   BOOST_CONTAINER_FORCEINLINE size_type erase_unique(const key_type& x)
+   {  return m_flat_tree.erase_unique(x);  }
+
+   BOOST_CONTAINER_NODISCARD inline iterator_iterator_t lower_bound_range(const key_type& x)
+   {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.lower_bound_range(x));  }
+
+   BOOST_CONTAINER_NODISCARD inline const_iterator_const_iterator_t lower_bound_range(const key_type& x) const
+   {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.lower_bound_range(x));  }
+
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_unique(BOOST_RV_REF(sequence_type) seq)
+   {  m_flat_tree.adopt_sequence_unique(boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_unique(ordered_unique_range_t, BOOST_RV_REF(sequence_type) seq)
+   {  m_flat_tree.adopt_sequence_unique(ordered_unique_range_t(), boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_equal(BOOST_RV_REF(sequence_type) seq)
+   {  m_flat_tree.adopt_sequence_equal(boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence_equal(ordered_range_t, BOOST_RV_REF(sequence_type) seq)
+   {  m_flat_tree.adopt_sequence_equal(ordered_range_t(), boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+};
+
+template <class Key, class T, class Compare, class AllocatorOrContainer>
+struct flat_map_tree
+{
+   typedef flat_map_tree_adaptor<Key, T, Compare, AllocatorOrContainer>    type;
+   typedef typename type::impl_tree_t                                      impl_tree_t;
+};
 
 template<class Value, class Pred>
 struct flat_map_value_pred
@@ -124,9 +617,12 @@ struct flat_map_value_pred
    {  return pred(BOOST_CONTAINER_FORCE(Value, v));  }
 };
 
-template<class Value, class Sequence, class Pred>
-BOOST_CONTAINER_FORCEINLINE typename Sequence::size_type flat_map_erase_if(Sequence &seq, Pred pred)
-{  return (flat_tree_container_erase_if)(seq, flat_map_value_pred<Value, Pred>(pred));  }
+template<class Tree, class Pred>
+BOOST_CONTAINER_FORCEINLINE typename Tree::size_type flat_map_erase_if(Tree &t, Pred pred)
+{
+   return (flat_tree_container_erase_if)
+      (t.get_impl_sequence_ref(), flat_map_value_pred<typename Tree::value_type, Pred>(pred));
+}
 
 #endif   //BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
 
@@ -172,66 +668,19 @@ template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrC
 template <class Key, class T, class Compare, class AllocatorOrContainer>
 #endif
 class flat_map
+   ///@cond
+   : public dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::type
+   ///@endcond
 {
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
    BOOST_COPYABLE_AND_MOVABLE(flat_map)
-   //This is the tree that we should store if pair was movable
-   typedef std::pair<Key, T> std_pair_t;
-   typedef dtl::flat_tree<
-                           std_pair_t,
-                           dtl::select1st<Key>,
-                           Compare,
-                           AllocatorOrContainer> tree_t;
-
-   //This is the real tree stored here. It's based on a movable pair
-   typedef dtl::pair<Key, T> dtl_pair_t;
-
-   #ifdef BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
-   typedef std_pair_t impl_pair_t;
-   #else
-   typedef dtl_pair_t impl_pair_t;
-   #endif
-
-   typedef dtl::flat_tree< impl_pair_t,
-                           dtl::select1st<Key>,
-                           Compare,
-                           #ifdef BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
-                           AllocatorOrContainer
-                           #else
-                           typename dtl::container_or_allocator_rebind<AllocatorOrContainer, impl_pair_t >::type
-                           #endif
-                           > impl_tree_t;
-   impl_tree_t m_flat_tree;  // flat tree representing flat_map
-
-   typedef typename impl_tree_t::value_type              impl_value_type;
-   typedef typename impl_tree_t::const_iterator          impl_const_iterator;
-   typedef typename impl_tree_t::iterator                impl_iterator;
-   typedef typename impl_tree_t::allocator_type          impl_allocator_type;
-   #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
-   typedef std::initializer_list<impl_value_type>        impl_initializer_list;
-   #endif
-
-   typedef dtl::flat_tree_value_compare
-      < Compare
-      , dtl::select1st<Key>
-      , std::pair<Key, T> >                              value_compare_t;
-   typedef typename tree_t::iterator                     iterator_t;
-   typedef typename tree_t::const_iterator               const_iterator_t;
-   typedef typename tree_t::reverse_iterator             reverse_iterator_t;
-   typedef typename tree_t::const_reverse_iterator       const_reverse_iterator_t;
+   typedef typename dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::type tree_t;
+   typedef typename dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::impl_tree_t impl_tree_t;
+   typedef dtl::pair<Key, T>                             dtl_pair_t;
 
    public:
    typedef typename impl_tree_t::stored_allocator_type   impl_stored_allocator_type;
-   typedef typename impl_tree_t::sequence_type           impl_sequence_type;
-   typedef typename impl_tree_t::get_stored_allocator_arg_t impl_get_stored_allocator_arg_t;
-
-   BOOST_CONTAINER_FORCEINLINE impl_tree_t &tree()
-   {  return m_flat_tree;  }
-
-   BOOST_CONTAINER_FORCEINLINE const impl_tree_t &tree() const
-   {  return m_flat_tree;  }
-
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -261,18 +710,10 @@ class flat_map
    typedef typename sequence_type::const_iterator                                   const_iterator;
    typedef typename sequence_type::reverse_iterator                                 reverse_iterator;
    typedef typename sequence_type::const_reverse_iterator                           const_reverse_iterator;
-   typedef BOOST_CONTAINER_IMPDEF(impl_value_type)                                  movable_value_type;
+   typedef typename BOOST_CONTAINER_IMPDEF(impl_tree_t::value_type)                             movable_value_type;
 
    //AllocatorOrContainer::value_type must be std::pair<Key, T>
    BOOST_CONTAINER_STATIC_ASSERT((dtl::is_same<std::pair<Key, T>, value_type>::value));
-
-   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
-   private:
-   typedef std::pair<iterator, bool>                       iterator_bool_t;
-   typedef std::pair<iterator, iterator>                   iterator_iterator_t;
-   typedef std::pair<const_iterator, const_iterator>       const_iterator_const_iterator_t;
-   public:
-   #endif
 
    //////////////////////////////////////////////
    //
@@ -288,14 +729,14 @@ class flat_map
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE flat_map() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<sequence_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value)
-      : m_flat_tree()
+      : tree_t()
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified allocator.
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE explicit flat_map(const allocator_type& a)
-      : m_flat_tree(BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified
@@ -303,7 +744,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE explicit flat_map(const Compare& comp)
-      : m_flat_tree(comp)
+      : tree_t(comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified
@@ -311,7 +752,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE flat_map(const Compare& comp, const allocator_type& a)
-      : m_flat_tree(comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map and
@@ -321,7 +762,7 @@ class flat_map
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE flat_map(InputIterator first, InputIterator last)
-      : m_flat_tree(true, first, last)
+      : tree_t(true, first, last)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified
@@ -331,7 +772,7 @@ class flat_map
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE flat_map(InputIterator first, InputIterator last, const allocator_type& a)
-      : m_flat_tree(true, first, last, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(true, first, last, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -341,7 +782,7 @@ class flat_map
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE flat_map(InputIterator first, InputIterator last, const Compare& comp)
-      : m_flat_tree(true, first, last, comp)
+      : tree_t(true, first, last, comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -351,7 +792,7 @@ class flat_map
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE flat_map(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
-      : m_flat_tree(true, first, last, comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(true, first, last, comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map
@@ -366,7 +807,7 @@ class flat_map
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_map(ordered_unique_range_t, InputIterator first, InputIterator last)
-      : m_flat_tree(ordered_unique_range, first, last)
+      : tree_t(ordered_unique_range, first, last)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -381,7 +822,7 @@ class flat_map
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_map(ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp)
-      : m_flat_tree(ordered_unique_range, first, last, comp)
+      : tree_t(ordered_unique_range, first, last, comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -396,7 +837,7 @@ class flat_map
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_map(ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
-      : m_flat_tree(ordered_unique_range, first, last, comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_unique_range, first, last, comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified allocator and
@@ -411,7 +852,7 @@ class flat_map
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
       flat_map(ordered_unique_range_t, InputIterator first, InputIterator last, const allocator_type& a)
-      : m_flat_tree(ordered_unique_range, first, last, Compare(), BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_unique_range, first, last, Compare(), a)
    {}
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -421,9 +862,7 @@ class flat_map
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE flat_map(std::initializer_list<value_type> il)
-     : m_flat_tree( true
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end())
+      : tree_t(true, il.begin(), il.end())
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified
@@ -432,10 +871,7 @@ class flat_map
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE flat_map(std::initializer_list<value_type> il, const allocator_type& a)
-     : m_flat_tree( true
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                  , BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(true, il.begin(), il.end(), a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -444,10 +880,7 @@ class flat_map
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE flat_map(std::initializer_list<value_type> il, const Compare& comp)
-     : m_flat_tree(true
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                  , comp)
+      : tree_t(true, il.begin(), il.end(), comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -456,11 +889,7 @@ class flat_map
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE flat_map(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
-     : m_flat_tree(true
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                  , comp
-                  , BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(true, il.begin(), il.end(), comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using and
@@ -474,9 +903,7 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE flat_map(ordered_unique_range_t, std::initializer_list<value_type> il)
-     : m_flat_tree(ordered_unique_range
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end())
+      : tree_t(ordered_unique_range, il.begin(), il.end())
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -490,10 +917,7 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE flat_map(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp)
-     : m_flat_tree(ordered_unique_range
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                  , comp)
+      : tree_t(ordered_unique_range, il.begin(), il.end(), comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -507,11 +931,7 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE flat_map(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
-     : m_flat_tree( ordered_unique_range
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                  , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                  , comp
-                  , BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_unique_range, il.begin(), il.end(), comp, a)
    {}
 #endif
 
@@ -519,7 +939,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE flat_map(const flat_map& x)
-      : m_flat_tree(x.m_flat_tree)
+      : tree_t(static_cast<const tree_t&>(x))
    {}
 
    //! <b>Effects</b>: Move constructs a flat_map.
@@ -534,14 +954,14 @@ class flat_map
    BOOST_CONTAINER_FORCEINLINE flat_map(BOOST_RV_REF(flat_map) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value &&
                         dtl::is_nothrow_copy_constructible<Compare>::value)
-      : m_flat_tree(boost::move(x.m_flat_tree))
+      : tree_t(BOOST_MOVE_BASE(tree_t, x))
    {}
 
    //! <b>Effects</b>: Copy constructs a flat_map using the specified allocator.
    //!
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE flat_map(const flat_map& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
-      : m_flat_tree(x.m_flat_tree, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(static_cast<const tree_t&>(x), a)
    {}
 
    //! <b>Effects</b>: Move constructs a flat_map using the specified allocator.
@@ -549,14 +969,14 @@ class flat_map
    //!
    //! <b>Complexity</b>: Constant if x.get_allocator() == a, linear otherwise.
    BOOST_CONTAINER_FORCEINLINE flat_map(BOOST_RV_REF(flat_map) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
-      : m_flat_tree(boost::move(x.m_flat_tree), BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(BOOST_MOVE_BASE(tree_t, x), a)
    {}
 
    //! <b>Effects</b>: Makes *this a copy of x.
    //!
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE flat_map& operator=(BOOST_COPY_ASSIGN_REF(flat_map) x)
-   {  m_flat_tree = x.m_flat_tree;   return *this;  }
+   {  this->tree_t::operator=(static_cast<const tree_t&>(x));   return *this;  }
 
    //! <b>Effects</b>: Move assignment. Move assigns the underlying sequence of x to *this.
    //!
@@ -571,7 +991,7 @@ class flat_map
    BOOST_CONTAINER_FORCEINLINE flat_map& operator=(BOOST_RV_REF(flat_map) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<sequence_type>::value &&
                         dtl::is_nothrow_copy_assignable<Compare>::value)
-   {  m_flat_tree = boost::move(x.m_flat_tree);   return *this;  }
+   {  this->tree_t::operator=(BOOST_MOVE_BASE(tree_t, x));   return *this;  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: Assign elements from il to *this
@@ -583,13 +1003,13 @@ class flat_map
    }
 #endif
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Returns a copy of the allocator that
    //!   was passed to the object's constructor.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(allocator_type, m_flat_tree.get_allocator()); }
+   BOOST_CONTAINER_NODISCARD allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
    //!   a call does not compile.
@@ -601,10 +1021,7 @@ class flat_map
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   BOOST_CONTAINER_NODISCARD inline
-   stored_allocator_type &get_stored_allocator
-      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
+   BOOST_CONTAINER_NODISCARD stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
    //!   a call does not compile.
@@ -616,10 +1033,7 @@ class flat_map
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   BOOST_CONTAINER_NODISCARD inline
-   const stored_allocator_type &get_stored_allocator
-      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
+   BOOST_CONTAINER_NODISCARD const stored_allocator_type &get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -632,36 +1046,28 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator begin() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.begin()); }
+   BOOST_CONTAINER_NODISCARD iterator begin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.begin()); }
+   BOOST_CONTAINER_NODISCARD const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns an iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator end() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.end()); }
+   BOOST_CONTAINER_NODISCARD iterator end() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.end()); }
+   BOOST_CONTAINER_NODISCARD const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -669,9 +1075,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rbegin()); }
+   BOOST_CONTAINER_NODISCARD reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -679,9 +1083,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rbegin()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the end
    //! of the reversed container.
@@ -689,9 +1091,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rend()); }
+   BOOST_CONTAINER_NODISCARD reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -699,27 +1099,21 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rend()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cbegin()); }
+   BOOST_CONTAINER_NODISCARD const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cend()); }
+   BOOST_CONTAINER_NODISCARD const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -727,9 +1121,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crbegin()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -737,9 +1129,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crend()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -752,27 +1142,21 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      bool empty() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.empty(); }
+   BOOST_CONTAINER_NODISCARD bool empty() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the number of the elements contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      size_type size() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.size(); }
+   BOOST_CONTAINER_NODISCARD size_type size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the largest possible size of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.max_size(); }
+   BOOST_CONTAINER_NODISCARD size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Number of elements for which memory has been allocated.
    //!   capacity() is always greater than or equal to size().
@@ -780,9 +1164,7 @@ class flat_map
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.capacity(); }
+   BOOST_CONTAINER_NODISCARD size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: If n is less than or equal to capacity(), or the
    //!   underlying container has no `reserve` member, this call has no
@@ -794,8 +1176,7 @@ class flat_map
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
-   BOOST_CONTAINER_FORCEINLINE void reserve(size_type cnt)
-      { m_flat_tree.reserve(cnt);   }
+   void reserve(size_type cnt);
 
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
@@ -803,8 +1184,9 @@ class flat_map
    //! <b>Throws</b>: If memory allocation throws, or T's copy constructor throws.
    //!
    //! <b>Complexity</b>: Linear to size().
-   BOOST_CONTAINER_FORCEINLINE void shrink_to_fit()
-      { m_flat_tree.shrink_to_fit(); }
+   void shrink_to_fit();
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //////////////////////////////////////////////
    //
@@ -863,10 +1245,7 @@ class flat_map
    //! Complexity: Logarithmic search time plus linear insertion time in case no equivalent key is present.
    template <class M>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> insert_or_assign(const key_type& k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         this->m_flat_tree.insert_or_assign(k, ::boost::forward<M>(obj)));
-   }
+   {  return this->tree_t::insert_or_assign(k, ::boost::forward<M>(obj));  }
 
    //! Effects: If a key equivalent to k already exists in the container, assigns forward<M>(obj)
    //! to the mapped_type corresponding to the key k. If the key does not exist, inserts the new value
@@ -878,10 +1257,7 @@ class flat_map
    //! Complexity: Logarithmic in the size of the container.
    template <class M>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> insert_or_assign(BOOST_RV_REF(key_type) k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         this->m_flat_tree.insert_or_assign(::boost::move(k), ::boost::forward<M>(obj)));
-   }
+   {  return this->tree_t::insert_or_assign(::boost::move(k), ::boost::forward<M>(obj));  }
 
    //! <b>Requires</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -903,10 +1279,7 @@ class flat_map
          BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
        >::type)
       insert_or_assign(BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         this->m_flat_tree.insert_or_assign(::boost::forward<K>(k), ::boost::forward<M>(obj)));
-   }
+   {  return this->tree_t::insert_or_assign(::boost::forward<K>(k), ::boost::forward<M>(obj));  }
 
    //! Effects: If a key equivalent to k already exists in the container, assigns forward<M>(obj)
    //! to the mapped_type corresponding to the key k. If the key does not exist, inserts the new value
@@ -919,13 +1292,7 @@ class flat_map
    //! the new element is inserted just before hint.
    template <class M>
    BOOST_CONTAINER_FORCEINLINE iterator insert_or_assign(const_iterator hint, const key_type& k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         this->m_flat_tree.insert_or_assign
-            ( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint)
-            , k, ::boost::forward<M>(obj)).first
-         );
-   }
+   {  return this->tree_t::insert_or_assign(hint, k, ::boost::forward<M>(obj)).first;  }
 
    //! Effects: If a key equivalent to k already exists in the container, assigns forward<M>(obj)
    //! to the mapped_type corresponding to the key k. If the key does not exist, inserts the new value
@@ -938,13 +1305,7 @@ class flat_map
    //! the new element is inserted just before hint.
    template <class M>
    BOOST_CONTAINER_FORCEINLINE iterator insert_or_assign(const_iterator hint, BOOST_RV_REF(key_type) k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         this->m_flat_tree.insert_or_assign
-            ( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint)
-            , ::boost::move(k), ::boost::forward<M>(obj)).first
-         );
-   }
+   {  return this->tree_t::insert_or_assign(hint, ::boost::move(k), ::boost::forward<M>(obj)).first;  }
 
    //! <b>Requires</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -965,33 +1326,23 @@ class flat_map
                                              BOOST_MOVE_I iterator
                                            >::type)  //transparent
       insert_or_assign(const_iterator hint, BOOST_FWD_REF(K) k, BOOST_FWD_REF(M) obj)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         this->m_flat_tree.insert_or_assign
-            ( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint)
-            , ::boost::forward<K>(k), ::boost::forward<M>(obj)).first
-         );
-   }
+   {  return this->tree_t::insert_or_assign(hint, ::boost::forward<K>(k), ::boost::forward<M>(obj)).first;  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::flat_set::nth(size_type)
-   BOOST_CONTAINER_NODISCARD inline
-      iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.nth(n));  }
+   BOOST_CONTAINER_NODISCARD iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::nth(size_type) const
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator nth(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.nth(n));  }
+   BOOST_CONTAINER_NODISCARD const_iterator nth(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::index_of(iterator)
-   BOOST_CONTAINER_NODISCARD inline
-      size_type index_of(iterator p) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_iterator, p));  }
+   BOOST_CONTAINER_NODISCARD size_type index_of(iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::index_of(const_iterator) const
-   BOOST_CONTAINER_NODISCARD inline
-      size_type index_of(const_iterator p) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p));  }
+   BOOST_CONTAINER_NODISCARD size_type index_of(const_iterator p) const BOOST_NOEXCEPT_OR_NOTHROW;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! Returns: A reference to the element whose key is equivalent to x.
    //!
@@ -1091,7 +1442,7 @@ class flat_map
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_FWD_REF(Args)... args)
-   {  return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, m_flat_tree.emplace_unique(boost::forward<Args>(args)...)); }
+   {  return this->tree_t::emplace_unique(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>: Inserts an object of type value_type constructed with
    //!   std::forward<Args>(args)... in the container if and only if there is
@@ -1107,11 +1458,7 @@ class flat_map
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.emplace_hint_unique( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint)
-                                         , boost::forward<Args>(args)...));
-   }
+   {  return this->tree_t::emplace_hint_unique(hint, boost::forward<Args>(args)...);  }
 
    //! <b>Requires</b>: value_type shall be EmplaceConstructible into map from piecewise_construct, 
    //! forward_as_tuple(k), forward_as_tuple(forward<Args>(args)...).
@@ -1126,10 +1473,7 @@ class flat_map
    //! <b>Complexity</b>: Logarithmic.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(const key_type& k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         m_flat_tree.try_emplace(k, boost::forward<Args>(args)...));
-   }
+   {  return this->tree_t::try_emplace(k, boost::forward<Args>(args)...);  }
 
    //! <b>Requires</b>: value_type shall be EmplaceConstructible into map from piecewise_construct, 
    //! forward_as_tuple(k), forward_as_tuple(forward<Args>(args)...).
@@ -1144,10 +1488,7 @@ class flat_map
    //!   is inserted right before p.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE iterator try_emplace(const_iterator hint, const key_type &k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.try_emplace
-         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), k, boost::forward<Args>(args)...).first);
-   }
+   {  return this->tree_t::try_emplace(hint, k, boost::forward<Args>(args)...).first;  }
 
    //! <b>Requires</b>: value_type shall be EmplaceConstructible into map from piecewise_construct, 
    //! forward_as_tuple(move(k)), forward_as_tuple(forward<Args>(args)...).
@@ -1162,10 +1503,7 @@ class flat_map
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion time in case the key is not present.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(BOOST_RV_REF(key_type) k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         m_flat_tree.try_emplace(boost::move(k), boost::forward<Args>(args)...));
-   }
+   {  return this->tree_t::try_emplace(boost::move(k), boost::forward<Args>(args)...);  }
 
    //! <b>Requires</b>: value_type shall be EmplaceConstructible into map from piecewise_construct, 
    //! forward_as_tuple(move(k)), forward_as_tuple(forward<Args>(args)...).
@@ -1180,11 +1518,7 @@ class flat_map
    //!   is inserted right before p. Linear insertion time in case no equivalent key is present.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE iterator try_emplace(const_iterator hint, BOOST_RV_REF(key_type) k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.try_emplace(BOOST_CONTAINER_FORCECOPY
-            (impl_const_iterator, hint), boost::move(k), boost::forward<Args>(args)...).first);
-   }
+   {  return this->tree_t::try_emplace(hint, boost::move(k), boost::forward<Args>(args)...).first;  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -1209,10 +1543,7 @@ class flat_map
          BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
        >::type)
       try_emplace(BOOST_FWD_REF(K) k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         m_flat_tree.try_emplace(boost::forward<K>(k), boost::forward<Args>(args)...));
-   }
+   {  return this->tree_t::try_emplace(boost::forward<K>(k), boost::forward<Args>(args)...);  }
 
    //! <b>Precondition</b>: This overload is available only if key_compare::is_transparent exists.
    //!
@@ -1235,51 +1566,33 @@ class flat_map
                                              BOOST_MOVE_I iterator
                                            >::type)  //transparent
       try_emplace(const_iterator hint, BOOST_FWD_REF(K) k, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.try_emplace(BOOST_CONTAINER_FORCECOPY
-            (impl_const_iterator, hint), boost::forward<K>(k), boost::forward<Args>(args)...).first);
-   }
+   {  return this->tree_t::try_emplace(hint, boost::forward<K>(k), boost::forward<Args>(args)...).first;  }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_FLAT_MAP_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_MOVE_UREF##N)\
-   {\
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,\
-         m_flat_tree.emplace_unique(BOOST_MOVE_FWD##N));\
-   }\
+   {  return this->tree_t::emplace_unique(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {\
-      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_hint_unique\
-         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
-   }\
+   {  return this->tree_t::emplace_hint_unique(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N);  }\
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(const key_type& k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {\
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,\
-         m_flat_tree.try_emplace(k BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
-   }\
+   {  return this->tree_t::try_emplace(k BOOST_MOVE_I##N BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE iterator try_emplace(const_iterator hint, const key_type &k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.try_emplace\
-         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), k BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first); }\
+   {  return this->tree_t::try_emplace(hint, k BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first; }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(BOOST_RV_REF(key_type) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {\
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,\
-         m_flat_tree.try_emplace(boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
-   }\
+   {  return this->tree_t::try_emplace(boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE iterator try_emplace(const_iterator hint, BOOST_RV_REF(key_type) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.try_emplace\
-      (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first); }\
+   {  return this->tree_t::try_emplace(hint, boost::move(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first; }\
    \
    template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
           typename dtl::enable_if_c< \
@@ -1290,8 +1603,7 @@ class flat_map
                                     >::type \
       try_emplace(BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N) \
    { \
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, \
-         m_flat_tree.try_emplace(boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N)); \
+      return this->tree_t::try_emplace(boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N); \
    } \
    \
    template <class K BOOST_MOVE_I##N BOOST_MOVE_CLASS##N> \
@@ -1301,9 +1613,7 @@ class flat_map
                                            >::type \
       try_emplace(const_iterator hint BOOST_MOVE_I BOOST_FWD_REF(K) k BOOST_MOVE_I##N BOOST_MOVE_UREF##N) \
    { \
-      return BOOST_CONTAINER_FORCECOPY(iterator, \
-         m_flat_tree.try_emplace(BOOST_CONTAINER_FORCECOPY \
-            (impl_const_iterator, hint) BOOST_MOVE_I boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first); \
+      return this->tree_t::try_emplace(hint BOOST_MOVE_I boost::forward<K>(k) BOOST_MOVE_I##N BOOST_MOVE_FWD##N).first; \
    }
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_MAP_EMPLACE_CODE)
@@ -1323,8 +1633,7 @@ class flat_map
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert(const value_type& x)
-   {  return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, 
-         m_flat_tree.insert_unique(BOOST_CONTAINER_FORCE(const impl_value_type, x))); }
+   {  return this->tree_t::insert_unique(x); }
 
    //! <b>Effects</b>: Inserts a new value_type move constructed from the pair if and
    //! only if there is no element in the container with key equivalent to the key of x.
@@ -1338,10 +1647,7 @@ class flat_map
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> insert(BOOST_RV_REF(value_type) x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t, 
-         m_flat_tree.insert_unique(boost::move(BOOST_CONTAINER_FORCE(impl_value_type, x))));
-   }
+   {  return this->tree_t::insert_unique(boost::move(x));  }
 
    //! <b>Effects</b>: Inserts a new value_type constructed from the pair if and
    //! only if there is no element in the container with key equivalent to the key of x.
@@ -1360,10 +1666,7 @@ class flat_map
          , typename dtl::enable_if_c<dtl::is_convertible<Pair BOOST_MOVE_I dtl_pair_t>::value
             BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert(BOOST_FWD_REF(Pair) x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator_bool_t,
-         m_flat_tree.emplace_unique(boost::forward<Pair>(x)));
-   }
+   {  return this->tree_t::emplace_unique(boost::forward<Pair>(x));  }
 
    //! <b>Effects</b>: Inserts a copy of x in the container if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -1377,11 +1680,7 @@ class flat_map
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE iterator insert(const_iterator p, const value_type& x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.insert_unique( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
-                                  , BOOST_CONTAINER_FORCE(const impl_value_type, x)));
-   }
+   {  return this->tree_t::insert_unique(p, x);  }
 
    //! <b>Effects</b>: Inserts an element move constructed from x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -1393,11 +1692,7 @@ class flat_map
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE iterator insert(const_iterator p, BOOST_RV_REF(value_type) x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.insert_unique( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
-                                   , boost::move(BOOST_CONTAINER_FORCE(impl_value_type, x))));
-   }
+   {  return this->tree_t::insert_unique(p, boost::move(x));  }
 
    //! <b>Effects</b>: Inserts an element constructed from x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -1414,10 +1709,7 @@ class flat_map
          , typename dtl::enable_if_c<dtl::is_convertible<Pair BOOST_MOVE_I dtl_pair_t>::value
             BOOST_MOVE_I iterator>::type)
       insert(const_iterator p, BOOST_FWD_REF(Pair) x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.emplace_hint_unique(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<Pair>(x)));
-   }
+   {  return this->tree_t::emplace_hint_unique(p, boost::forward<Pair>(x));  }
 
    //! <b>Requires</b>: first, last are not iterators into *this.
    //!
@@ -1429,7 +1721,7 @@ class flat_map
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
-   {  m_flat_tree.insert_unique_range(first, last);  }
+   {  this->tree_t::insert_unique_range(first, last);  }
 
    //! <b>Requires</b>: first, last are not iterators into *this.
    //!
@@ -1447,7 +1739,7 @@ class flat_map
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE void insert(ordered_unique_range_t, InputIterator first, InputIterator last)
-      {  m_flat_tree.insert_unique_range(ordered_unique_range, first, last); }
+      {  this->tree_t::insert_unique_range(ordered_unique_range, first, last); }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
@@ -1457,10 +1749,7 @@ class flat_map
    //!
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
    BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
-   {
-      m_flat_tree.insert_unique_range( BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                                     , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end());
-   }
+   {  this->tree_t::insert_unique_range(il.begin(), il.end());  }
 
    //! <b>Requires</b>: [il.begin(), il.end()) must be ordered according to the predicate and must be
    //! unique values.
@@ -1475,11 +1764,7 @@ class flat_map
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE void insert(ordered_unique_range_t, std::initializer_list<value_type> il)
-   {
-      m_flat_tree.insert_unique_range(ordered_unique_range
-                                     , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                                     , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end());
-   }
+   {  this->tree_t::insert_unique_range(ordered_unique_range, il.begin(), il.end());  }
 #endif
 
    //! <b>Requires</b>: this->get_allocator() == source.get_allocator().
@@ -1506,7 +1791,7 @@ class flat_map
    //!   do not need to be sorted.
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_map<Key, T, C2, AllocatorOrContainer>& source)
-   {  m_flat_tree.merge_unique(source.tree());   }
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_map::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -1516,12 +1801,14 @@ class flat_map
    //! @copydoc ::boost::container::flat_map::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_multimap<Key, T, C2, AllocatorOrContainer>& source)
-   {  m_flat_tree.merge_unique(source.tree());   }
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_map::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_multimap<Key, T, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_multimap<Key, T, C2, AllocatorOrContainer>&>(source));  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Erases the element pointed to by p.
    //!
@@ -1535,13 +1822,15 @@ class flat_map
    //!
    //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
    //!   elements after it, and the past-the-end iterator.
-   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator p)
+   iterator erase(const_iterator p)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
-         (boost::move_detail::declval<const_iterator>())))
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.erase(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)));
-   }
+         (boost::move_detail::declval<const_iterator>())));
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   using tree_t::erase;
+   #endif
 
    //! <b>Effects</b>: If present, erases the elements in the container with key equivalent to x.
    //!
@@ -1550,7 +1839,9 @@ class flat_map
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
    BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
-      { return m_flat_tree.erase_unique(x); }
+      { return this->tree_t::erase_unique(x); }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1559,17 +1850,14 @@ class flat_map
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    template <class K>
-   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_DOC1ST
       (size_type
          , typename dtl::enable_if_c<
          dtl::is_transparent<key_compare>::value &&                  //transparent
          !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
          !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
          BOOST_MOVE_I size_type>::type)
-      erase(BOOST_FWD_REF(K) x)
-      //Don't use erase_unique optimization here as transparent comparators with key K might
-      //match several elements (key_type can only match a single element)
-   {  return m_flat_tree.erase(boost::forward<K>(x)); }
+      erase(BOOST_FWD_REF(K) x);
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).
    //!
@@ -1579,14 +1867,11 @@ class flat_map
    //!
    //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
    //!   of elements after last.
-   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator first, const_iterator last)
+   iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
-         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.erase( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, first)
-                          , BOOST_CONTAINER_FORCECOPY(impl_const_iterator, last)));
-   }
+         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())));
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
@@ -1597,15 +1882,16 @@ class flat_map
    BOOST_CONTAINER_FORCEINLINE void swap(flat_map& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
                        && boost::container::dtl::is_nothrow_swappable<Compare>::value )
-   { m_flat_tree.swap(x.m_flat_tree); }
+   { this->tree_t::swap(x); }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
    //! <b>Postcondition</b>: size() == 0.
    //!
    //! <b>Complexity</b>: linear in size().
-   BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
-      { m_flat_tree.clear(); }
+   void clear() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -1617,19 +1903,15 @@ class flat_map
    //!   of which a was constructed.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      key_compare key_comp() const
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
-      { return BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp()); }
+   BOOST_CONTAINER_NODISCARD key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Effects</b>: Returns an object of value_compare constructed out
    //!   of the comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      value_compare value_comp() const
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
-      { return value_compare(BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp())); }
+   BOOST_CONTAINER_NODISCARD value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //////////////////////////////////////////////
    //
@@ -1641,17 +1923,13 @@ class flat_map
    //!   equivalent to x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator find(const key_type& x)
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD iterator find(const key_type& x);
 
    //! <b>Returns</b>: A const_iterator pointing to an element with the key
    //!   equivalent to x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator find(const key_type& x) const
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator find(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1661,9 +1939,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator find(const K& x)
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD iterator find(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1673,16 +1949,22 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator find(const K& x) const
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator find(const K& x) const;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   using tree_t::count;
+   #endif
 
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    BOOST_CONTAINER_NODISCARD inline
       size_type count(const key_type& x) const
-      {  return static_cast<size_type>(m_flat_tree.find(x) != m_flat_tree.end());  }
+      {  return static_cast<size_type>(this->tree_t::find(x) != this->tree_t::end());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1691,19 +1973,13 @@ class flat_map
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-      {  return m_flat_tree.count(x);  }
+   BOOST_CONTAINER_NODISCARD size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
    //!
    //! <b>Complexity</b>: log(size()).
-   BOOST_CONTAINER_NODISCARD inline
-      bool contains(const key_type& x) const
-      {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+   BOOST_CONTAINER_NODISCARD bool contains(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1713,25 +1989,19 @@ class flat_map
    //!
    //! <b>Complexity</b>: log(size()).
    template<typename K>
-   BOOST_CONTAINER_NODISCARD inline
-      bool contains(const K& x) const
-      {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+   BOOST_CONTAINER_NODISCARD bool contains(const K& x) const;
 
    //! <b>Returns</b>: An iterator pointing to the first element with key not less
    //!   than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator lower_bound(const key_type& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator lower_bound(const key_type& x);
 
    //! <b>Returns</b>: A const iterator pointing to the first element with key not
    //!   less than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator lower_bound(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator lower_bound(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1741,9 +2011,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator lower_bound(const K& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator lower_bound(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1753,25 +2021,19 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator lower_bound(const K& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator lower_bound(const K& x) const;
 
    //! <b>Returns</b>: An iterator pointing to the first element with key greater
    //!   than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator upper_bound(const key_type& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator upper_bound(const key_type& x);
 
    //! <b>Returns</b>: A const iterator pointing to the first element with key
    //!   greater than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator upper_bound(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator upper_bound(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1781,9 +2043,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator upper_bound(const K& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator upper_bound(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1793,23 +2053,29 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator upper_bound(const K& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator upper_bound(const K& x) const;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   using tree_t::equal_range;
+   #endif
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic.
    BOOST_CONTAINER_NODISCARD inline
       std::pair<iterator,iterator> equal_range(const key_type& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.lower_bound_range(x)); }
+      {  return this->tree_t::lower_bound_range(x); }
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic.
    BOOST_CONTAINER_NODISCARD inline
       std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.lower_bound_range(x)); }
+      {  return this->tree_t::lower_bound_range(x); }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1818,11 +2084,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<iterator,iterator> equal_range(const K& x)
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.equal_range(x)); }
+   BOOST_CONTAINER_NODISCARD std::pair<iterator,iterator> equal_range(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1831,11 +2093,7 @@ class flat_map
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<const_iterator, const_iterator> equal_range(const K& x) const
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.equal_range(x)); }
+   BOOST_CONTAINER_NODISCARD std::pair<const_iterator, const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Extracts the internal sequence container.
    //!
@@ -1844,11 +2102,10 @@ class flat_map
    //! <b>Postcondition</b>: this->empty()
    //!
    //! <b>Throws</b>: If secuence_type's move constructor throws 
-   BOOST_CONTAINER_NODISCARD inline sequence_type extract_sequence()
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value)
-   {
-      return boost::move(BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_ref()));
-   }
+   BOOST_CONTAINER_NODISCARD  sequence_type extract_sequence()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value);
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Discards the internally hold sequence container and adopts the
    //!   one passed externally using the move assignment. Erases non-unique elements.
@@ -1857,7 +2114,7 @@ class flat_map
    //!
    //! <b>Throws</b>: If the comparison or the move constructor throws
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
-   {  this->m_flat_tree.adopt_sequence_unique(boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+   {  this->tree_t::adopt_sequence_unique(boost::move(seq));  }
 
    //! <b>Requires</b>: seq shall be ordered according to this->compare()
    //!   and shall contain unique elements.
@@ -1869,57 +2126,48 @@ class flat_map
    //!
    //! <b>Throws</b>: If the move assignment throws
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_unique_range_t, BOOST_RV_REF(sequence_type) seq)
-   {  this->m_flat_tree.adopt_sequence_unique(ordered_unique_range_t(), boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+   {  this->tree_t::adopt_sequence_unique(ordered_unique_range_t(), boost::move(seq));  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_cref());  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
 
    //! <b>Effects</b>: Returns true if x and y are equal
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator==(const flat_map& x, const flat_map& y)
-   {  return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());  }
+   BOOST_CONTAINER_NODISCARD friend bool operator==(const flat_map& x, const flat_map& y);
 
    //! <b>Effects</b>: Returns true if x and y are unequal
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator!=(const flat_map& x, const flat_map& y)
-   {  return !(x == y); }
+   BOOST_CONTAINER_NODISCARD friend bool operator!=(const flat_map& x, const flat_map& y);
 
    //! <b>Effects</b>: Returns true if x is less than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator<(const flat_map& x, const flat_map& y)
-   {  return ::boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());  }
+   BOOST_CONTAINER_NODISCARD friend bool operator<(const flat_map& x, const flat_map& y);
 
    //! <b>Effects</b>: Returns true if x is greater than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator>(const flat_map& x, const flat_map& y)
-   {  return y < x;  }
+   BOOST_CONTAINER_NODISCARD friend bool operator>(const flat_map& x, const flat_map& y);
 
    //! <b>Effects</b>: Returns true if x is equal or less than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator<=(const flat_map& x, const flat_map& y)
-   {  return !(y < x);  }
+   BOOST_CONTAINER_NODISCARD friend bool operator<=(const flat_map& x, const flat_map& y);
 
    //! <b>Effects</b>: Returns true if x is equal or greater than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator>=(const flat_map& x, const flat_map& y)
-   {  return !(x < y);  }
+   BOOST_CONTAINER_NODISCARD friend bool operator>=(const flat_map& x, const flat_map& y);
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: x.swap(y)
    //!
@@ -1938,10 +2186,9 @@ class flat_map
       const typename dtl::remove_cvref<K>::type & k = key;  //Support emulated rvalue references
       iterator i = this->lower_bound(k);
 
-      if (i == end() || key_comp()(k, (*i).first)) {
+      if (i == this->end() || this->key_comp()(k, (*i).first)) {
          //i is the insertion position: construct the new element in place
-         i = BOOST_CONTAINER_FORCECOPY(iterator, this->m_flat_tree.emplace_key_at
-               (BOOST_CONTAINER_FORCECOPY(impl_iterator, i), ::boost::forward<K>(key)));
+         i = this->tree_t::emplace_key_at(i, ::boost::forward<K>(key));
       }
       return (*i).second;
    }
@@ -1957,7 +2204,7 @@ class flat_map
 template <class K, class M, class C, class A, class Pred>
 BOOST_CONTAINER_FORCEINLINE typename flat_map<K, M, C, A>::size_type erase_if(flat_map<K, M, C, A>& c, Pred pred)
 {
-   return dtl::flat_map_erase_if<typename flat_map<K, M, C, A>::value_type>(c.tree().get_sequence_ref(), pred);
+   return dtl::flat_map_erase_if(c, pred);
 }
 
 #ifndef BOOST_CONTAINER_NO_CXX17_CTAD
@@ -2106,64 +2353,19 @@ template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrC
 template <class Key, class T, class Compare, class AllocatorOrContainer>
 #endif
 class flat_multimap
+   ///@cond
+   : public dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::type
+   ///@endcond
 {
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
    BOOST_COPYABLE_AND_MOVABLE(flat_multimap)
-   typedef std::pair<Key, T> std_pair_t;
-   typedef dtl::flat_tree<
-                           std_pair_t,
-                           dtl::select1st<Key>,
-                           Compare,
-                           AllocatorOrContainer> tree_t;
-   //This is the real tree stored here. It's based on a movable pair
-   typedef dtl::pair<Key, T> dtl_pair_t;
-   #ifdef BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
-   typedef std_pair_t impl_pair_t;
-   #else
-   typedef dtl_pair_t impl_pair_t;
-   #endif
-   typedef dtl::flat_tree<
-                           impl_pair_t,
-                           dtl::select1st<Key>,
-                           Compare,
-                           #ifdef BOOST_CONTAINER_STD_PAIR_IS_MOVABLE
-                           AllocatorOrContainer
-                           #else
-                           typename dtl::container_or_allocator_rebind<AllocatorOrContainer, impl_pair_t >::type
-                           #endif
-                           > impl_tree_t;
-   impl_tree_t m_flat_tree;  // flat tree representing flat_map
-
-   typedef typename impl_tree_t::value_type              impl_value_type;
-   typedef typename impl_tree_t::const_iterator          impl_const_iterator;
-   typedef typename impl_tree_t::iterator                impl_iterator;
-   typedef typename impl_tree_t::allocator_type          impl_allocator_type;
-   #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
-   typedef std::initializer_list<impl_value_type>        impl_initializer_list;
-   #endif
-
-   typedef dtl::flat_tree_value_compare
-      < Compare
-      , dtl::select1st<Key>
-      , std::pair<Key, T> >                                 value_compare_t;
-   typedef typename tree_t::iterator                        iterator_t;
-   typedef typename tree_t::const_iterator                  const_iterator_t;
-   typedef typename tree_t::reverse_iterator                reverse_iterator_t;
-   typedef typename tree_t::const_reverse_iterator          const_reverse_iterator_t;
+   typedef typename dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::type tree_t;
+   typedef typename dtl::flat_map_tree<Key, T, Compare, AllocatorOrContainer>::impl_tree_t impl_tree_t;
+   typedef dtl::pair<Key, T>                             dtl_pair_t;
 
    public:
-   typedef typename impl_tree_t::stored_allocator_type      impl_stored_allocator_type;
-   typedef typename impl_tree_t::sequence_type              impl_sequence_type;
-   typedef typename impl_tree_t::get_stored_allocator_arg_t impl_get_stored_allocator_arg_t;
-
-   BOOST_CONTAINER_FORCEINLINE impl_tree_t &tree()
-   {  return m_flat_tree;  }
-
-   BOOST_CONTAINER_FORCEINLINE const impl_tree_t &tree() const
-   {  return m_flat_tree;  }
-
-   private:
+   typedef typename impl_tree_t::stored_allocator_type   impl_stored_allocator_type;
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -2193,17 +2395,10 @@ class flat_multimap
    typedef typename sequence_type::const_iterator                                   const_iterator;
    typedef typename sequence_type::reverse_iterator                                 reverse_iterator;
    typedef typename sequence_type::const_reverse_iterator                           const_reverse_iterator;
-   typedef BOOST_CONTAINER_IMPDEF(impl_value_type)                                  movable_value_type;
+   typedef typename BOOST_CONTAINER_IMPDEF(impl_tree_t::value_type)                             movable_value_type;
 
    //AllocatorOrContainer::value_type must be std::pair<Key, T>
    BOOST_CONTAINER_STATIC_ASSERT((dtl::is_same<std::pair<Key, T>, value_type>::value));
-
-   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
-   private:
-   typedef std::pair<iterator, iterator>                   iterator_iterator_t;
-   typedef std::pair<const_iterator, const_iterator>       const_iterator_const_iterator_t;
-   public:
-   #endif
 
    //////////////////////////////////////////////
    //
@@ -2220,14 +2415,14 @@ class flat_multimap
    BOOST_CONTAINER_FORCEINLINE flat_multimap()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<sequence_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value)
-      : m_flat_tree()
+      : tree_t()
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified allocator.
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE explicit flat_multimap(const allocator_type& a)
-      : m_flat_tree(BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison
@@ -2235,7 +2430,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE explicit flat_multimap(const Compare& comp)
-      : m_flat_tree(comp)
+      : tree_t(comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison
@@ -2244,7 +2439,7 @@ class flat_multimap
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(const Compare& comp, const allocator_type& a)
-      : m_flat_tree(comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap
@@ -2255,7 +2450,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(InputIterator first, InputIterator last)
-      : m_flat_tree(false, first, last)
+      : tree_t(false, first, last)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified
@@ -2266,7 +2461,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(InputIterator first, InputIterator last, const allocator_type& a)
-      : m_flat_tree(false, first, last, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(false, first, last, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object
@@ -2277,7 +2472,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(InputIterator first, InputIterator last, const Compare& comp)
-      : m_flat_tree(false, first, last, comp)
+      : tree_t(false, first, last, comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object
@@ -2288,7 +2483,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
-      : m_flat_tree(false, first, last, comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(false, first, last, comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap
@@ -2303,7 +2498,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, InputIterator first, InputIterator last)
-      : m_flat_tree(ordered_range, first, last)
+      : tree_t(ordered_range, first, last)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object and
@@ -2318,7 +2513,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp)
-      : m_flat_tree(ordered_range, first, last, comp)
+      : tree_t(ordered_range, first, last, comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object and
@@ -2333,7 +2528,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
-      : m_flat_tree(ordered_range, first, last, comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_range, first, last, comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified allocator and
@@ -2348,7 +2543,7 @@ class flat_multimap
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE
       flat_multimap(ordered_range_t, InputIterator first, InputIterator last, const allocator_type &a)
-      : m_flat_tree(ordered_range, first, last, Compare(), BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_range, first, last, Compare(), a)
    {}
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -2359,9 +2554,7 @@ class flat_multimap
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(std::initializer_list<value_type> il)
-      : m_flat_tree( false
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end())
+      : tree_t(false, il.begin(), il.end())
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified
@@ -2371,10 +2564,7 @@ class flat_multimap
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(std::initializer_list<value_type> il, const allocator_type& a)
-      : m_flat_tree(false
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                   , BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(false, il.begin(), il.end(), a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -2384,9 +2574,7 @@ class flat_multimap
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(std::initializer_list<value_type> il, const Compare& comp)
-      : m_flat_tree(false
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end(), comp)
+      : tree_t(false, il.begin(), il.end(), comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_map using the specified comparison object and
@@ -2396,10 +2584,7 @@ class flat_multimap
    //! the predicate and otherwise N logN, where N is last - first.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
-      : m_flat_tree( false
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                   , comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(false, il.begin(), il.end(), comp, a)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap and
@@ -2413,9 +2598,7 @@ class flat_multimap
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, std::initializer_list<value_type> il)
-      : m_flat_tree( ordered_range
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end())
+      : tree_t(ordered_range, il.begin(), il.end())
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object and
@@ -2429,9 +2612,7 @@ class flat_multimap
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp)
-      : m_flat_tree( ordered_range
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end(), comp)
+      : tree_t(ordered_range, il.begin(), il.end(), comp)
    {}
 
    //! <b>Effects</b>: Constructs an empty flat_multimap using the specified comparison object and
@@ -2445,10 +2626,7 @@ class flat_multimap
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
-      : m_flat_tree( ordered_range
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                   , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end()
-                   , comp, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(ordered_range, il.begin(), il.end(), comp, a)
    {}
 #endif
 
@@ -2457,7 +2635,7 @@ class flat_multimap
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(const flat_multimap& x)
-      : m_flat_tree(x.m_flat_tree)
+      : tree_t(static_cast<const tree_t&>(x))
    {}
 
    //! <b>Effects</b>: Move constructs a flat_multimap. Constructs *this using x's resources.
@@ -2472,7 +2650,7 @@ class flat_multimap
    flat_multimap(BOOST_RV_REF(flat_multimap) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value &&
                         dtl::is_nothrow_copy_constructible<Compare>::value)
-      : m_flat_tree(boost::move(x.m_flat_tree))
+      : tree_t(BOOST_MOVE_BASE(tree_t, x))
    {}
 
    //! <b>Effects</b>: Copy constructs a flat_multimap using the specified allocator.
@@ -2480,7 +2658,7 @@ class flat_multimap
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(const flat_multimap& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
-      : m_flat_tree(x.m_flat_tree, BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(static_cast<const tree_t&>(x), a)
    {}
 
    //! <b>Effects</b>: Move constructs a flat_multimap using the specified allocator.
@@ -2489,7 +2667,7 @@ class flat_multimap
    //! <b>Complexity</b>: Constant if a == x.get_allocator(), linear otherwise.
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap(BOOST_RV_REF(flat_multimap) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
-      : m_flat_tree(boost::move(x.m_flat_tree), BOOST_CONTAINER_FORCE(const impl_allocator_type, a))
+      : tree_t(BOOST_MOVE_BASE(tree_t, x), a)
    {}
 
    //! <b>Effects</b>: Makes *this a copy of x.
@@ -2497,7 +2675,7 @@ class flat_multimap
    //! <b>Complexity</b>: Linear in x.size().
    BOOST_CONTAINER_FORCEINLINE
    flat_multimap& operator=(BOOST_COPY_ASSIGN_REF(flat_multimap) x)
-      {  m_flat_tree = x.m_flat_tree;   return *this;  }
+      {  this->tree_t::operator=(static_cast<const tree_t&>(x));   return *this;  }
 
    //! <b>Effects</b>: this->swap(x.get()).
    //!
@@ -2510,7 +2688,7 @@ class flat_multimap
    flat_multimap& operator=(BOOST_RV_REF(flat_multimap) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<sequence_type>::value &&
                         dtl::is_nothrow_copy_assignable<Compare>::value)
-      {  m_flat_tree = boost::move(x.m_flat_tree);   return *this;  }
+      {  this->tree_t::operator=(BOOST_MOVE_BASE(tree_t, x));   return *this;  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: Assign content of il to *this
@@ -2525,13 +2703,13 @@ class flat_multimap
    }
 #endif
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Returns a copy of the allocator that
    //!   was passed to the object's constructor.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(allocator_type, m_flat_tree.get_allocator()); }
+   BOOST_CONTAINER_NODISCARD allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
    //!   a call does not compile.
@@ -2543,10 +2721,7 @@ class flat_multimap
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   BOOST_CONTAINER_NODISCARD inline
-   stored_allocator_type &get_stored_allocator
-      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
+   BOOST_CONTAINER_NODISCARD stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
    //!   a call does not compile.
@@ -2558,10 +2733,7 @@ class flat_multimap
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   BOOST_CONTAINER_NODISCARD inline
-   const stored_allocator_type &get_stored_allocator
-      (BOOST_CONTAINER_DOCIGN(impl_get_stored_allocator_arg_t arg = impl_get_stored_allocator_arg_t())) const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCE(const stored_allocator_type, m_flat_tree.get_stored_allocator(arg)); }
+   BOOST_CONTAINER_NODISCARD const stored_allocator_type &get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -2574,36 +2746,28 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   iterator begin() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.begin()); }
+   BOOST_CONTAINER_NODISCARD iterator begin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.begin()); }
+   BOOST_CONTAINER_NODISCARD const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns an iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   iterator end() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.end()); }
+   BOOST_CONTAINER_NODISCARD iterator end() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.end()); }
+   BOOST_CONTAINER_NODISCARD const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -2611,9 +2775,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rbegin()); }
+   BOOST_CONTAINER_NODISCARD reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -2621,9 +2783,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rbegin()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the end
    //! of the reversed container.
@@ -2631,9 +2791,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(reverse_iterator, m_flat_tree.rend()); }
+   BOOST_CONTAINER_NODISCARD reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -2641,27 +2799,21 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.rend()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cbegin()); }
+   BOOST_CONTAINER_NODISCARD const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.cend()); }
+   BOOST_CONTAINER_NODISCARD const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -2669,9 +2821,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crbegin()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -2679,9 +2829,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return BOOST_CONTAINER_FORCECOPY(const_reverse_iterator, m_flat_tree.crend()); }
+   BOOST_CONTAINER_NODISCARD const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -2694,27 +2842,21 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   bool empty() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.empty(); }
+   BOOST_CONTAINER_NODISCARD bool empty() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the number of the elements contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   size_type size() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.size(); }
+   BOOST_CONTAINER_NODISCARD size_type size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the largest possible size of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.max_size(); }
+   BOOST_CONTAINER_NODISCARD size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Number of elements for which memory has been allocated.
    //!   capacity() is always greater than or equal to size().
@@ -2722,9 +2864,7 @@ class flat_multimap
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-   size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW
-      { return m_flat_tree.capacity(); }
+   BOOST_CONTAINER_NODISCARD size_type capacity() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: If n is less than or equal to capacity(), or the
    //!   underlying container has no `reserve` member, this call has no
@@ -2736,9 +2876,7 @@ class flat_multimap
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
-   BOOST_CONTAINER_FORCEINLINE
-   void reserve(size_type cnt)
-      { m_flat_tree.reserve(cnt);   }
+   void reserve(size_type cnt);
 
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
@@ -2746,29 +2884,21 @@ class flat_multimap
    //! <b>Throws</b>: If memory allocation throws, or T's copy constructor throws.
    //!
    //! <b>Complexity</b>: Linear to size().
-   BOOST_CONTAINER_FORCEINLINE
-   void shrink_to_fit()
-      { m_flat_tree.shrink_to_fit(); }
+   void shrink_to_fit();
 
    //! @copydoc ::boost::container::flat_set::nth(size_type)
-   BOOST_CONTAINER_NODISCARD inline
-   iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.nth(n));  }
+   BOOST_CONTAINER_NODISCARD iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::nth(size_type) const
-   BOOST_CONTAINER_NODISCARD inline
-   const_iterator nth(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.nth(n));  }
+   BOOST_CONTAINER_NODISCARD const_iterator nth(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::index_of(iterator)
-   BOOST_CONTAINER_NODISCARD inline
-   size_type index_of(iterator p) BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_iterator, p));  }
+   BOOST_CONTAINER_NODISCARD size_type index_of(iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::index_of(const_iterator) const
-   BOOST_CONTAINER_NODISCARD inline
-   size_type index_of(const_iterator p) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return m_flat_tree.index_of(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p));  }
+   BOOST_CONTAINER_NODISCARD size_type index_of(const_iterator p) const BOOST_NOEXCEPT_OR_NOTHROW;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
@@ -2783,7 +2913,7 @@ class flat_multimap
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE
    iterator emplace(BOOST_FWD_REF(Args)... args)
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_equal(boost::forward<Args>(args)...)); }
+   {  return this->tree_t::emplace_equal(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>: Inserts an object of type value_type constructed with
    //!   std::forward<Args>(args)... in the container.
@@ -2800,24 +2930,18 @@ class flat_multimap
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE
    iterator emplace_hint(const_iterator hint, BOOST_FWD_REF(Args)... args)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_hint_equal
-         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint), boost::forward<Args>(args)...));
-   }
+   {  return this->tree_t::emplace_hint_equal(hint, boost::forward<Args>(args)...);  }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_FLAT_MULTIMAP_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE iterator emplace(BOOST_MOVE_UREF##N)\
-   {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_equal(BOOST_MOVE_FWD##N));  }\
+   {  return this->tree_t::emplace_equal(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-   {\
-      return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_hint_equal\
-         (BOOST_CONTAINER_FORCECOPY(impl_const_iterator, hint) BOOST_MOVE_I##N BOOST_MOVE_FWD##N));\
-   }\
+   {  return this->tree_t::emplace_hint_equal(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N);  }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_MULTIMAP_EMPLACE_CODE)
    #undef BOOST_CONTAINER_FLAT_MULTIMAP_EMPLACE_CODE
@@ -2832,10 +2956,7 @@ class flat_multimap
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE iterator insert(const value_type& x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.insert_equal(BOOST_CONTAINER_FORCE(const impl_value_type, x)));
-   }
+   {  return this->tree_t::insert_equal(x);  }
 
    //! <b>Effects</b>: Inserts a new value constructed from x and returns
    //!   the iterator pointing to the newly inserted element.
@@ -2850,7 +2971,7 @@ class flat_multimap
          , typename dtl::enable_if_c<dtl::is_convertible<Pair BOOST_MOVE_I dtl_pair_t>::value
             BOOST_MOVE_I iterator >::type)
       insert(BOOST_FWD_REF(Pair) x)
-   { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.emplace_equal(boost::forward<Pair>(x))); }
+   { return this->tree_t::emplace_equal(boost::forward<Pair>(x)); }
 
    //! <b>Effects</b>: Inserts a copy of x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -2864,11 +2985,7 @@ class flat_multimap
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE iterator insert(const_iterator p, const value_type& x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.insert_equal( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)
-                                  , BOOST_CONTAINER_FORCE(const impl_value_type, x)));
-   }
+   {  return this->tree_t::insert_equal(p, x);  }
 
    //! <b>Effects</b>: Inserts a value constructed from x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -2887,10 +3004,7 @@ class flat_multimap
          , typename dtl::enable_if_c<dtl::is_convertible<Pair BOOST_MOVE_I dtl_pair_t>::value
             BOOST_MOVE_I iterator>::type)
       insert(const_iterator p, BOOST_FWD_REF(Pair) x)
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.emplace_hint_equal(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p), boost::forward<Pair>(x)));
-   }
+   {  return this->tree_t::emplace_hint_equal(p, boost::forward<Pair>(x));  }
 
    //! <b>Requires</b>: first, last are not iterators into *this.
    //!
@@ -2901,7 +3015,7 @@ class flat_multimap
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
-      {  m_flat_tree.insert_equal_range(first, last); }
+      {  this->tree_t::insert_equal_range(first, last); }
 
    //! <b>Requires</b>: first, last are not iterators into *this.
    //!
@@ -2918,7 +3032,7 @@ class flat_multimap
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
    BOOST_CONTAINER_FORCEINLINE void insert(ordered_range_t, InputIterator first, InputIterator last)
-      {  m_flat_tree.insert_equal_range(ordered_range, first, last); }
+      {  this->tree_t::insert_equal_range(ordered_range, first, last); }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) .
@@ -2927,10 +3041,7 @@ class flat_multimap
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
-   {
-      m_flat_tree.insert_equal_range( BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                                    , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end());
-   }
+   {  this->tree_t::insert_equal_range(il.begin(), il.end());  }
 
    //! <b>Requires</b>: [il.begin(), il.end()) must be ordered according to the predicate.
    //!
@@ -2944,11 +3055,7 @@ class flat_multimap
    //!
    //! <b>Note</b>: Non-standard extension.
    BOOST_CONTAINER_FORCEINLINE void insert(ordered_range_t, std::initializer_list<value_type> il)
-   {
-      m_flat_tree.insert_equal_range( ordered_range
-                                    , BOOST_CONTAINER_FORCE(impl_initializer_list, il).begin()
-                                    , BOOST_CONTAINER_FORCE(impl_initializer_list, il).end());
-   }
+   {  this->tree_t::insert_equal_range(ordered_range, il.begin(), il.end());  }
 #endif
 
    //! <b>Requires</b>: this->get_allocator() == source.get_allocator().
@@ -2973,7 +3080,7 @@ class flat_multimap
    //!   do not need to be sorted.
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_multimap<Key, T, C2, AllocatorOrContainer>& source)
-   {  m_flat_tree.merge_equal(source.tree());   }
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multimap::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -2983,12 +3090,14 @@ class flat_multimap
    //! @copydoc ::boost::container::flat_multimap::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_map<Key, T, C2, AllocatorOrContainer>& source)
-   {  m_flat_tree.merge_equal(source.tree());   }
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multimap::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_map<Key, T, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_map<Key, T, C2, AllocatorOrContainer>&>(source)); }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Erases the element pointed to by p.
    //!
@@ -3002,13 +3111,9 @@ class flat_multimap
    //!
    //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
    //!   elements after it, and the past-the-end iterator.
-   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator p)
+   iterator erase(const_iterator p)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
-         (boost::move_detail::declval<const_iterator>())))
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.erase(BOOST_CONTAINER_FORCECOPY(impl_const_iterator, p)));
-   }
+         (boost::move_detail::declval<const_iterator>())));
 
    //! <b>Effects</b>: Erases all elements in the container with key equivalent to x.
    //!
@@ -3016,8 +3121,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
-   BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
-      { return m_flat_tree.erase(x); }
+   size_type erase(const key_type& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3026,15 +3130,14 @@ class flat_multimap
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    template <class K>
-   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_DOC1ST
    (size_type
       , typename dtl::enable_if_c<
       dtl::is_transparent<key_compare>::value &&                  //transparent
       !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
       !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
       BOOST_MOVE_I size_type>::type)
-      erase(const K& x)
-      { return m_flat_tree.erase(x); }
+      erase(const K& x);
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).
    //!
@@ -3044,14 +3147,11 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
    //!   of elements after last.
-   BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator first, const_iterator last)
+   iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
-         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
-   {
-      return BOOST_CONTAINER_FORCECOPY(iterator,
-         m_flat_tree.erase( BOOST_CONTAINER_FORCECOPY(impl_const_iterator, first)
-                           , BOOST_CONTAINER_FORCECOPY(impl_const_iterator, last)));
-   }
+         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())));
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
@@ -3062,15 +3162,16 @@ class flat_multimap
    BOOST_CONTAINER_FORCEINLINE void swap(flat_multimap& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
                        && boost::container::dtl::is_nothrow_swappable<Compare>::value )
-   { m_flat_tree.swap(x.m_flat_tree); }
+   { this->tree_t::swap(x); }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
    //! <b>Postcondition</b>: size() == 0.
    //!
    //! <b>Complexity</b>: linear in size().
-   BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
-      { m_flat_tree.clear(); }
+   void clear() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -3082,19 +3183,15 @@ class flat_multimap
    //!   of which a was constructed.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      key_compare key_comp() const
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
-      { return BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp()); }
+   BOOST_CONTAINER_NODISCARD key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Effects</b>: Returns an object of value_compare constructed out
    //!   of the comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   BOOST_CONTAINER_NODISCARD inline
-      value_compare value_comp() const
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value)
-      { return value_compare(BOOST_CONTAINER_FORCECOPY(key_compare, m_flat_tree.key_comp())); }
+   BOOST_CONTAINER_NODISCARD value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //////////////////////////////////////////////
    //
@@ -3106,17 +3203,13 @@ class flat_multimap
    //!   equivalent to x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      iterator find(const key_type& x)
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD iterator find(const key_type& x);
 
    //! <b>Returns</b>: An const_iterator pointing to an element with the key
    //!   equivalent to x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic.
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator find(const key_type& x) const
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator find(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3126,9 +3219,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator find(const K& x)
-      { return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD iterator find(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3138,16 +3229,12 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic.
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator find(const K& x) const
-      { return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.find(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator find(const K& x) const;
 
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
-   BOOST_CONTAINER_NODISCARD inline
-      size_type count(const key_type& x) const
-      { return m_flat_tree.count(x); }
+   BOOST_CONTAINER_NODISCARD size_type count(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3156,17 +3243,13 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      size_type count(const K& x) const
-      { return m_flat_tree.count(x); }
+   BOOST_CONTAINER_NODISCARD size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
    //!
    //! <b>Complexity</b>: log(size()).
-   BOOST_CONTAINER_NODISCARD  inline
-      bool contains(const key_type& x) const
-      {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+   BOOST_CONTAINER_NODISCARD bool contains(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3176,25 +3259,19 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: log(size()).
    template<typename K>
-   BOOST_CONTAINER_NODISCARD inline
-      bool contains(const K& x) const
-      {  return m_flat_tree.find(x) != m_flat_tree.end();  }
+   BOOST_CONTAINER_NODISCARD bool contains(const K& x) const;
 
    //! <b>Returns</b>: An iterator pointing to the first element with key not less
    //!   than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      iterator lower_bound(const key_type& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator lower_bound(const key_type& x);
 
    //! <b>Returns</b>: An iterator pointing to the first element with key not less
    //!   than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator lower_bound(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator lower_bound(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3204,9 +3281,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator lower_bound(const K& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator lower_bound(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3216,25 +3291,19 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator lower_bound(const K& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.lower_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator lower_bound(const K& x) const;
 
    //! <b>Returns</b>: An iterator pointing to the first element with key greater
    //!   than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      iterator upper_bound(const key_type& x)
-      {return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator upper_bound(const key_type& x);
 
    //! <b>Returns</b>: A const iterator pointing to the first element with key
    //!   greater than x, or end() if such an element is not found.
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator upper_bound(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator upper_bound(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3244,9 +3313,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      iterator upper_bound(const K& x)
-      {return BOOST_CONTAINER_FORCECOPY(iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD iterator upper_bound(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3256,23 +3323,17 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      const_iterator upper_bound(const K& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator, m_flat_tree.upper_bound(x)); }
+   BOOST_CONTAINER_NODISCARD const_iterator upper_bound(const K& x) const;
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<iterator,iterator> equal_range(const key_type& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.equal_range(x));   }
+   BOOST_CONTAINER_NODISCARD std::pair<iterator,iterator> equal_range(const key_type& x);
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.equal_range(x));   }
+   BOOST_CONTAINER_NODISCARD std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3281,9 +3342,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<iterator,iterator> equal_range(const K& x)
-      {  return BOOST_CONTAINER_FORCECOPY(iterator_iterator_t, m_flat_tree.equal_range(x));   }
+   BOOST_CONTAINER_NODISCARD std::pair<iterator,iterator> equal_range(const K& x);
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -3292,9 +3351,7 @@ class flat_multimap
    //!
    //! <b>Complexity</b>: Logarithmic
    template<class K>
-   BOOST_CONTAINER_NODISCARD inline
-      std::pair<const_iterator, const_iterator> equal_range(const K& x) const
-      {  return BOOST_CONTAINER_FORCECOPY(const_iterator_const_iterator_t, m_flat_tree.equal_range(x));   }
+   BOOST_CONTAINER_NODISCARD std::pair<const_iterator, const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Extracts the internal sequence container.
    //!
@@ -3303,10 +3360,10 @@ class flat_multimap
    //! <b>Postcondition</b>: this->empty()
    //!
    //! <b>Throws</b>: If secuence_type's move constructor throws 
-   BOOST_CONTAINER_NODISCARD inline
-      sequence_type extract_sequence()
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value)
-   {  return boost::move(BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_ref()));   }
+   BOOST_CONTAINER_NODISCARD sequence_type extract_sequence()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value);
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Discards the internally hold sequence container and adopts the
    //!   one passed externally using the move assignment.
@@ -3315,7 +3372,7 @@ class flat_multimap
    //!
    //! <b>Throws</b>: If the comparison or the move constructor throws
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
-   {  this->m_flat_tree.adopt_sequence_equal(boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+   {  this->tree_t::adopt_sequence_equal(boost::move(seq));  }
 
    //! <b>Requires</b>: seq shall be ordered according to this->compare().
    //!
@@ -3326,57 +3383,48 @@ class flat_multimap
    //!
    //! <b>Throws</b>: If the move assignment throws
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_range_t, BOOST_RV_REF(sequence_type) seq)
-   {  this->m_flat_tree.adopt_sequence_equal(ordered_range_t(), boost::move(BOOST_CONTAINER_FORCE(impl_sequence_type, seq)));  }
+   {  this->tree_t::adopt_sequence_equal(ordered_range_t(), boost::move(seq));  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_cref());  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
 
    //! <b>Effects</b>: Returns true if x and y are equal
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator==(const flat_multimap& x, const flat_multimap& y)
-   {  return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());  }
+   BOOST_CONTAINER_NODISCARD friend bool operator==(const flat_multimap& x, const flat_multimap& y);
 
    //! <b>Effects</b>: Returns true if x and y are unequal
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator!=(const flat_multimap& x, const flat_multimap& y)
-   {  return !(x == y); }
+   BOOST_CONTAINER_NODISCARD friend bool operator!=(const flat_multimap& x, const flat_multimap& y);
 
    //! <b>Effects</b>: Returns true if x is less than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator<(const flat_multimap& x, const flat_multimap& y)
-   {  return ::boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());  }
+   BOOST_CONTAINER_NODISCARD friend bool operator<(const flat_multimap& x, const flat_multimap& y);
 
    //! <b>Effects</b>: Returns true if x is greater than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator>(const flat_multimap& x, const flat_multimap& y)
-   {  return y < x;  }
+   BOOST_CONTAINER_NODISCARD friend bool operator>(const flat_multimap& x, const flat_multimap& y);
 
    //! <b>Effects</b>: Returns true if x is equal or less than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator<=(const flat_multimap& x, const flat_multimap& y)
-   {  return !(y < x);  }
+   BOOST_CONTAINER_NODISCARD friend bool operator<=(const flat_multimap& x, const flat_multimap& y);
 
    //! <b>Effects</b>: Returns true if x is equal or greater than y
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
-   BOOST_CONTAINER_NODISCARD inline
-      friend bool operator>=(const flat_multimap& x, const flat_multimap& y)
-   {  return !(x < y);  }
+   BOOST_CONTAINER_NODISCARD friend bool operator>=(const flat_multimap& x, const flat_multimap& y);
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: x.swap(y)
    //!
@@ -3400,7 +3448,7 @@ class flat_multimap
 template <class K, class M, class C, class A, class Pred>
 BOOST_CONTAINER_FORCEINLINE typename flat_multimap<K, M, C, A>::size_type erase_if(flat_multimap<K, M, C, A>& c, Pred pred)
 {
-   return dtl::flat_map_erase_if<typename flat_multimap<K, M, C, A>::value_type>(c.tree().get_sequence_ref(), pred);
+   return dtl::flat_map_erase_if(c, pred);
 }
 
 #ifndef BOOST_CONTAINER_NO_CXX17_CTAD

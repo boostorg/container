@@ -835,14 +835,19 @@ class set
    template <class K>
    node_type extract(BOOST_FWD_REF(K) x);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: If the swap of the comparison objects throws. It is noexcept
    //!   if the swap of Compare is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(set& x)
-      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(set& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
@@ -901,12 +906,19 @@ class set
    using base_t::erase;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using base_t::count;
+   #endif
+
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    BOOST_CONTAINER_NODISCARD inline
       size_type count(const key_type& x) const
    {  return static_cast<size_type>(this->base_t::find(x) != this->base_t::cend());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -916,12 +928,7 @@ class set
    //! <b>Complexity</b>: log(size())+count(k)
    template<typename K>
    BOOST_CONTAINER_NODISCARD inline
-      size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::count(x);  }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+      size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
@@ -1005,6 +1012,11 @@ class set
 
    #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using base_t::equal_range;
+   #endif
+
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
@@ -1017,31 +1029,25 @@ class set
    BOOST_CONTAINER_FORCEINLINE std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
    {  return this->base_t::lower_bound_range(x);  }
 
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,iterator> equal_range(const K& x)
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::equal_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   BOOST_CONTAINER_FORCEINLINE std::pair<const_iterator,const_iterator> equal_range(const K& x) const
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::equal_range(x);  }
-
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<iterator,iterator> equal_range(const K& x);
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<const_iterator,const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Rebalances the tree. It's a no-op for Red-Black and AVL trees.
    //!
@@ -1691,9 +1697,14 @@ class multiset
    template <class K>
    node_type extract(BOOST_FWD_REF(K) x);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! @copydoc ::boost::container::set::swap
-   void swap(multiset& x)
-      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(multiset& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::set::clear
    void clear() BOOST_NOEXCEPT_OR_NOTHROW;

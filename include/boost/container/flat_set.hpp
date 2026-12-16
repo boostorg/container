@@ -92,13 +92,6 @@ class flat_set
    BOOST_COPYABLE_AND_MOVABLE(flat_set)
    typedef dtl::flat_tree<Key, dtl::identity<Key>, Compare, AllocatorOrContainer> tree_t;
 
-   public:
-   tree_t &tree()
-   {  return *this;  }
-
-   const tree_t &tree() const
-   {  return *this;  }
-
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -834,7 +827,7 @@ class flat_set
    //! @copydoc ::boost::container::flat_map::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_unique(source.tree());   }
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_set::merge(flat_set<Key, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -844,7 +837,7 @@ class flat_set
    //! @copydoc ::boost::container::flat_map::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_unique(source.tree());   }
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_set::merge(flat_multiset<Key, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -899,15 +892,20 @@ class flat_set
    template<class K>
    size_type erase(K && k);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: If the swap of the comparison objects or of the sequences throws.
    //!   It is noexcept if the swaps of Compare and sequence_type are noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(flat_set& x)
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_set& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
-                       && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+                       && boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->tree_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
@@ -1016,11 +1014,18 @@ class flat_set
    using tree_t::erase;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using tree_t::count;
+   #endif
+
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    BOOST_CONTAINER_FORCEINLINE size_type count(const key_type& x) const
    {  return static_cast<size_type>(this->tree_t::find(x) != this->tree_t::cend());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -1029,12 +1034,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    template<typename K>
-   BOOST_CONTAINER_FORCEINLINE size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::count(x);  }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+   size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
@@ -1118,6 +1118,11 @@ class flat_set
 
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using tree_t::equal_range;
+   #endif
+
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
@@ -1130,31 +1135,25 @@ class flat_set
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator,iterator> equal_range(const key_type& x)
    {  return this->tree_t::lower_bound_range(x);  }
 
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   std::pair<iterator,iterator> equal_range(const K& x)
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::equal_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   std::pair<const_iterator,const_iterator> equal_range(const K& x) const
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::equal_range(x);  }
-
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<iterator,iterator> equal_range(const K& x);
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<const_iterator,const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Returns true if x and y are equal
    //!
@@ -1220,13 +1219,16 @@ class flat_set
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_unique_range_t, BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_unique(ordered_unique_range_t(), boost::move(seq));  }
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return this->get_sequence_cref();  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 };
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1375,13 +1377,6 @@ class flat_multiset
    private:
    BOOST_COPYABLE_AND_MOVABLE(flat_multiset)
    typedef dtl::flat_tree<Key, dtl::identity<Key>, Compare, AllocatorOrContainer> tree_t;
-
-   public:
-   tree_t &tree()
-   {  return *this;  }
-
-   const tree_t &tree() const
-   {  return *this;  }
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -1839,7 +1834,7 @@ class flat_multiset
    //! @copydoc ::boost::container::flat_multimap::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_equal(source.tree());   }
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multiset::merge(flat_multiset<Key, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -1849,7 +1844,7 @@ class flat_multiset
    //! @copydoc ::boost::container::flat_multimap::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
    BOOST_CONTAINER_FORCEINLINE void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_equal(source.tree());   }
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multiset::merge(flat_set<Key, C2, AllocatorOrContainer>&)
    template<class C2>
@@ -1875,10 +1870,15 @@ class flat_multiset
    template<class K>
    size_type erase(K && k);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! @copydoc ::boost::container::flat_set::swap
-   void swap(flat_multiset& x)
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_multiset& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
-                       && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+                       && boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->tree_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::flat_set::clear
    void clear() BOOST_NOEXCEPT_OR_NOTHROW;
@@ -2000,13 +2000,16 @@ class flat_multiset
    BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_range_t, BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_equal(ordered_range_t(), boost::move(seq));  }
 
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return this->get_sequence_cref();  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 };
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
