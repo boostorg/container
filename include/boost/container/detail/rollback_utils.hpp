@@ -152,35 +152,35 @@ class scoped_alloc_temporary
    scoped_alloc_temporary &operator=(const scoped_alloc_temporary &);
 
    typename dtl::aligned_storage<sizeof(T), dtl::alignment_of<T>::value>::type m_storage;
-   //Initialized after the object is constructed: if the construction throws, nothing is destroyed
-   scoped_alloc_object_destructor<Allocator, T> m_destructor;
-
-   BOOST_CONTAINER_FORCEINLINE T *priv_ptr()
-   {  return move_detail::launder_cast<T *>(&m_storage);  }
+   Allocator &m_a;
 
    public:
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    template<class ...Args>
-   inline explicit scoped_alloc_temporary(Allocator &a, BOOST_FWD_REF(Args) ...args)
-      : m_destructor(a, (allocator_traits<Allocator>::construct(a, (T *)(&m_storage), ::boost::forward<Args>(args)...), this->priv_ptr()))
-   {}
+   BOOST_CONTAINER_FORCEINLINE explicit scoped_alloc_temporary(Allocator &a, BOOST_FWD_REF(Args) ...args)
+      : m_a(a)
+   {  allocator_traits<Allocator>::construct(a, (T *)(&m_storage), ::boost::forward<Args>(args)...);  }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline explicit scoped_alloc_temporary(Allocator &a BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
-      : m_destructor(a, (allocator_traits<Allocator>::construct(a, (T *)(&m_storage) BOOST_MOVE_I##N BOOST_MOVE_FWD##N), this->priv_ptr()))\
-   {}\
+   BOOST_CONTAINER_FORCEINLINE explicit scoped_alloc_temporary(Allocator &a BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+      : m_a(a)\
+   {  allocator_traits<Allocator>::construct(a, (T *)(&m_storage) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);  }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE)
    #undef BOOST_CONTAINER_SCOPED_ALLOC_TEMPORARY_CODE
 
    #endif   // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
+   //Not called if the construction throws
+   BOOST_CONTAINER_FORCEINLINE ~scoped_alloc_temporary()
+   {  allocator_traits<Allocator>::destroy(m_a, move_detail::launder_cast<T *>(&m_storage));  }
+
    BOOST_CONTAINER_FORCEINLINE T &get()
-   {  return *this->priv_ptr();  }
+   {  return *move_detail::launder_cast<T *>(&m_storage);  }
 };
 
 //!Destroys n objects that start at p when destroyed, unless release() is called.
