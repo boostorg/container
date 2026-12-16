@@ -58,6 +58,12 @@
 
 #include <boost/container/detail/std_fwd.hpp>
 
+#if defined(BOOST_CONTAINER_MUTABLE_SET_ITERATOR)
+#include <boost/config/pragma_message.hpp>
+BOOST_PRAGMA_MESSAGE("BOOST_CONTAINER_MUTABLE_SET_ITERATOR is deprecated: set and multiset iterators should give "
+                     "read-only access to their keys")
+#endif
+
 //BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE selects the behaviour of
 //previous versions for insert(hint, node_type&&) of map and set: it returns
 //insert_return_type and, if the insertion fails, the node moves to its node member.
@@ -438,6 +444,52 @@ struct make_intrusive_tree_type
          >
 {};
 
+//Both set iterators give read-only access. Keep their types distinct and
+//convert to const_iterator by value, as for the other tree iterators.
+template<class IIterator>
+class set_iterator : public iterator_types<IIterator, true>::type
+{
+   typedef iterator_from_iiterator<IIterator, true> const_iterator;
+   const_iterator m_it;
+
+   public:
+   set_iterator() BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+
+   explicit set_iterator(IIterator iit) BOOST_NOEXCEPT_OR_NOTHROW
+      : m_it(iit)
+   {}
+
+   operator const_iterator() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_it;  }
+
+   set_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
+   {  ++m_it; return *this;  }
+
+   set_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
+   {  set_iterator old(*this); ++*this; return old;  }
+
+   set_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
+   {  --m_it; return *this;  }
+
+   set_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
+   {  set_iterator old(*this); --*this; return old;  }
+
+   friend bool operator==(const set_iterator& l, const set_iterator& r) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return l.m_it == r.m_it;  }
+
+   friend bool operator!=(const set_iterator& l, const set_iterator& r) BOOST_NOEXCEPT_OR_NOTHROW
+   {  return l.m_it != r.m_it;  }
+
+   typename const_iterator::reference operator*() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *m_it;  }
+
+   typename const_iterator::pointer operator->() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_it.operator->();  }
+
+   const IIterator& get() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return m_it.get();  }
+};
 
 template <class T, class KeyOfValue, class Compare, class Allocator, class Options>
 class tree
@@ -497,8 +549,15 @@ class tree
       allocator_traits<allocator_type>::size_type           size_type;
    typedef typename boost::container::
       allocator_traits<allocator_type>::difference_type     difference_type;
-   typedef dtl::iterator_from_iiterator
-      <iiterator, false>                                    iterator;
+   #if defined(BOOST_CONTAINER_MUTABLE_SET_ITERATOR)
+   typedef dtl::iterator_from_iiterator<iiterator, false>   iterator;
+   #else
+   typedef typename dtl::if_c
+      < dtl::is_same<KeyOfValue, void>::value
+      , dtl::set_iterator<iiterator>
+      , dtl::iterator_from_iiterator<iiterator, false>
+      >::type                                               iterator;
+   #endif
    typedef dtl::iterator_from_iiterator
       <iiterator, true >                                    const_iterator;
    typedef boost::container::reverse_iterator
