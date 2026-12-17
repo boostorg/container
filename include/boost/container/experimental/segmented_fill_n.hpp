@@ -21,139 +21,23 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
+#include <boost/container/experimental/detail/segmented_apply_n.hpp>
 #include <cstddef>
-#include <boost/container/detail/iterators.hpp>
-#include <boost/container/detail/std_fwd.hpp>
 
 namespace boost {
 namespace container {
 
 namespace detail_algo {
 
-//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
-template <class OutIter, class T>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
-   < !is_random_access_or_better_iterator<OutIter>::value
-   , segduo<OutIter, std::size_t> >::type
-fill_n_scan
-   (OutIter first, OutIter last, std::size_t count, const T& value, non_segmented_iterator_tag)
+template <class T>
+struct seg_fill_op
 {
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for (; count > 0 && first != last; ++first, --count)
-      *first = value;
+   typedef typename seg_local_value<T>::type arg_type;
 
-   return segduo<OutIter, std::size_t>(first, count);
-}
-
-template <class OutIter, class T>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_random_access_or_better_iterator<OutIter>::value, segduo<OutIter, std::size_t> >::type
-fill_n_scan
-   ( OutIter first, OutIter last, std::size_t count
-   , const T& value, non_segmented_iterator_tag)
-{
-   //count and the segment length are std::size_t (see segmented_fill_n): no truncation
-   const std::size_t len = static_cast<std::size_t>(last - first);
-   //Two loops: for a full segment of a fixed size (e.g. deque) the segment length is a
-   //compile-time constant, which compilers vectorize better than a loop over
-   //min(count, segment length): GCC -O2 does not vectorize that loop at all.
-   if (count >= len) {
-      count -= len;
-      BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-      for (std::size_t i = 0; i != len; ++first, ++i)
-         *first = value;
-      return segduo<OutIter, std::size_t>(first, count);
-   }
-   else {
-      BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-      for (std::size_t i = 0; i != count; ++first, ++i)
-         *first = value;
-      return segduo<OutIter, std::size_t>(first, std::size_t(0));
-   }
-}
-
-template <class SegIt, class T>
-segduo<SegIt, std::size_t> fill_n_scan(SegIt first, SegIt last, std::size_t count, const T& value, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIt>                                            traits;
-   typedef typename traits::local_iterator                                             local_iterator;
-   typedef typename traits::segment_iterator                                           segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-
-   segment_iterator       scur  = traits::segment(first);
-   segment_iterator const slast = traits::segment(last);
-
-   local_iterator lb = traits::local(first);
-
-   for(;;) {
-      //Partial segments (first and last) share this call site
-      const bool last_seg = scur == slast;
-      const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
-      {
-         const segduo<local_iterator, std::size_t> r = fill_n_scan(lb, le, count, value, is_local_seg_t());
-         count = r.second;
-         if (BOOST_UNLIKELY(!count))
-            return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
-         if (BOOST_UNLIKELY(last_seg))
-            return segduo<SegIt, std::size_t>(last, count);
-      }
-
-      //Middle segments keep their own call site: begin/end both come from
-      //scur, so the leaf can be specialised for full segments
-      for (++scur; scur != slast; ++scur) {
-         const segduo<local_iterator, std::size_t> r = fill_n_scan(traits::begin(scur), traits::end(scur), count, value, is_local_seg_t());
-         count = r.second;
-         if (BOOST_UNLIKELY(!count))
-            return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
-      }
-
-      lb = traits::begin(scur);
-   }
-}
-
-template <class SegIter, class T>
-SegIter segmented_fill_n_ref
-   (SegIter first, std::size_t count, const T& value, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIter> traits;
-   typedef typename traits::local_iterator    local_iterator;
-   typedef typename traits::segment_iterator  segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-
-   segment_iterator scur = traits::segment(first);
-   local_iterator   lcur;
-
-   {
-      const segduo<local_iterator, std::size_t> r = fill_n_scan(traits::local(first), traits::end(scur), count, value, is_local_seg_t());
-      lcur  = r.first;
-      count = r.second;
-   }
-
-   if (count) {
-      ++scur;
-      while (1) {
-         const segduo<local_iterator, std::size_t> r = fill_n_scan(traits::begin(scur), traits::end(scur), count, value, is_local_seg_t());
-         lcur  = r.first;
-         count = r.second;
-         if (BOOST_UNLIKELY(count == 0))
-            break;
-         ++scur;
-      }
-   }
-
-   return traits::compose(scur, lcur);
-}
-
-template <class OutIt, class T>
-OutIt segmented_fill_n_ref
-   (OutIt first, std::size_t count, const T& value, non_segmented_iterator_tag)
-{
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; count > 0; ++first, --count)
-      *first = value;
-   return first;
-}
+   template <class It>
+   BOOST_CONTAINER_FORCEINLINE static void apply(const T &value, It &it)
+   {  *it = value;  }
+};
 
 } // namespace detail_algo
 
@@ -168,11 +52,8 @@ FwdIt segmented_fill_n(FwdIt first, Size count, const T& value)
    typedef segmented_iterator_traits<FwdIt> traits;
    if (BOOST_UNLIKELY(!(count > 0)))
       return first;
-   //A valid count is not bigger than the range, so it fits in std::size_t. The internal
-   //functions use only std::size_t: a segment length converted to a narrower Size is truncated.
-   const typename detail_algo::seg_local_value<T>::type v = value;
-   return detail_algo::segmented_fill_n_ref(first, static_cast<std::size_t>(count), v,
-      typename traits::is_segmented_iterator());
+   return detail_algo::segmented_apply_n(first, static_cast<std::size_t>(count), value,
+      detail_algo::seg_fill_op<T>(), typename traits::is_segmented_iterator());
 }
 
 } // namespace container

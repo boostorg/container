@@ -21,6 +21,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
+#include <boost/container/experimental/detail/segmented_apply_n.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <cstddef>
@@ -41,122 +42,15 @@ struct segmented_destroy_is_trivial
 
 namespace detail_algo {
 
-//The allocator of the destroy_n functions. AllocTraits is deduced from it, so
-//the calls to destroy_n_scan need no explicit template arguments.
 template <class AllocTraits>
-struct segmented_alloc_ref
+struct seg_destroy_op
 {
-   typedef typename AllocTraits::allocator_type allocator_type;
+   typedef typename AllocTraits::allocator_type &arg_type;
 
-   allocator_type &a;
-
-   BOOST_CONTAINER_FORCEINLINE explicit segmented_alloc_ref(allocator_type &al)
-      : a(al)
-   {}
+   template <class It>
+   BOOST_CONTAINER_FORCEINLINE static void apply(typename AllocTraits::allocator_type &a, It &it)
+   {  AllocTraits::destroy(a, boost::movelib::iterator_to_raw_pointer(it));  }
 };
-
-//Generic leaf: not used for random-access iterators when the random-access leaf is enabled
-template <class AllocTraits, class FwdIter>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
-   < !is_random_access_or_better_iterator<FwdIter>::value
-   , segduo<FwdIter, std::size_t> >::type
-destroy_n_scan
-   ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
-   , non_segmented_iterator_tag)
-{
-   for (; count > 0 && first != last; ++first, --count)
-      AllocTraits::destroy(ar.a, boost::movelib::iterator_to_raw_pointer(first));
-
-   return segduo<FwdIter, std::size_t>(first, count);
-}
-
-template <class AllocTraits, class FwdIter>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIter>::value, segduo<FwdIter, std::size_t> >::type
-destroy_n_scan
-   ( segmented_alloc_ref<AllocTraits> ar, FwdIter first, FwdIter last, std::size_t count
-   , non_segmented_iterator_tag)
-{
-   //count and the segment length are std::size_t (see segmented_destroy_n): no truncation
-   const std::size_t len = static_cast<std::size_t>(last - first);
-   const std::size_t n = count < len ? count : len;
-   for (std::size_t i = 0; i != n; ++first, ++i)
-      AllocTraits::destroy(ar.a, boost::movelib::iterator_to_raw_pointer(first));
-   return segduo<FwdIter, std::size_t>(first, count - n);
-}
-
-template <class AllocTraits, class SegIt>
-segduo<SegIt, std::size_t> destroy_n_scan
-   ( segmented_alloc_ref<AllocTraits> ar, SegIt first, SegIt last, std::size_t count
-   , segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIt>                                            traits;
-   typedef typename traits::local_iterator                                             local_iterator;
-   typedef typename traits::segment_iterator                                           segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator   is_local_seg_t;
-
-   segment_iterator       scur  = traits::segment(first);
-   segment_iterator const slast = traits::segment(last);
-
-   local_iterator lb = traits::local(first);
-
-   for(;;) {
-      //Partial segments (first and last) share this call site
-      const bool last_seg = scur == slast;
-      const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
-      {
-         const segduo<local_iterator, std::size_t> r = (destroy_n_scan)
-            (ar, lb, le, count, is_local_seg_t());
-         count = r.second;
-         if (BOOST_UNLIKELY(!count))
-            return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
-         if (BOOST_UNLIKELY(last_seg))
-            return segduo<SegIt, std::size_t>(last, count);
-      }
-
-      //Middle segments keep their own call site: begin/end both come from
-      //scur, so the leaf can be specialised for full segments
-      for (++scur; scur != slast; ++scur) {
-         const segduo<local_iterator, std::size_t> r = (destroy_n_scan)
-            (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t());
-         count = r.second;
-         if (BOOST_UNLIKELY(!count))
-            return segduo<SegIt, std::size_t>(traits::compose(scur, r.first), count);
-      }
-
-      lb = traits::begin(scur);
-   }
-}
-
-template <class AllocTraits, class SegIter>
-void segmented_destroy_n_ref
-   (typename AllocTraits::allocator_type &a, SegIter first, std::size_t count, segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIter> traits;
-   typedef typename traits::local_iterator    local_iterator;
-   typedef typename traits::segment_iterator  segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-
-   const segmented_alloc_ref<AllocTraits> ar(a);
-   segment_iterator scur = traits::segment(first);
-   count = (destroy_n_scan)
-      (ar, traits::local(first), traits::end(scur), count, is_local_seg_t()).second;
-
-   while (count) {
-      ++scur;
-      count = (destroy_n_scan)
-         (ar, traits::begin(scur), traits::end(scur), count, is_local_seg_t()).second;
-   }
-}
-
-template <class AllocTraits, class FwdIter>
-void segmented_destroy_n_ref
-   (typename AllocTraits::allocator_type &a, FwdIter first, std::size_t count, non_segmented_iterator_tag)
-{
-   for(; count > 0; ++first, --count)
-      AllocTraits::destroy(a, boost::movelib::iterator_to_raw_pointer(first));
-}
 
 //Entry point for the other segmented algorithms: count can be zero
 template <class AllocTraits, class FwdIter>
@@ -165,8 +59,8 @@ BOOST_CONTAINER_FORCEINLINE void segmented_destroy_n_impl
 {
    typedef typename iterator_traits<FwdIter>::value_type value_type;
    if (!segmented_destroy_is_trivial<AllocTraits, value_type>::value && count)
-      (segmented_destroy_n_ref<AllocTraits>)
-         (a, first, count, typename segmented_iterator_traits<FwdIter>::is_segmented_iterator());
+      (segmented_apply_n)(first, count, a, seg_destroy_op<AllocTraits>()
+         , typename segmented_iterator_traits<FwdIter>::is_segmented_iterator());
 }
 
 //Destroys at the end of the scope the elements counted in *pcount,
