@@ -64,6 +64,16 @@ class adaptive_pool
 {
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    typedef dtl::dlmalloc_typed_ops<T>                  dlmalloc_ops;
+
+   //A nested class, because T can be incomplete when the allocator is instantiated
+   struct shared_pool
+   {
+      typedef dtl::shared_adaptive_node_pool
+         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> type;
+
+      BOOST_CONTAINER_FORCEINLINE static type &get()
+      {  return dtl::shared_pool_instance<type>();  }
+   };
    #endif
 
    //!If Version is 1, the allocator is a STL conforming allocator. If Version is 2,
@@ -167,10 +177,7 @@ class adaptive_pool
    {
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef typename dtl::shared_adaptive_node_pool
-            < sizeof(T), NodesPerBlock, MaxFreeBlocks
-            , OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-         return pointer(static_cast<T*>(dtl::shared_pool_instance<shared_pool_t>().allocate_node()));
+         return static_cast<pointer>(shared_pool::get().allocate_node());
       }
       return static_cast<pointer>(dlmalloc_ops::allocate(count));
    }
@@ -182,9 +189,7 @@ class adaptive_pool
       (void)count;
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef dtl::shared_adaptive_node_pool
-            <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-         dtl::shared_pool_instance<shared_pool_t>().deallocate_node(ptr);
+         shared_pool::get().deallocate_node(ptr);
          return;
       }
       dlmalloc_heap().deallocate(ptr);
@@ -218,9 +223,7 @@ class adaptive_pool
    pointer allocate_one()
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      return (pointer)dtl::shared_pool_instance<shared_pool_t>().allocate_node();
+      return static_cast<pointer>(shared_pool::get().allocate_node());
    }
 
    //!Allocates many elements of size == 1.
@@ -228,13 +231,7 @@ class adaptive_pool
    void allocate_individual(std::size_t num_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().allocate_nodes(num_elements, static_cast<typename shared_pool_t::multiallocation_chain&>(chain));
-      //typename shared_pool_t::multiallocation_chain ch;
-      //dtl::shared_pool_instance<shared_pool_t>().allocate_nodes(num_elements, ch);
-      //chain.incorporate_after
-         //(chain.before_begin(), (T*)&*ch.begin(), (T*)&*ch.last(), ch.size());
+      shared_pool::get().allocate_nodes(num_elements, chain);
    }
 
    //!Deallocates memory previously allocated with allocate_one().
@@ -243,19 +240,13 @@ class adaptive_pool
    void deallocate_one(pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_node(p);
+      shared_pool::get().deallocate_node(p);
    }
 
    void deallocate_individual(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      //typename shared_pool_t::multiallocation_chain ch(&*chain.begin(), &*chain.last(), chain.size());
-      //dtl::shared_pool_instance<shared_pool_t>().deallocate_nodes(ch);
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_nodes(chain);
+      shared_pool::get().deallocate_nodes(chain);
    }
 
    //!Allocates many elements of size elem_size.
@@ -283,9 +274,7 @@ class adaptive_pool
    //!Deallocates all free blocks of the pool
    static void deallocate_free_blocks() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_free_blocks();
+      shared_pool::get().deallocate_free_blocks();
    }
 
    //!Swaps allocators. Does not throw. If each allocator is placed in a

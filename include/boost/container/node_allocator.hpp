@@ -59,6 +59,16 @@ class node_allocator
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    typedef dtl::dlmalloc_typed_ops<T>                  dlmalloc_ops;
 
+   //A nested class, because T can be incomplete when the allocator is instantiated
+   struct shared_pool
+   {
+      typedef dtl::shared_node_pool
+         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> type;
+
+      BOOST_CONTAINER_FORCEINLINE static type &get()
+      {  return dtl::shared_pool_instance<type>();  }
+   };
+
    //! If Version is 1, the allocator is a STL conforming allocator. If Version is 2,
    //! the allocator offers advanced expand in place and burst allocation capabilities.
    public:
@@ -153,9 +163,7 @@ class node_allocator
    {
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef dtl::shared_node_pool
-            <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-         return pointer(static_cast<T*>(dtl::shared_pool_instance<shared_pool_t>().allocate_node()));
+         return static_cast<pointer>(shared_pool::get().allocate_node());
       }
       return static_cast<pointer>(dlmalloc_ops::allocate(count));
    }
@@ -167,9 +175,7 @@ class node_allocator
       (void)count;
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef dtl::shared_node_pool
-            <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-         dtl::shared_pool_instance<shared_pool_t>().deallocate_node(ptr);
+         shared_pool::get().deallocate_node(ptr);
          return;
       }
       dlmalloc_heap().deallocate(ptr);
@@ -178,9 +184,7 @@ class node_allocator
    //!Deallocates all free blocks of the pool
    static void deallocate_free_blocks() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      typedef dtl::shared_node_pool
-         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_free_blocks();
+      shared_pool::get().deallocate_free_blocks();
    }
 
    BOOST_CONTAINER_NODISCARD
@@ -211,9 +215,7 @@ class node_allocator
    pointer allocate_one()
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_node_pool
-         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-      return (pointer)dtl::shared_pool_instance<shared_pool_t>().allocate_node();
+      return static_cast<pointer>(shared_pool::get().allocate_node());
    }
 
    //!Allocates many elements of size == 1.
@@ -221,9 +223,7 @@ class node_allocator
    void allocate_individual(std::size_t num_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_node_pool
-         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().allocate_nodes(num_elements, chain);
+      shared_pool::get().allocate_nodes(num_elements, chain);
    }
 
    //!Deallocates memory previously allocated with allocate_one().
@@ -232,17 +232,13 @@ class node_allocator
    void deallocate_one(pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_node_pool
-         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_node(p);
+      shared_pool::get().deallocate_node(p);
    }
 
    void deallocate_individual(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_node_pool
-         <sizeof(T), NodesPerBlock, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_nodes(chain);
+      shared_pool::get().deallocate_nodes(chain);
    }
 
    //!Allocates many elements of size elem_size.
