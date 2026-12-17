@@ -19,7 +19,7 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/pmr/memory_resource.hpp>
 #include <boost/container/detail/pool_resource.hpp>
-#include <boost/container/detail/spin_mutex.hpp>
+#include <boost/container/detail/mutex.hpp>
 
 #include <cstddef>
 
@@ -142,27 +142,6 @@ class synchronized_pool_resource
 //
 //////////////////////////////////////////////////////////////////////////////
 
-namespace sync_pr_dtl {
-
-class mutex_lock
-{
-   dtl::spin_mutex &m_mut;
-
-   public:
-   explicit mutex_lock(dtl::spin_mutex &m)
-      : m_mut(m)
-   {
-      m_mut.lock();
-   }
-
-   ~mutex_lock()
-   {
-      m_mut.unlock();
-   }
-};
-
-}  //namespace sync_pr_dtl {
-
 inline synchronized_pool_resource::synchronized_pool_resource(const pool_options& opts, memory_resource* upstream) BOOST_NOEXCEPT
    : m_mut(), m_pool_resource(opts, upstream)
 {}
@@ -184,7 +163,7 @@ inline synchronized_pool_resource::~synchronized_pool_resource() //virtual
 
 inline void synchronized_pool_resource::release() BOOST_NOEXCEPT
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    m_pool_resource.release();
 }
 
@@ -196,13 +175,13 @@ inline pool_options synchronized_pool_resource::options() const BOOST_NOEXCEPT
 
 inline void* synchronized_pool_resource::do_allocate(std::size_t bytes, std::size_t alignment) //virtual
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.do_allocate(bytes, alignment);
 }
 
 inline void synchronized_pool_resource::do_deallocate(void* p, std::size_t bytes, std::size_t alignment) //virtual
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.do_deallocate(p, bytes, alignment);
 }
 
@@ -211,19 +190,19 @@ inline bool synchronized_pool_resource::do_is_equal(const memory_resource& other
 
 inline std::size_t synchronized_pool_resource::pool_count() const
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_count();
 }
 
 inline std::size_t synchronized_pool_resource::pool_index(std::size_t bytes) const
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_index(bytes);
 }
 
 inline std::size_t synchronized_pool_resource::pool_next_blocks_per_chunk(std::size_t pool_idx) const
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_next_blocks_per_chunk(pool_idx);
 }
 
@@ -232,7 +211,7 @@ inline std::size_t synchronized_pool_resource::pool_block(std::size_t pool_idx) 
 
 inline std::size_t synchronized_pool_resource::pool_cached_blocks(std::size_t pool_idx) const
 {
-   sync_pr_dtl::mutex_lock lck(m_mut); (void)lck;
+   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_cached_blocks(pool_idx);
 }
 
