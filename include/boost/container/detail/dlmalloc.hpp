@@ -1525,16 +1525,7 @@ class basic_dlmalloc
    //!   deallocate(), or all at once with multidealloc().
    bool multialloc_nodes(size_type n_elements, size_type elem_size,
                          size_type contiguous_elements, multiallocation_chain &chain) BOOST_NOEXCEPT
-   {
-      int ret = 0;
-      mstate ms = &m_state;
-      if(!preaction(ms)){
-         ret = internal_node_multialloc
-            (n_elements, elem_size, malloc_alignment, contiguous_elements, chain);
-         postaction(ms);
-      }
-      return 0 != ret;
-   }
+   {  return multialloc_nodes_aligned(n_elements, elem_size, malloc_alignment, contiguous_elements, chain);  }
 
    //! <b>Requires</b>: `sizes` must hold at least `n_elements` entries.
    //!
@@ -1559,14 +1550,8 @@ class basic_dlmalloc
                           size_type element_size, size_type contiguous_elements,
                           multiallocation_chain &chain) BOOST_NOEXCEPT
    {
-      int ret = 0;
-      mstate ms = &m_state;
-      if(!preaction(ms)){
-         ret = internal_multialloc_arrays
-            (n_elements, sizes, element_size, malloc_alignment, contiguous_elements, chain);
-         postaction(ms);
-      }
-      return 0 != ret;
+      return multialloc_arrays_aligned
+         (n_elements, sizes, element_size, malloc_alignment, contiguous_elements, chain);
    }
 
    //! <b>Requires</b>: `alignment` must be a power of two.
