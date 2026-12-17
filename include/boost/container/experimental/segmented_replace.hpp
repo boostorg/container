@@ -21,55 +21,10 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
-#include <boost/container/detail/iterator.hpp>
+#include <boost/container/experimental/segmented_replace_if.hpp>
 
 namespace boost {
 namespace container {
-
-namespace detail_algo {
-
-template <class FwdIt, class Sent, class T, class Tag>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
-segmented_replace_dispatch(FwdIt first, Sent last, const T& old_val, const T& new_val, Tag)
-{
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; first != last; ++first)
-      if(*first == old_val)
-         *first = new_val;
-}
-
-template <class SegIter, class T>
-void segmented_replace_dispatch
-   (SegIter first, SegIter last, const T& old_val, const T& new_val, segmented_iterator_tag)
-{
-
-   typedef segmented_iterator_traits<SegIter>  traits;
-   typedef typename traits::local_iterator   local_iterator;
-   typedef typename traits::segment_iterator segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-
-   segment_iterator sfirst = traits::segment(first);
-   segment_iterator slast  = traits::segment(last);
-
-   local_iterator lb = traits::local(first);
-
-   for(;;) {
-      const bool last_seg = sfirst == slast;
-      const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      (segmented_replace_dispatch)(lb, le, old_val, new_val, is_local_seg_t());
-      if(BOOST_UNLIKELY(last_seg))
-         break;
-
-      for(++sfirst; sfirst != slast; ++sfirst)
-         (segmented_replace_dispatch)(traits::begin(sfirst), traits::end(sfirst), old_val, new_val, is_local_seg_t());
-
-      lb = traits::begin(sfirst);
-   }
-}
-
-} // namespace detail_algo
 
 //! Replaces every occurrence of \c old_val with \c new_val in [first, last).
 template <class FwdIt, class Sent, class T>
@@ -77,10 +32,9 @@ BOOST_CONTAINER_FORCEINLINE
 void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
-   const typename detail_algo::seg_local_value<T>::type o = old_val;
    const typename detail_algo::seg_local_value<T>::type n = new_val;
-   detail_algo::segmented_replace_dispatch
-      (first, last, o, n, typename traits::is_segmented_iterator());
+   detail_algo::segmented_replace_if_dispatch
+      (first, last, old_val, detail_algo::seg_test_equal<T>(), n, typename traits::is_segmented_iterator());
 }
 
 } // namespace container

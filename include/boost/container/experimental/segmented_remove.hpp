@@ -20,8 +20,8 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
-#include <boost/container/experimental/detail/segmented_filter_copy.hpp>
-#include <boost/container/experimental/segmented_find.hpp>
+#include <boost/container/experimental/detail/segmented_common_algo.hpp>
+#include <boost/container/experimental/segmented_remove_if.hpp>
 
 namespace boost {
 namespace container {
@@ -29,24 +29,10 @@ namespace container {
 //! Removes all elements equal to \c value from [first, last),
 //! moving retained elements forward. Returns iterator to new end.
 template <class FwdIt, class Sent, class T>
+BOOST_CONTAINER_FORCEINLINE
 FwdIt segmented_remove(FwdIt first, Sent last, const T& value)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
-   const typename detail_algo::seg_local_value<T>::type v = value;
-   first = detail_algo::segmented_find_dispatch
-      (first, last, v
-      , typename traits::is_segmented_iterator());
-
-   if(first == last)
-      return first;
-
-   FwdIt next = first;
-   ++next;
-
-   return detail_algo::segmented_filter_copy_bounded<true>
-      (next, last, first, unreachable_sentinel_t(), detail_algo::seg_keep_not_equal<T>(v), false,
-       typename detail_algo::sent_filter<FwdIt, Sent>::seg_t(),
-       typename traits::is_segmented_iterator()).second;
+   return (detail_algo::segmented_remove_dispatch<detail_algo::seg_test_equal<T> >)(first, last, value);
 }
 
 } // namespace container

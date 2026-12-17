@@ -34,11 +34,8 @@ template <class InIter, class Sent, class OutIter, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 OutIter segmented_copy_if(InIter first, Sent last, OutIter result, Pred pred)
 {
-   typedef typename detail_algo::sent_filter<InIter, Sent>::seg_t seg_t;
-   typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
-   return detail_algo::segmented_filter_copy_bounded<false>
-      (first, last, result, unreachable_sentinel_t()
-      , detail_algo::seg_keep_if<Pred>(pred), false, seg_t(), seg_d_t()).second;
+   typedef detail_algo::seg_test_pred<Pred> keep_t;
+   return (detail_algo::segmented_filter_copy<keep_t>)(first, last, result, pred);
 }
 
 //! Copies the elements of [first, last) that satisfy \c pred to
@@ -55,12 +52,8 @@ BOOST_CONTAINER_FORCEINLINE
 std::pair<InIter, OutIter> segmented_copy_if
    (InIter first, Sent last, OutIter dst_first, OutIter dst_last, Pred pred)
 {
-   typedef typename detail_algo::sent_filter<InIter, Sent>::seg_t seg_t;
-   typedef typename segmented_iterator_traits<OutIter>::is_segmented_iterator seg_d_t;
-   const segtrio<InIter, OutIter, bool> r = detail_algo::segmented_filter_copy_bounded<false>
-      (first, last, dst_first, dst_last
-      , detail_algo::seg_keep_if<Pred>(pred), false, seg_t(), seg_d_t());
-   return std::pair<InIter, OutIter>(r.first, r.second);
+   typedef detail_algo::seg_test_pred<Pred> keep_t;
+   return (detail_algo::segmented_filter_copy<keep_t>)(first, last, dst_first, dst_last, pred);
 }
 
 } // namespace container

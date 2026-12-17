@@ -469,7 +469,7 @@ inline FwdIt segmented_search_n
    if (BOOST_UNLIKELY(count <= 0))
       return first;
    else if (count == 1) {
-      return detail_algo::segmented_find_dispatch(first, last, value, is_seg_t());
+      return (segmented_find)(first, last, value);
    }
    else if (BOOST_UNLIKELY(detail_algo::search_n_range_shorter_than(first, last, count)))
       //Only true for same-typed random-access iterators, so this returns "last"

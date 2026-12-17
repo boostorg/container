@@ -28,21 +28,21 @@ namespace container {
 
 namespace detail_algo {
 
-template <class FwdIt, class Sent, class Pred, class T, class Tag>
+template <class FwdIt, class Sent, class Test, class T, class Tag>
 typename algo_enable_if_c<
    !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
 BOOST_CONTAINER_FORCEINLINE
-segmented_replace_if_dispatch(FwdIt first, Sent last, Pred pred, const T& new_val, Tag)
+segmented_replace_if_dispatch(FwdIt first, Sent last, typename Test::arg_type arg, Test, const T& new_val, Tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
-      if(pred(*first))
+      if(Test::test(arg, first))
          *first = new_val;
 }
 
-template <class SegIter, class Pred, class T>
+template <class SegIter, class Test, class T>
 void segmented_replace_if_dispatch
-   (SegIter first, SegIter last, Pred pred, const T& new_val, segmented_iterator_tag)
+   (SegIter first, SegIter last, typename Test::arg_type arg, Test, const T& new_val, segmented_iterator_tag)
 {
 
    typedef segmented_iterator_traits<SegIter>  traits;
@@ -58,12 +58,12 @@ void segmented_replace_if_dispatch
    for(;;) {
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      (segmented_replace_if_dispatch)(lb, le, pred, new_val, is_local_seg_t());
+      (segmented_replace_if_dispatch)(lb, le, arg, Test(), new_val, is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          break;
 
       for(++sfirst; sfirst != slast; ++sfirst)
-         (segmented_replace_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, new_val, is_local_seg_t());
+         (segmented_replace_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), arg, Test(), new_val, is_local_seg_t());
 
       lb = traits::begin(sfirst);
    }
@@ -79,7 +79,7 @@ void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val)
    typedef segmented_iterator_traits<FwdIt> traits;
    const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_if_dispatch
-      (first, last, pred, n, typename traits::is_segmented_iterator());
+      (first, last, pred, detail_algo::seg_test_pred<Pred>(), n, typename traits::is_segmented_iterator());
 }
 
 } // namespace container

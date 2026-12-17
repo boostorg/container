@@ -196,6 +196,55 @@ struct seg_local_value<T, true>
    typedef T type;
 };
 
+//////////////////////////////////////////////////////////////////////////////
+// Element tests. An algorithm that takes a predicate and the version that takes
+// a value use the same loops. The loops receive an argument and a stateless test:
+//
+//    Test::arg_type        Type of the argument: the predicate or the value
+//    Test::test(arg, it)   Tests the element that "it" points to
+//
+// The value is a function parameter and not a member of a predicate: the compiler
+// can then assume that a reference to the value can always be read, so it moves
+// the reads out of the loop.
+//
+// The test takes the iterator, so the predicate of the user gets exactly the
+// type that operator* returns.
+//////////////////////////////////////////////////////////////////////////////
+
+//! The predicate is true for the element
+template <class Pred>
+struct seg_test_pred
+{
+   typedef Pred arg_type;
+
+   template <class It>
+   BOOST_CONTAINER_FORCEINLINE static bool test(Pred &pred, It &it)
+   {  return pred(*it) ? true : false;  }
+};
+
+//! The element is equal to the value
+template <class T>
+struct seg_test_equal
+{
+   typedef typename seg_local_value<T>::type arg_type;
+
+   template <class It>
+   BOOST_CONTAINER_FORCEINLINE static bool test(const T &value, It &it)
+   {  return *it == value ? true : false;  }
+};
+
+//! The opposite of Test
+template <class Test>
+struct seg_test_not
+{
+   typedef typename Test::arg_type arg_type;
+
+   //Arg is deduced: arg_type can be a reference, and C++03 has no reference collapsing
+   template <class Arg, class It>
+   BOOST_CONTAINER_FORCEINLINE static bool test(Arg &arg, It &it)
+   {  return !Test::test(arg, it);  }
+};
+
 //! Default equality of segmented_equal. It only needs to know if the ranges are equal
 struct segmented_memcmp_equal_to
    : segmented_default_equal_to
