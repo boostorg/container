@@ -20,7 +20,7 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
-#include <boost/container/experimental/segmented_remove_copy_if.hpp>
+#include <boost/container/experimental/detail/segmented_filter_copy.hpp>
 #include <boost/container/experimental/segmented_find_if.hpp>
 
 namespace boost {
@@ -42,8 +42,8 @@ FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
    FwdIt next = first;
    ++next;
 
-   return detail_algo::segmented_remove_copy_if_bounded<true>
-      (next, last, first, unreachable_sentinel_t(), pred, false,
+   return detail_algo::segmented_filter_copy_bounded<true>
+      (next, last, first, unreachable_sentinel_t(), detail_algo::seg_keep_if_not<Predicate>(pred), false,
        typename detail_algo::sent_filter<FwdIt, Sent>::seg_t(),
        typename traits::is_segmented_iterator()).second;
 }
