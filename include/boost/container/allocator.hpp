@@ -31,7 +31,6 @@
 #include <boost/move/detail/force_ptr.hpp>
 
 #include <cstddef>
-#include <cassert>
 
 //!\file
 

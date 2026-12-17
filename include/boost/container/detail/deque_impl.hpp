@@ -65,6 +65,7 @@
 // other
 #include <boost/assert.hpp>
 // std
+#include <climits>
 #include <cstddef>
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -924,7 +925,6 @@ class deque_base
                                             : size_type(old_map_size - size_type(next_finish_node - old_map));
 
       const size_type new_active_nodes = additional_nodes + unused_slots + old_active_nodes;
-      //const size_type new_active_nodes = additional_nodes + old_active_nodes;
       ptr_alloc_ptr new_nstart;
 
       //Check for 1.5 factor

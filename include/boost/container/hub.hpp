@@ -30,7 +30,6 @@
 
 #include <algorithm>
 #include <boost/assert.hpp>
-#include <boost/config.hpp>
 #include <boost/config/workaround.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/new_allocator.hpp>        //default allocator when Allocator = void

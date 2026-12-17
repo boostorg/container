@@ -331,8 +331,6 @@ class transform_multiallocation_chain
 {
    private:
    BOOST_MOVABLE_BUT_NOT_COPYABLE(transform_multiallocation_chain)
-   //transform_multiallocation_chain(const transform_multiallocation_chain &);
-   //transform_multiallocation_chain & operator=(const transform_multiallocation_chain &);
 
    typedef typename MultiallocationChain::void_pointer   void_pointer;
    typedef typename boost::intrusive::pointer_traits
@@ -387,9 +385,6 @@ class transform_multiallocation_chain
    pointer pop_front()
    {  return cast(this->MultiallocationChain::pop_front());  }
 
-   bool empty() const
-   {  return this->MultiallocationChain::empty(); }
-
    iterator before_begin()
    {  return iterator(this->MultiallocationChain::before_begin());   }
 
@@ -402,12 +397,6 @@ class transform_multiallocation_chain
    iterator end()
    {  return iterator(this->MultiallocationChain::end());   }
 
-   size_type size() const
-   {  return this->MultiallocationChain::size();  }
-
-   void clear()
-   {  this->MultiallocationChain::clear(); }
-
    iterator insert_after(iterator it, pointer m)
    {  return iterator(this->MultiallocationChain::insert_after(it.base(), m)); }
 
@@ -419,9 +408,6 @@ class transform_multiallocation_chain
       typename MultiallocationChain::pointer_pair data(this->MultiallocationChain::extract_data());
       return pointer_pair(cast(data.first), cast(data.second));
    }
-/*
-   MultiallocationChain &extract_multiallocation_chain()
-   {  return holder_;  }*/
 };
 
 }}}

@@ -5057,15 +5057,6 @@ class basic_dlmalloc
             if(*received_size >= maxbytes)
                return oldmem;
          }
-         //
-         //Should we check this?
-         //if(backwards_multiple &&
-         //   (0 != (minbytes % backwards_multiple) &&
-         //    0 != (maxbytes % backwards_multiple)) ){
-         //   usage_error_action(m, oldp);
-         //   return 0;
-         //}
-         //
          // We reach here only if forward expansion fails.
          //A mmapped chunk has no neighbours: its head has no in-use bits, so
          //pinuse() is 0, and prev_foot is the offset from the start of the

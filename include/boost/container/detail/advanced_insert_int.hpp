@@ -209,7 +209,6 @@ inline insert_copy_proxy<Allocator> get_insert_value_proxy(const typename boost:
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
 #include <boost/container/detail/variadic_templates_tools.hpp>
-#include <boost/move/utility_core.hpp>
 
 namespace boost {
 namespace container {

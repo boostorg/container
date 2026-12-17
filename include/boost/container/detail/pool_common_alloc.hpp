@@ -34,10 +34,6 @@ namespace boost{
 namespace container{
 namespace dtl{
 
-struct node_slist_helper
-   : public boost::container::dtl::node_slist<void*>
-{};
-
 //It forwards to the global dlmalloc heap.
 //All its functions are static
 //Options of the pools shared by node_allocator and adaptive_pool (see

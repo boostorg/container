@@ -27,13 +27,10 @@
 #include <boost/container/detail/pool_common_alloc.hpp>
 #include <boost/container/detail/pool_common.hpp>
 #include <boost/container/detail/adaptive_node_pool_impl.hpp>
-#include <boost/container/detail/multiallocation_chain.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/move/utility_core.hpp>
 
 #include <cstddef>
-#include <cmath>
-#include <cassert>
 
 
 namespace boost {

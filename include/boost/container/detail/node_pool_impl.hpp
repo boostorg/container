@@ -37,6 +37,7 @@
 #include <boost/intrusive/slist.hpp>
 
 #include <boost/assert.hpp>
+#include <climits>
 #include <cstddef>
 
 namespace boost {
@@ -175,9 +176,6 @@ public:
    size_type  raw_high2() const { return m_high2; }
 
    //Implicit copy constructor: keeps the class trivially copyable (passed in registers)
-private:
-
-   //packed_3n_bits_ref& operator=(const packed_3n_bits_ref&);
 };
 
 //The first two data members of private_node_pool_impl. They are a base, and
@@ -563,38 +561,22 @@ class private_node_pool_impl
 
       const size_type blocksize = real_node_size * nodes_per_block;
 
-      BOOST_CONTAINER_TRY{
-         for(size_type i = 0; i != num_blocks; ++i){
-            //We allocate a new NodeBlock and put it as first
-            //element in the free Node list
-            char *pNode = reinterpret_cast<char*>
-               (this->segment_manager_allocate_aligned(blocksize + sizeof(list_node_t), mem_alignment));
-            char *pBlock = pNode;
-            m_blocklist.push_front(get_block_hook(pBlock, blocksize));
+      for(size_type i = 0; i != num_blocks; ++i){
+         //We allocate a new NodeBlock and put it as first
+         //element in the free Node list
+         char *pNode = reinterpret_cast<char*>
+            (this->segment_manager_allocate_aligned(blocksize + sizeof(list_node_t), mem_alignment));
+         char *pBlock = pNode;
+         m_blocklist.push_front(get_block_hook(pBlock, blocksize));
 
-            //We initialize all Nodes in Node Block to insert
-            //them in the free Node list
-            for(size_type j = 0; j < nodes_per_block; ++j, pNode += real_node_size){
-               m_freelist.push_front(*::new(pNode, boost_container_new_t()) list_node_t);
-            }
+         //We initialize all Nodes in Node Block to insert
+         //them in the free Node list
+         for(size_type j = 0; j < nodes_per_block; ++j, pNode += real_node_size){
+            m_freelist.push_front(*::new(pNode, boost_container_new_t()) list_node_t);
          }
       }
-      BOOST_CONTAINER_CATCH(...){
-         //to-do: if possible, an efficient way to deallocate allocated blocks
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
    }
 
-   //!Deprecated, use deallocate_free_blocks
-   void deallocate_free_chunks()
-   {  this->deallocate_free_blocks(); }
-
-   //!Deprecated, use purge_blocks
-   void purge_chunks()
-   {  this->purge_blocks(); }
-
-   private:
    //!Returns a reference to the block hook placed in the end of the block
    static list_node_t & get_block_hook (void *block, size_type blocksize)
    {

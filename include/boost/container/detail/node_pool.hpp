@@ -27,7 +27,6 @@
 #include <boost/container/detail/node_pool_impl.hpp>
 #include <boost/move/utility_core.hpp>
 #include <cstddef>
-#include <cassert>
 
 namespace boost {
 namespace container {

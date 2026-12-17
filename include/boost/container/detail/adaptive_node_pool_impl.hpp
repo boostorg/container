@@ -462,10 +462,6 @@ class private_adaptive_node_pool_impl_common
    typedef typename adaptive_pool_types_t::hdr_offset_holder         hdr_offset_holder;
    typedef private_adaptive_node_pool_impl_common                    this_type;
 
-   //BOOST_STATIC_CONSTEXPR size_type MaxAlign = alignment_of<void_pointer>::value;
-   //BOOST_STATIC_CONSTEXPR size_type HdrSize  = ((sizeof(block_info_t)-1)/MaxAlign+1)*MaxAlign;
-   //BOOST_STATIC_CONSTEXPR size_type HdrOffsetSize = ((sizeof(hdr_offset_holder)-1)/MaxAlign+1)*MaxAlign;
-
    static size_type get_hdr_size(size_type real_node_align)
    {  return ((sizeof(block_info_t)-1)/real_node_align+1)*real_node_align;  }
 
@@ -818,7 +814,6 @@ class private_adaptive_node_pool_impl_common
                free_nodes_iterator it_beg = it_bbeg; ++it_beg;
                free_nodes.erase_after(it_bbeg, it_end, num_elems);
                chain.incorporate_after(chain.last(), *it_beg, *it_bend, num_elems);
-               //chain.splice_after(chain.last(), free_nodes, it_bbeg, it_bend, num_elems);
                BOOST_ASSERT(!free_nodes.empty());
             }
             else{
@@ -1266,10 +1261,6 @@ class private_adaptive_node_pool_impl_ct
 
    void deallocate_free_blocks()
    {  this->priv_deallocate_free_blocks(0, RealNumNode, NumSubBlocks, data_t::alignment);  }
-
-   //Deprecated, use deallocate_free_blocks
-   void deallocate_free_chunks()
-   {  this->priv_deallocate_free_blocks(0, RealNumNode, NumSubBlocks, data_t::alignment);   }
 };
 
 /////////////////////////////////////////////
@@ -1378,9 +1369,6 @@ class private_adaptive_node_pool_impl_rt
    //Flags
    //align_only
    BOOST_STATIC_CONSTEXPR bool AlignOnly      = impl_t::AlignOnly;
-
-   //BOOST_STATIC_CONSTEXPR size_type HdrSize  = impl_t::HdrSize;
-   //BOOST_STATIC_CONSTEXPR size_type HdrOffsetSize = impl_t::HdrOffsetSize;
 
    using impl_t::get_hdr_size;
    using impl_t::get_hdr_off_size;

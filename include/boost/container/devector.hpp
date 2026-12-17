@@ -409,8 +409,6 @@ struct devector_base_of
 struct reserve_only_tag_t {};
 struct reserve_uninitialized_t {};
 
-//struct unsafe_uninitialized_tag_t {};
-
 /**
  * A vector-like sequence container providing front and back operations
  * (e.g: `push_front`/`pop_front`/`push_back`/`pop_back`) with amortized constant complexity.

@@ -31,7 +31,6 @@
 #include <boost/move/utility_core.hpp>
 #include <boost/move/adl_move_swap.hpp>
 
-#include <boost/container/detail/mpl.hpp>
 #include <boost/assert.hpp>
 
 //GCC 12 is confused about maybe uninitialized allocators
