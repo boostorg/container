@@ -65,6 +65,10 @@ namespace detail_algo {
 // number of elements constructed by the leaf calls that returned. If a
 // construction throws, the leaf destroys the elements it constructed, and
 // the entry point destroys the elements counted in the context.
+//
+// The context is the last parameter: when it is the first one, the walker
+// that is not inlined can receive the destination iterator on the stack
+// instead of in registers, which makes short copies slower.
 //////////////////////////////////////////////////////////////////////////////
 
 template <class AllocTraits>
@@ -146,8 +150,8 @@ struct seg_is_memmove_uninitialized_copy_n
 template <class AllocTraits, bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, DstIt, std::size_t>
 segmented_uninitialized_copy_n_loop
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last)
+   ( SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    segmented_destroy_flat_guard<AllocTraits, DstIt> guard(ctx.a, d_first);
    while(count) {
@@ -171,11 +175,11 @@ typename algo_enable_if_c
    < !seg_is_ra_range<SrcIt, SrcSent>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
-   , non_segmented_iterator_tag, non_segmented_iterator_tag)
+   ( SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
+   , non_segmented_iterator_tag, non_segmented_iterator_tag
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
-   return (segmented_uninitialized_copy_n_loop<AllocTraits, Move>)(ctx, first, last, count, d_first, d_last);
+   return (segmented_uninitialized_copy_n_loop<AllocTraits, Move>)(first, last, count, d_first, d_last, ctx);
 }
 
 //Leaf: random-access source, other destination. count is limited to the
@@ -186,13 +190,13 @@ typename algo_enable_if_c
    < seg_is_ra_range<RASrcIt, SrcSent>::value && !is_random_access_or_better_iterator<DstIt>::value
    , segtrio<RASrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , RASrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
-   , non_segmented_iterator_tag, non_segmented_iterator_tag)
+   ( RASrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
+   , non_segmented_iterator_tag, non_segmented_iterator_tag
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    const std::size_t n = (seg_ra_count_n)(count, first, last);
    const segtrio<RASrcIt, DstIt, std::size_t> r = (segmented_uninitialized_copy_n_loop<AllocTraits, Move>)
-      (ctx, first, unreachable_sentinel_t(), n, d_first, d_last);
+      (first, unreachable_sentinel_t(), n, d_first, d_last, ctx);
    return segtrio<RASrcIt, DstIt, std::size_t>(r.first, r.second, count - (n - r.third));
 }
 
@@ -204,9 +208,9 @@ typename algo_enable_if_c
    < seg_is_memmove_uninitialized_copy_n<AllocTraits, Move, SrcIt, SrcSent, DstIt>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
-   , non_segmented_iterator_tag, non_segmented_iterator_tag)
+   ( SrcIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
+   , non_segmented_iterator_tag, non_segmented_iterator_tag
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    const std::size_t n = (seg_ra_count_n)((seg_ra_count_n)(count, first, last), d_first, d_last);
    first = dtl::memmove_n_source_dest(first, n, d_first);
@@ -223,9 +227,9 @@ typename algo_enable_if_c
       && !seg_is_memmove_uninitialized_copy_n<AllocTraits, Move, RASrcIt, SrcSent, RADstIt>::value
    , segtrio<RASrcIt, RADstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , RASrcIt first, SrcSent last, std::size_t count, RADstIt d_first, DstSent d_last
-   , non_segmented_iterator_tag, non_segmented_iterator_tag)
+   ( RASrcIt first, SrcSent last, std::size_t count, RADstIt d_first, DstSent d_last
+   , non_segmented_iterator_tag, non_segmented_iterator_tag
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    const std::size_t n = (seg_ra_count_n)((seg_ra_count_n)(count, first, last), d_first, d_last);
    //The loop compares two iterators, so no counter is kept in a register
@@ -245,9 +249,9 @@ segmented_uninitialized_copy_n_bounded
 //Non-segmented source, segmented destination: walks the destination segments
 template <class AllocTraits, bool Move, class SrcIt, class SrcSent, class SegDstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, SegDstIt, std::size_t> segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SrcIt first, SrcSent last, std::size_t count, SegDstIt d_first, DstSent d_last
-   , non_segmented_iterator_tag, segmented_iterator_tag)
+   ( SrcIt first, SrcSent last, std::size_t count, SegDstIt d_first, DstSent d_last
+   , non_segmented_iterator_tag, segmented_iterator_tag
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    typedef segmented_iterator_traits<SegDstIt>   traits_d;
    typedef typename traits_d::local_iterator     local_iterator_d;
@@ -269,8 +273,8 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, SegDstIt, std::size_t> segmented_unin
    while(true) {
       const bool last_seg = sfirst == slast;
       const local_result_t r = (segmented_uninitialized_copy_n_bounded<AllocTraits, Move>)
-         ( ctx, first, last, count, lb, bound_d_t::local_end(sfirst, last_seg, d_last)
-         , non_segmented_iterator_tag(), is_local_seg_d_t());
+         ( first, last, count, lb, bound_d_t::local_end(sfirst, last_seg, d_last)
+         , non_segmented_iterator_tag(), is_local_seg_d_t(), ctx);
       first = r.first;
       count = r.third;
       if(last_seg || BOOST_UNLIKELY(!count || first == last))
@@ -286,9 +290,9 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIt, SegDstIt, std::size_t> segmented_unin
 //at the end of its segment).
 template <class AllocTraits, bool Move, class SegIt, class SrcSent, class DstIt, class DstSent, class SegD>
 segtrio<SegIt, DstIt, std::size_t> segmented_uninitialized_copy_n_bounded
-   ( segmented_uninitialized_ctx<AllocTraits> &ctx
-   , SegIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
-   , segmented_iterator_tag, SegD)
+   ( SegIt first, SrcSent last, std::size_t count, DstIt d_first, DstSent d_last
+   , segmented_iterator_tag, SegD
+   , segmented_uninitialized_ctx<AllocTraits> &ctx)
 {
    typedef segmented_iterator_traits<SegIt>      traits;
    typedef typename traits::local_iterator       local_iterator;
@@ -310,8 +314,8 @@ segtrio<SegIt, DstIt, std::size_t> segmented_uninitialized_copy_n_bounded
    while(true) {
       const bool last_seg = sfirst == slast;
       const local_result_t r = (segmented_uninitialized_copy_n_bounded<AllocTraits, Move>)
-         ( ctx, lb, bound_t::local_end(sfirst, last_seg, last), count, d_first, d_last
-         , is_local_seg_t(), SegD());
+         ( lb, bound_t::local_end(sfirst, last_seg, last), count, d_first, d_last
+         , is_local_seg_t(), SegD(), ctx);
       d_first = r.second;
       count   = r.third;
       if(last_seg || BOOST_UNLIKELY(!count || d_first == d_last))
@@ -332,9 +336,9 @@ segduo<InIter, FwdIter> segmented_uninitialized_copy_n_impl
    segmented_uninitialized_ctx<AllocTraits> ctx(a);
    segmented_destroy_n_guard<AllocTraits, FwdIter> guard(a, result, ctx.done);
    const segtrio<InIter, FwdIter, std::size_t> r = (segmented_uninitialized_copy_n_bounded<AllocTraits, Move>)
-      ( ctx, first, unreachable_sentinel_t(), count, result, d_last
+      ( first, unreachable_sentinel_t(), count, result, d_last
       , typename segmented_iterator_traits<InIter>::is_segmented_iterator()
-      , typename segmented_iterator_traits<FwdIter>::is_segmented_iterator());
+      , typename segmented_iterator_traits<FwdIter>::is_segmented_iterator(), ctx);
    guard.release();
    return segduo<InIter, FwdIter>(r.first, r.second);
 }
