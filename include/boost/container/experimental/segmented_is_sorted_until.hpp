@@ -148,17 +148,7 @@ template <class FwdIt, class Sent>
 inline
 FwdIt segmented_is_sorted_until(FwdIt first, Sent last)
 {
-   if (BOOST_UNLIKELY(first == last))
-      return first;
-
-   typedef segmented_iterator_traits<FwdIt>           traits;
-   typedef detail_algo::deepest_local_iterator<FwdIt> deep_it_helper;
-   typedef typename deep_it_helper::type              deep_it;
-
-   deep_it prev = deep_it_helper::get(first);
-   return detail_algo::sorted_until_rec
-      (++first, last, detail_algo::segmented_default_less(), prev,
-         typename traits::is_segmented_iterator()).first;
+   return (segmented_is_sorted_until)(first, last, detail_algo::segmented_default_less());
 }
 
 } // namespace container
