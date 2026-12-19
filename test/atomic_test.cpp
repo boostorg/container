@@ -9,6 +9,7 @@
 //////////////////////////////////////////////////////////////////////////////
 
 #include <boost/container/detail/atomic.hpp>
+#include <boost/container/detail/spin_wait.hpp>
 #include <boost/cstdint.hpp>
 #include <cstddef>
 #include "lightweight_test.hpp"
@@ -415,6 +416,90 @@ void test_mt_dekker_fence()
 #endif   //#if defined(BOOST_CONTAINER_ATOMIC_TSAN)
 #endif   //#if !defined(BOOST_NO_CXX11_HDR_THREAD)
 
+//////////////////////////////////////////////////////////////////////////////
+//
+//    spin_wait: the back-off of a spin loop
+//
+//////////////////////////////////////////////////////////////////////////////
+
+//busy_yield must do busy_limit steps in a system with more than one core and
+//none in a system with one core. Then it must return false and do nothing.
+void test_busy_yield(spin_wait &swait)
+{
+   const unsigned int expected =
+      spin_multicore_holder<>::value ? swait.busy_limit() : 0u;
+
+   //Count the busy steps
+   unsigned int steps = 0u;
+   while(swait.busy_yield()){
+      ++steps;
+      BOOST_TEST(steps <= swait.busy_limit());
+   }
+   BOOST_TEST(steps == expected);
+
+   //The busy steps are exhausted
+   BOOST_TEST(!swait.busy_yield());
+   BOOST_TEST(!swait.busy_yield());
+
+   //yield continues with the yield and sleep steps
+   const unsigned int count = swait.count();
+   for(unsigned int i = 0u; i != 4u; ++i){
+      swait.yield();
+   }
+   BOOST_TEST(swait.count() == count + 4u);
+
+   //After a reset, the busy steps start again
+   swait.reset();
+   steps = 0u;
+   while(swait.busy_yield()){
+      ++steps;
+   }
+   BOOST_TEST(steps == expected);
+}
+
+void test_spin_wait()
+{
+   //The number of cores is known on the tested systems
+   BOOST_TEST(spin_num_cores() != 0u);
+
+   //Default busy steps
+   {
+      spin_wait swait;
+      BOOST_TEST(swait.busy_limit() == spin_wait::nop_pause_limit);
+      test_busy_yield(swait);
+   }
+
+   //Other busy steps
+   {
+      spin_wait swait(128u);
+      BOOST_TEST(swait.busy_limit() == 128u);
+      test_busy_yield(swait);
+   }
+
+   //No busy steps
+   {
+      spin_wait swait(0u);
+      BOOST_TEST(!swait.busy_yield());
+      swait.yield();
+      BOOST_TEST(swait.count() == 1u);
+   }
+
+   //yield must do the busy steps first, then the yield and sleep steps
+   {
+      spin_wait swait(8u);
+      for(unsigned int i = 0u; i != 8u; ++i){
+         swait.yield();
+      }
+      BOOST_TEST(!swait.busy_yield());
+      for(unsigned int i = 0u; i != spin_wait::yield_steps + 2u; ++i){
+         swait.yield();
+      }
+      //With one core the first step skips the busy steps
+      const unsigned int skipped = spin_multicore_holder<>::value ? 0u : 8u;
+      BOOST_TEST(swait.count() == skipped + 8u + spin_wait::yield_steps + 2u);
+   }
+}
+
 int main()
 {
    test_integer_type<boost::uint32_t>();
@@ -429,6 +514,8 @@ int main()
    test_fences(mo_release);
    test_fences(mo_acq_rel);
    test_fences(mo_seq_cst);
+
+   test_spin_wait();
 
    #if !defined(BOOST_NO_CXX11_HDR_THREAD)
    test_mt_fetch_add<boost::uint32_t>();
