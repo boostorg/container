@@ -32,7 +32,7 @@ namespace detail_algo {
 //Leaf: two non-segmented ranges
 template <class BidirIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_src_dst<BidirIt, BidirIt, DstIt>::value
    , segduo<BidirIt, DstIt> >::type
 segmented_reverse_copy_bounded
@@ -74,7 +74,7 @@ struct seg_is_restrict_reverse_copyable
 //Leaf: two random-access ranges, when seg_is_restrict_reverse_copyable is true
 template <class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && seg_is_restrict_reverse_copyable<RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
@@ -100,7 +100,7 @@ segmented_reverse_copy_bounded
 //for the destination.
 template <class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && !seg_is_restrict_reverse_copyable<RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type

@@ -67,7 +67,7 @@ struct find_end_pred_deref
 
 template <class FwdIt1, class FwdIt2, class Sent2, class BinaryPred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!Tag::value, segtrio<FwdIt1, FwdIt2, bool> >::type
+typename dtl::enable_if_c<!Tag::value, segtrio<FwdIt1, FwdIt2, bool> >::type
 find_end_verify
    (FwdIt1 it, FwdIt1 last, FwdIt2 s_it, Sent2 s_last, BinaryPred pred, Tag)
 {
@@ -144,7 +144,7 @@ segtrio<SegIt, FwdIt2, bool> find_end_verify
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class BinaryPred>
-typename algo_enable_if_c<!seg_is_bidir_range<FwdIt1, Sent1>::value, FwdIt1>::type
+typename dtl::enable_if_c<!seg_is_bidir_range<FwdIt1, Sent1>::value, FwdIt1>::type
 find_end_scan
    (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {
@@ -213,7 +213,7 @@ find_end_scan
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt1, class FwdIt2, class Sent2, class BinaryPred>
-typename algo_enable_if_c<is_bidirectional_or_better_iterator<FwdIt1>::value, FwdIt1>::type
+typename dtl::enable_if_c<is_bidirectional_or_better_iterator<FwdIt1>::value, FwdIt1>::type
 find_end_scan
    (FwdIt1 first, FwdIt1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {

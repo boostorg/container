@@ -109,7 +109,7 @@ partition_copy_leaf
 // unreachable_sentinel_t.
 template <class RASrcIter, class TIter, class TSent, class FIter, class FSent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RASrcIter>::value
       && is_random_access_or_better_iterator<TIter>::value && is_random_access_or_better_iterator<FIter>::value
    , segquartet<RASrcIter, TIter, FIter, unsigned> >::type

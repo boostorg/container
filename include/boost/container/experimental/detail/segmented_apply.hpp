@@ -39,8 +39,8 @@ namespace detail_algo {
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt, class Sent, class Op, class Tag>
-BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
+BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
+   !Tag::value || is_sentinel<Sent, FwdIt>::value, void>::type
 segmented_apply_range(FwdIt first, Sent last, typename Op::arg_type arg, Op, Tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)

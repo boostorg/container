@@ -29,8 +29,8 @@ namespace container {
 namespace detail_algo {
 
 template <class FwdIt, class Sent, class Test, class T, class Tag>
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt>::value>::type
+typename dtl::enable_if_c<
+   !Tag::value || is_sentinel<Sent, FwdIt>::value, void>::type
 BOOST_CONTAINER_FORCEINLINE
 segmented_replace_if_dispatch(FwdIt first, Sent last, typename Test::arg_type arg, Test, const T& new_val, Tag)
 {

@@ -171,7 +171,7 @@ segmented_uninitialized_copy_n_loop
 //Leaf: two non-segmented ranges, the source is not a random-access range
 template <class AllocTraits, bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_range<SrcIt, SrcSent>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
@@ -186,7 +186,7 @@ segmented_uninitialized_copy_n_bounded
 //source length, so the loop has no end test for the source.
 template <class AllocTraits, bool Move, class RASrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_range<RASrcIt, SrcSent>::value && !is_random_access_or_better_iterator<DstIt>::value
    , segtrio<RASrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
@@ -204,7 +204,7 @@ segmented_uninitialized_copy_n_bounded
 //an allocator that constructs them with placement new: one memmove
 template <class AllocTraits, bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_memmove_uninitialized_copy_n<AllocTraits, Move, SrcIt, SrcSent, DstIt>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_uninitialized_copy_n_bounded
@@ -222,7 +222,7 @@ segmented_uninitialized_copy_n_bounded
 //so the loop has no end tests.
 template <class AllocTraits, bool Move, class RASrcIt, class SrcSent, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, SrcSent, RADstIt>::value
       && !seg_is_memmove_uninitialized_copy_n<AllocTraits, Move, RASrcIt, SrcSent, RADstIt>::value
    , segtrio<RASrcIt, RADstIt, std::size_t> >::type

@@ -34,7 +34,7 @@ namespace detail_algo {
 //source ended by unreachable_sentinel_t)
 template <bool Move, class SrcIt, class Sent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !dtl::is_same<SrcIt, Sent>::value
       || (!seg_is_ra_src_dst<SrcIt, Sent, DstIt>::value && !seg_is_memmove_src_dst<Move, SrcIt, Sent, DstIt>::value)
    , segduo<SrcIt, DstIt> >::type
@@ -55,7 +55,7 @@ segmented_copy_bounded
 //Leaf: contiguous ranges and trivially assignable elements, one memmove
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_bounded
@@ -72,7 +72,7 @@ segmented_copy_bounded
 //so the loop has no end test for the destination.
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && !seg_is_memmove_src_dst<Move, RASrcIt, RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type

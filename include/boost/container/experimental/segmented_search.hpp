@@ -58,7 +58,7 @@ namespace detail_algo {
 //////////////////////////////////////////////////////////////////////////////
 template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class NdlTag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    <!NdlTag::value || is_sentinel<Sent2, FwdIt2>::value, segduo<FwdIt1, bool> >::type
 segmented_search_verify(FwdIt1 it, Sent1 last, FwdIt2 s_it, Sent2 s_last, NdlTag)
 {

@@ -108,7 +108,7 @@ struct seg_is_restrict_transform
 //Leaf: three random-access ranges, when seg_is_restrict_transform is true
 template <class RAIt1, class RAIt2, class Sent2, class RAOutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_srcs_dst<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
       && seg_is_restrict_transform<RAIt1, RAIt2, RAOutIt>::value
    , segtrio<RAIt1, RAIt2, RAOutIt> >::type
@@ -149,7 +149,7 @@ segmented_transform_bounded
 //ranges (e.g. a first range ended by unreachable_sentinel_t)
 template <class It1, class Sent1, class It2, class Sent2, class OutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !dtl::is_same<It1, Sent1>::value || !seg_is_ra_srcs_dst<It1, Sent1, It2, Sent2, OutIt>::value
    , segtrio<It1, It2, OutIt> >::type
 segmented_transform_bounded
@@ -171,7 +171,7 @@ segmented_transform_bounded
 //so the loop has no end tests for the second range and the output.
 template <class RAIt1, class RAIt2, class Sent2, class RAOutIt, class OutSent, class Op>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_srcs_dst<RAIt1, RAIt1, RAIt2, Sent2, RAOutIt>::value
       && !seg_is_restrict_transform<RAIt1, RAIt2, RAOutIt>::value
    , segtrio<RAIt1, RAIt2, RAOutIt> >::type

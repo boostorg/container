@@ -33,7 +33,7 @@ namespace detail_algo {
 
 template <class SrcIter, class Sent, class Iter2, class Iter2Sent, class BinaryPred, class Tag1, class Tag2>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!Tag1::value && !Tag2::value, segtrio<SrcIter, Iter2, bool> >::type
+typename dtl::enable_if_c<!Tag1::value && !Tag2::value, segtrio<SrcIter, Iter2, bool> >::type
 segmented_mismatch_bounded
    (SrcIter first1, Sent last1, Iter2 first2, Iter2Sent last2, BinaryPred pred, Tag1, Tag2)
 {
@@ -70,7 +70,7 @@ struct seg_use_memcmp_equal
 //last2 is an iterator or unreachable_sentinel_t.
 template <class RASrcIter, class RAIter2, class Iter2Sent, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RASrcIter>::value && seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
    , segtrio<RASrcIter, RAIter2, bool> >::type
 segmented_mismatch_bounded
@@ -91,7 +91,7 @@ segmented_mismatch_bounded
 
 template <class RASrcIter, class RAIter2, class BinaryPred>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RASrcIter>::value && is_random_access_or_better_iterator<RAIter2>::value
       && !seg_use_memcmp_equal<RASrcIter, RAIter2, BinaryPred>::value
    , segtrio<RASrcIter, RAIter2, bool> >::type

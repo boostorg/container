@@ -60,7 +60,7 @@ segduo<FwdIt, DeepIt> sorted_until_rec
 //     Cannot locate `last`'s segment, so falls back to a simple linear loop.
 template <class SegIter, class Sent, class Comp, class DeepIt, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c< is_sentinel<Sent, SegIter>::value
+typename dtl::enable_if_c< is_sentinel<Sent, SegIter>::value
                          , segduo<SegIter, DeepIt> >::type
 sorted_until_rec
    (SegIter first, Sent last, Comp comp,

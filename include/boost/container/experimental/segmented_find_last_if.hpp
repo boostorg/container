@@ -35,7 +35,7 @@ namespace detail_algo {
 //Forward iterators, or a range closed by a sentinel
 template <class FwdIt, class Sent, class Test>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
+typename dtl::enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
    find_last_if_scan(FwdIt first, Sent last, typename Test::arg_type arg, Test, non_segmented_iterator_tag)
 {
    //If there is no match, the result is the end of the range. "last" can be
@@ -57,7 +57,7 @@ typename algo_enable_if_c<!seg_is_bidir_range<FwdIt, Sent>::value, FwdIt>::type
 
 template <class BidirIt, class Test>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_bidirectional_or_better_iterator<BidirIt>::value, BidirIt>::type
+typename dtl::enable_if_c<is_bidirectional_or_better_iterator<BidirIt>::value, BidirIt>::type
    find_last_if_scan(BidirIt first, BidirIt last, typename Test::arg_type arg, Test, non_segmented_iterator_tag)
 {
    BidirIt cur = last;
@@ -75,7 +75,7 @@ typename algo_enable_if_c<is_bidirectional_or_better_iterator<BidirIt>::value, B
 //////////////////////////////////////////////
 
 template <class SegIt, class Test>
-typename algo_enable_if_c<!is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
+typename dtl::enable_if_c<!is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
    find_last_if_scan(SegIt first, SegIt last, typename Test::arg_type arg, Test, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;
@@ -122,7 +122,7 @@ typename algo_enable_if_c<!is_bidirectional_or_better_iterator<SegIt>::value, Se
 //////////////////////////////////////////////
 
 template <class SegIt, class Test>
-typename algo_enable_if_c<is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
+typename dtl::enable_if_c<is_bidirectional_or_better_iterator<SegIt>::value, SegIt>::type
    find_last_if_scan(SegIt first, SegIt last, typename Test::arg_type arg, Test, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIt>  traits;

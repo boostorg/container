@@ -52,7 +52,7 @@ struct seg_use_memchr_find<It, It, seg_test_equal<T> >
 
 template <class InpIter, class Sent, class Test, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<
+typename dtl::enable_if_c<
    (!Tag::value || is_sentinel<Sent, InpIter>::value) && !seg_use_memchr_find<InpIter, Sent, Test>::value, InpIter>::type
 segmented_find_if_dispatch(InpIter first, Sent last, typename Test::arg_type arg, Test, Tag)
 {
@@ -66,7 +66,7 @@ segmented_find_if_dispatch(InpIter first, Sent last, typename Test::arg_type arg
 //Leaf to search a value in a range of one-byte integral elements: memchr
 template <class It, class Test, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!Tag::value && seg_use_memchr_find<It, It, Test>::value, It>::type
+typename dtl::enable_if_c<!Tag::value && seg_use_memchr_find<It, It, Test>::value, It>::type
 segmented_find_if_dispatch(It first, It last, typename Test::arg_type value, Test, Tag)
 {
    typedef typename seg_use_memchr_find<It, It, Test>::elem_t elem_t;

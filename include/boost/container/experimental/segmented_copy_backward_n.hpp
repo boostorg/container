@@ -53,7 +53,7 @@ segmented_copy_backward_n_loop
 //Leaf: two non-segmented ranges, the source is not a random-access range
 template <bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_range<SrcIt, SrcSent>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_copy_backward_n_bounded
@@ -67,7 +67,7 @@ segmented_copy_backward_n_bounded
 //source length, so the loop has no bound test for the source.
 template <bool Move, class RASrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_range<RASrcIt, SrcSent>::value && !is_random_access_or_better_iterator<DstIt>::value
    , segtrio<RASrcIt, DstIt, std::size_t> >::type
 segmented_copy_backward_n_bounded
@@ -84,7 +84,7 @@ segmented_copy_backward_n_bounded
 //(the ranges can overlap)
 template <bool Move, class SrcIt, class SrcSent, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_memmove_src_dst<Move, SrcIt, SrcSent, DstIt>::value
    , segtrio<SrcIt, DstIt, std::size_t> >::type
 segmented_copy_backward_n_bounded
@@ -104,7 +104,7 @@ segmented_copy_backward_n_bounded
 //so the loop has no bound tests.
 template <bool Move, class RASrcIt, class SrcSent, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, SrcSent, RADstIt>::value
       && !seg_is_memmove_src_dst<Move, RASrcIt, SrcSent, RADstIt>::value
    , segtrio<RASrcIt, RADstIt, std::size_t> >::type

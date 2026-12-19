@@ -21,6 +21,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/memtransfer.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/experimental/segmented_iterator_traits.hpp>
@@ -268,9 +269,6 @@ struct equal_to_deref
    BOOST_CONTAINER_FORCEINLINE bool operator()(const U &u) const
    {  return u == *it_; }
 };
-
-template <bool, class T = void> struct algo_enable_if_c {};
-template <class T> struct algo_enable_if_c<true, T> { typedef T type; };
 
 //////////////////////////////////////////////////////////////////////////////
 // Transfer helper: copy (Move=false) or move (Move=true) a single element.

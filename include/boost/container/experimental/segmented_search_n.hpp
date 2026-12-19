@@ -73,7 +73,7 @@ namespace detail_algo {
 // swept a full "count" positions would re-compare the matched tail of the
 // run the previous verify abandoned.
 template <class LocalIter, class Size, class T>
-typename algo_enable_if_c<is_random_access_or_better_iterator<LocalIter>::value, segtrio<bool, Size, LocalIter> >::type
+typename dtl::enable_if_c<is_random_access_or_better_iterator<LocalIter>::value, segtrio<bool, Size, LocalIter> >::type
 search_n_scan_segment
    (LocalIter lcur, LocalIter const lend,
     Size consecutive, Size count, const T& BOOST_RESTRICT value,
@@ -223,7 +223,7 @@ LocalIter search_n_init_match_start(LocalIter, LocalIter lend) { return lend; }
 
 template <class LocalIter, class Sent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_sentinel<Sent, LocalIter>::value, LocalIter>::type
+typename dtl::enable_if_c<is_sentinel<Sent, LocalIter>::value, LocalIter>::type
 search_n_init_match_start(LocalIter lcur, Sent) { return lcur; }
 
 // "third" of a failed forward scan. With same-typed iterators it is
@@ -236,7 +236,7 @@ LocalIter search_n_miss_pos(LocalIter match_start, LocalIter, LocalIter) { retur
 
 template <class LocalIter, class Sent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_sentinel<Sent, LocalIter>::value, LocalIter>::type
+typename dtl::enable_if_c<is_sentinel<Sent, LocalIter>::value, LocalIter>::type
 search_n_miss_pos(LocalIter, LocalIter lcur, Sent) { return lcur; }
 
 // Result of a failed search: "last" with same-typed iterators, else "end",
@@ -247,7 +247,7 @@ FwdIt search_n_not_found(FwdIt, FwdIt last) { return last; }
 
 template <class FwdIt, class Sent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_sentinel<Sent, FwdIt>::value, FwdIt>::type
+typename dtl::enable_if_c<is_sentinel<Sent, FwdIt>::value, FwdIt>::type
 search_n_not_found(FwdIt end, Sent) { return end; }
 
 // Forward scan: handles both the same-typed (recursive segmented caller) and
@@ -256,7 +256,7 @@ search_n_not_found(FwdIt end, Sent) { return end; }
 // search_n_init_match_start helper above.
 template <class LocalIter, class Sent, class Size, class T, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!Tag::value || is_sentinel<Sent, LocalIter>::value,
+typename dtl::enable_if_c<!Tag::value || is_sentinel<Sent, LocalIter>::value,
                           segtrio<bool, Size, LocalIter> >::type
 search_n_scan_segment
    (LocalIter lcur, Sent lend,
@@ -344,7 +344,7 @@ segtrio<bool, Size, SegIter> search_n_scan_segment
 // Cheap O(1) size guard available when first/last are a same-typed RA pair.
 template <class FwdIt, class Size>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, bool>::type
+typename dtl::enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, bool>::type
 search_n_range_shorter_than
    (FwdIt first, FwdIt last, Size count)
 {
@@ -392,7 +392,7 @@ FwdIt search_n_top_dispatch
 // every probe).
 template <class FwdIt, class Size, class T>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, FwdIt>::type
+typename dtl::enable_if_c<is_random_access_or_better_iterator<FwdIt>::value, FwdIt>::type
 search_n_top_dispatch
    (FwdIt first, const FwdIt last, Size count, const T& BOOST_RESTRICT value,
     const non_segmented_iterator_tag &)

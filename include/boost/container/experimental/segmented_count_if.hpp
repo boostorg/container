@@ -30,7 +30,7 @@ namespace detail_algo {
 
 template <class InpIter, class Sent, class Test, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<
+typename dtl::enable_if_c<
    !Tag::value || is_sentinel<Sent, InpIter>::value,
    typename boost::container::iterator_traits<InpIter>::difference_type>::type
 segmented_count_if_dispatch

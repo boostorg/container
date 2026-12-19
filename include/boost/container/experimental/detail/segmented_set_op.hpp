@@ -106,7 +106,7 @@ set_op_blocks
 template <class Op, class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
           class Comp>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_iter_srcs_dst<Iter1, Sent1, Iter2, Sent2, DstIter>::value
    , segquartet<Iter1, Iter2, DstIter, typename Op::carry_type> >::type
 set_op_bounded
@@ -122,7 +122,7 @@ set_op_bounded
 //end tests, then the loop processes the elements that remain.
 template <class Op, class RAIter1, class RAIter2, class DstIter, class DstSent, class Comp>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_iter_srcs_dst<RAIter1, RAIter1, RAIter2, RAIter2, DstIter>::value
    , segquartet<RAIter1, RAIter2, DstIter, typename Op::carry_type> >::type
 set_op_bounded

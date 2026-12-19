@@ -68,7 +68,7 @@ BOOST_CONTAINER_FORCEINLINE segtrio<SrcIter, DstIter, bool> segmented_filter_cop
 //Leaf: two random-access ranges.  Blocks that fit in both ranges have no
 //test for the destination end.
 template <bool Move, class RASrcIter, class RADstIter, class Keep>
-BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c
+BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RASrcIter>::value && is_random_access_or_better_iterator<RADstIter>::value
    , segtrio<RASrcIter, RADstIter, bool> >::type
 segmented_filter_copy_bounded

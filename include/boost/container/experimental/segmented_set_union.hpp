@@ -80,7 +80,7 @@ set_union_blocks
 template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
           class Comp>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_iter_srcs_dst<Iter1, Sent1, Iter2, Sent2, DstIter>::value
    , segquartet<Iter1, Iter2, DstIter, bool> >::type
 set_union_bounded
@@ -96,7 +96,7 @@ set_union_bounded
 //tests, then the loop writes the elements that remain.
 template <class RAIter1, class RAIter2, class DstIter, class DstSent, class Comp>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_iter_srcs_dst<RAIter1, RAIter1, RAIter2, RAIter2, DstIter>::value
    , segquartet<RAIter1, RAIter2, DstIter, bool> >::type
 set_union_bounded

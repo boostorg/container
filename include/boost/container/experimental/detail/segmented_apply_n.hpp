@@ -42,7 +42,7 @@ namespace detail_algo {
 //Generic leaf: not used for random-access iterators
 template <class FwdIter, class Op>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !is_random_access_or_better_iterator<FwdIter>::value
    , segduo<FwdIter, std::size_t> >::type
 segmented_apply_n_scan
@@ -57,7 +57,7 @@ segmented_apply_n_scan
 
 template <class RAIter, class Op>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<is_random_access_or_better_iterator<RAIter>::value, segduo<RAIter, std::size_t> >::type
+typename dtl::enable_if_c<is_random_access_or_better_iterator<RAIter>::value, segduo<RAIter, std::size_t> >::type
 segmented_apply_n_scan
    (RAIter first, RAIter last, std::size_t count, typename Op::arg_type arg, Op, non_segmented_iterator_tag)
 {

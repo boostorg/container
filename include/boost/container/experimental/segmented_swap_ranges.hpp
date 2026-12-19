@@ -89,7 +89,7 @@ BOOST_CONTAINER_FORCEINLINE segduo<It1, It2> segmented_swap_ranges_bounded
 //Leaf: random-access ranges, when seg_is_restrict_swappable is true (memcpy-able types)
 template <class RAIt1, class RAIt2, class Sent2, class SwapTag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RAIt1>::value &&
      seg_is_restrict_swappable<RAIt1, RAIt2, SwapTag>::value
    , segduo<RAIt1, RAIt2> >::type
@@ -111,7 +111,7 @@ segmented_swap_ranges_bounded
 //Leaf: random-access ranges, when seg_is_restrict_swappable is false
 template <class RAIt1, class RAIt2, class Sent2, class SwapTag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < is_random_access_or_better_iterator<RAIt1>::value && is_random_access_or_better_iterator<RAIt2>::value &&
      !seg_is_restrict_swappable<RAIt1, RAIt2, SwapTag>::value
    , segduo<RAIt1, RAIt2> >::type

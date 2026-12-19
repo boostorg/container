@@ -33,7 +33,7 @@ namespace detail_algo {
 //Leaf: two non-segmented ranges
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < !seg_is_ra_src_dst<SrcIt, SrcIt, DstIt>::value
       && !seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
@@ -56,7 +56,7 @@ segmented_copy_backward_bounded
 //(the ranges can overlap)
 template <bool Move, class SrcIt, class DstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_memmove_src_dst<Move, SrcIt, SrcIt, DstIt>::value
    , segduo<SrcIt, DstIt> >::type
 segmented_copy_backward_bounded
@@ -76,7 +76,7 @@ segmented_copy_backward_bounded
 //so the loop has no end test for the destination.
 template <bool Move, class RASrcIt, class RADstIt, class DstSent>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
+typename dtl::enable_if_c
    < seg_is_ra_src_dst<RASrcIt, RASrcIt, RADstIt>::value
       && !seg_is_memmove_src_dst<Move, RASrcIt, RASrcIt, RADstIt>::value
    , segduo<RASrcIt, RADstIt> >::type
