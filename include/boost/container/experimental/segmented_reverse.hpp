@@ -136,9 +136,7 @@ typename dtl::enable_if_c<is_random_access_or_better_iterator<It>::value, segduo
 {
    typedef typename iterator_traits<It>::difference_type difference_type;
 
-   const difference_type n_f = f_end - f;
-   const difference_type n_l = l - l_beg;
-   const difference_type n = n_f < n_l ? n_f : n_l;
+   const difference_type n = (seg_ra_count)(f, f_end, l_beg, l);
    l -= n;
    (seg_reverse_swap_n)(f, l, n, dtl::bool_<seg_is_restrict_swappable<It, It, seg_adl_swap_t>::value>());
    return segduo<It, It>(f + n, l);
