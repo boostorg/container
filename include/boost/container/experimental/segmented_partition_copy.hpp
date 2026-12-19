@@ -31,38 +31,15 @@ namespace container {
 
 namespace detail_algo {
 
-template <std::size_t BlockSize, class TIter, class FIter, class Diff>
+template <std::size_t BlockSize, class TIter, class TSent, class FIter, class FSent, class Diff>
 BOOST_CONTAINER_FORCEINLINE bool partition_copy_room_enough
-   (TIter t_first, TIter t_last, FIter f_first, FIter f_last, Diff avail)
+   (TIter t_first, TSent t_last, FIter f_first, FSent f_last, Diff avail)
 {
    const Diff block_size = static_cast<Diff>(BlockSize);
-   return avail >= block_size &&
-      static_cast<Diff>(t_last - t_first) >= block_size &&
-      static_cast<Diff>(f_last - f_first) >= block_size;
+   return avail >= block_size
+       && (seg_room_at_least)(t_first, t_last, block_size)
+       && (seg_room_at_least)(f_first, f_last, block_size);
 }
-
-template <std::size_t BlockSize, class TIter, class FIter, class Diff>
-BOOST_CONTAINER_FORCEINLINE bool partition_copy_room_enough
-   (TIter, unreachable_sentinel_t, FIter f_first, FIter f_last, Diff avail)
-{
-   const Diff block_size = static_cast<Diff>(BlockSize);
-   return avail >= block_size &&
-      static_cast<Diff>(f_last - f_first) >= block_size;
-}
-
-template <std::size_t BlockSize, class TIter, class FIter, class Diff>
-BOOST_CONTAINER_FORCEINLINE bool partition_copy_room_enough
-   (TIter t_first, TIter t_last, FIter, unreachable_sentinel_t, Diff avail)
-{
-   const Diff block_size = static_cast<Diff>(BlockSize);
-   return avail >= block_size &&
-      static_cast<Diff>(t_last - t_first) >= block_size;
-}
-
-template <std::size_t BlockSize, class TIter, class FIter, class Diff>
-BOOST_CONTAINER_FORCEINLINE bool partition_copy_room_enough
-   (TIter, unreachable_sentinel_t, FIter, unreachable_sentinel_t, Diff avail)
-{ return avail >= static_cast<Diff>(BlockSize); }
 
 //Carry of the partition_copy workers: an element that was tested and could not
 //be written because its output was full (*first, not yet incremented).

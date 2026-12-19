@@ -361,29 +361,29 @@ struct seg_is_restrict_swappable
 };
 
 //////////////////////////////////////////////////////////////////////////////
-// Combined check used by dual-RA fixed-block kernels: both source ranges
-// hold at least n elements and the destination has at least n free slots.
-// The unreachable_sentinel_t overload drops the destination test, which
-// always holds for unbounded output.
+// True when the random-access range [first, last) holds at least n elements.
+// The unreachable_sentinel_t overload always returns true: an unbounded
+// output always has room.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class RAIter1, class RAIter2, class RADstIter, class Diff>
-BOOST_CONTAINER_FORCEINLINE bool seg_srcs_dst_room_at_least
-   (RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2,
-    RADstIter dst_first, RADstIter dst_last, Diff n)
-{
-   return static_cast<Diff>(last1 - first1) >= n
-       && static_cast<Diff>(last2 - first2) >= n
-       && static_cast<Diff>(dst_last - dst_first) >= n;
-}
+template <class RAIter, class Diff>
+BOOST_CONTAINER_FORCEINLINE bool seg_room_at_least(RAIter first, RAIter last, Diff n)
+{  return static_cast<Diff>(last - first) >= n;  }
 
-template <class RAIter1, class RAIter2, class DstIter, class Diff>
+template <class Iter, class Diff>
+BOOST_CONTAINER_FORCEINLINE bool seg_room_at_least(Iter, unreachable_sentinel_t, Diff)
+{  return true;  }
+
+//Combined check used by dual-RA fixed-block kernels: both source ranges
+//hold at least n elements and the destination has at least n free slots.
+template <class RAIter1, class RAIter2, class DstIter, class DstSent, class Diff>
 BOOST_CONTAINER_FORCEINLINE bool seg_srcs_dst_room_at_least
    (RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2,
-    DstIter, unreachable_sentinel_t, Diff n)
+    DstIter dst_first, DstSent dst_last, Diff n)
 {
-   return static_cast<Diff>(last1 - first1) >= n
-       && static_cast<Diff>(last2 - first2) >= n;
+   return (seg_room_at_least)(first1, last1, n)
+       && (seg_room_at_least)(first2, last2, n)
+       && (seg_room_at_least)(dst_first, dst_last, n);
 }
 
 //[first, last) is a random-access range: last is an iterator of the same type
