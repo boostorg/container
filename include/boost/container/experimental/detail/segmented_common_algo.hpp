@@ -269,22 +269,8 @@ struct equal_to_deref
    {  return u == *it_; }
 };
 
-template <bool B> struct void_if_true;
-template <> struct void_if_true<true> { typedef void type; };
-
 template <bool, class T = void> struct algo_enable_if_c {};
 template <class T> struct algo_enable_if_c<true, T> { typedef T type; };
-
-template <class T>
-struct constref_generator
-{
-    const T& value;
-    BOOST_CONTAINER_FORCEINLINE explicit constref_generator(const T& v)
-       : value(v)
-    {}
-
-    BOOST_CONTAINER_FORCEINLINE const T& operator()() const { return value; }
-};
 
 //////////////////////////////////////////////////////////////////////////////
 // Transfer helper: copy (Move=false) or move (Move=true) a single element.
