@@ -73,9 +73,7 @@
 namespace boost {
 namespace container {
 
-//! Sentinel whose comparison with any iterator always yields false (not equal).
-//! Passes through segmented_remove_if_result_bounded to express an unbounded
-//! destination, letting the compiler eliminate the dead destination-full branch.
+//Results of the internal functions: two, three or four positions or values
 template<class T1, class T2>
 struct segduo
 {
@@ -122,17 +120,20 @@ struct segquartet
       : first(sq.first), second(sq.second), third(sq.third), fourth(sq.fourth) {}
 };
 
+//Sentinel that is never equal to an iterator.  It is the bound of a range
+//with no end (e.g. the destination of the unbounded forms), so the compiler
+//removes the tests for the end of that range.
 struct unreachable_sentinel_t
 {
    template <class It>
    BOOST_CONTAINER_FORCEINLINE friend bool operator==(const It&, unreachable_sentinel_t) { return false; }
-   
+
    template <class It>
    BOOST_CONTAINER_FORCEINLINE friend bool operator==(unreachable_sentinel_t, const It&) { return false; }
-   
+
    template <class It>
    BOOST_CONTAINER_FORCEINLINE friend bool operator!=(const It&, unreachable_sentinel_t) { return true; }
-   
+
    template <class It>
    BOOST_CONTAINER_FORCEINLINE friend bool operator!=(unreachable_sentinel_t, const It&) { return true; }
 };
@@ -587,18 +588,8 @@ struct deepest_local_iterator_impl<true, It>
 
 template <class It>
 struct deepest_local_iterator
-{
-   typedef deepest_local_iterator_impl
-      < segmented_iterator_traits<It>::is_segmented_iterator::value
-      , It> next_layer_t;
-
-   public:
-
-   typedef typename next_layer_t::type type;
-
-   BOOST_CONTAINER_FORCEINLINE static typename next_layer_t::type get(It it)
-   {  return next_layer_t::get(it);  }
-};
+   : deepest_local_iterator_impl<segmented_iterator_traits<It>::is_segmented_iterator::value, It>
+{};
 
 } // namespace detail_algo
 
