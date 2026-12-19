@@ -60,6 +60,7 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
+#include <boost/container/detail/atomic.hpp>
 #include <boost/cstdint.hpp>
 
 //////////////////////////////////////////////////////////////////////////////
@@ -85,8 +86,7 @@
 #  endif
 #endif
 
-//MSVC intrinsics: __yield or _mm_pause, _InterlockedCompareExchange and
-//_InterlockedExchange
+//MSVC intrinsics: __yield or _mm_pause
 #if defined(_MSC_VER)
 #  include <intrin.h>
 #endif
@@ -150,7 +150,7 @@
 
 //////////////////////////////////////////////////////////////////////////////
 //
-//    Backend selection for the atomics and for yield/sleep
+//    Backend selection for yield/sleep
 //
 //////////////////////////////////////////////////////////////////////////////
 
@@ -158,33 +158,8 @@
 //and no way to ask for one: it guards, among other things, the dlmalloc heap,
 //which is process-wide and shared between the modules of a process, so a
 //variant that locks nothing would be a silent data race rather than an
-//optimization. A compiler with no atomic operation at all cannot build
-//Boost.Container.
-//__ATOMIC_ACQUIRE is tested without __GNUC__ so that Clang with the MSVC target
-//(clang-cl), which does not define __GNUC__, also uses the __atomic builtins:
-//the MSVC intrinsics make it emit a locked exchange for the unlock.
-#if defined(__ATOMIC_ACQUIRE)
-#  define BOOST_CONTAINER_SPIN_MUTEX_GNU        //__atomic builtins (GCC 4.7+, Clang)
-#elif defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 1))
-#  define BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC   //legacy __sync builtins
-#elif defined(_MSC_VER)
-#  define BOOST_CONTAINER_SPIN_MUTEX_MSVC
-#  if defined(_M_ARM64) || defined(_M_ARM64EC)
-      //ARMv8 has a store-release instruction (stlr) and acquire-only
-      //interlocked operations, cheaper than the full barrier ones
-#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64
-#  elif defined(_M_ARM)
-      //ARMv7 has acquire-only interlocked operations, but no store-release
-      //instruction: the release store needs a hardware barrier
-#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM
-#  elif defined(_M_IX86) || defined(_M_X64)
-      //x86/x64 never reorders a store with the loads and stores that precede
-      //it, so a release store is a plain store that the compiler keeps in place
-#     define BOOST_CONTAINER_SPIN_MUTEX_MSVC_X86
-#  endif
-#else
-#  error "Boost.Container: no atomic backend is known for this compiler"
-#endif
+//optimization. atomic.hpp stops the compilation if the compiler has no atomic
+//operations.
 
 //Yield/sleep primitives: SwitchToThread and Sleep on Windows
 #if !defined(__CYGWIN__) && (defined(_WIN32) || defined(__WIN32__) || defined(WIN32))
@@ -202,102 +177,6 @@
 namespace boost {
 namespace container {
 namespace dtl {
-
-//////////////////////////////////////////////////////////////////////////////
-//
-//    Atomic operations on a 32 bit word
-//
-//////////////////////////////////////////////////////////////////////////////
-
-//Compare-and-swap with acquire ordering on success: writes "with" when the
-//word holds "cmp" and returns the value the word had beforehand, so a return
-//equal to "cmp" means this thread performed the swap.
-inline boost::uint32_t atomic_cas32_acquire
-   (volatile boost::uint32_t *mem, boost::uint32_t with, boost::uint32_t cmp)
-{
-   #if defined(BOOST_CONTAINER_SPIN_MUTEX_GNU)
-   boost::uint32_t expected = cmp;
-   __atomic_compare_exchange_n( const_cast<boost::uint32_t*>(mem), &expected, with
-                              , /*weak*/false, __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE);
-   return expected;
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
-   //__sync_val_compare_and_swap is a full barrier, which subsumes acquire
-   return __sync_val_compare_and_swap(const_cast<boost::uint32_t*>(mem), cmp, with);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
-   return boost::uint32_t(_InterlockedCompareExchange_acq
-      (reinterpret_cast<long volatile*>(mem), long(with), long(cmp)));
-   #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
-   return boost::uint32_t(_InterlockedCompareExchange
-      (reinterpret_cast<long volatile*>(mem), long(with), long(cmp)));
-   #endif
-}
-
-//Publishes zero (or any value) with release ordering, so that everything done
-//before it is visible to whoever observes the new value.
-BOOST_CONTAINER_FORCEINLINE void atomic_write32_release(volatile boost::uint32_t *mem, boost::uint32_t val)
-{
-   #if defined(BOOST_CONTAINER_SPIN_MUTEX_GNU)
-   __atomic_store_n(const_cast<boost::uint32_t*>(mem), val, __ATOMIC_RELEASE);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
-   __sync_synchronize();
-   *mem = val;
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_X86)
-   //_ReadWriteBarrier is the compiler-only fence. <intrin.h> marks it
-   //deprecated, so C4996 is disabled around it.
-   __pragma(warning(push)) __pragma(warning(disable:4996))
-   _ReadWriteBarrier();
-   __pragma(warning(pop))
-   *mem = val;
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64)
-   __stlr32(reinterpret_cast<unsigned __int32 volatile*>(mem), (unsigned __int32)val);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
-   __dmb(_ARM_BARRIER_ISH);
-   __iso_volatile_store32(reinterpret_cast<__int32 volatile*>(mem), (__int32)val);
-   #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
-   //A locked exchange is a full barrier, so it is a release store too
-   (void)_InterlockedExchange(reinterpret_cast<long volatile*>(mem), long(val));
-   #endif
-}
-
-//Unconditional exchange with acquire ordering: writes "with" and returns the
-//previous value. For a word that is only ever 0 or 1 this is all a mutex
-//needs, and on x86 it is a plain LOCK XCHG where a compare-and-swap would be
-//a LOCK CMPXCHG, which measurably costs more on the uncontended path every
-//program takes.
-BOOST_CONTAINER_FORCEINLINE boost::uint32_t atomic_xchg32_acquire
-   (volatile boost::uint32_t *mem, boost::uint32_t with)
-{
-   #if defined(BOOST_CONTAINER_SPIN_MUTEX_GNU)
-   return __atomic_exchange_n(const_cast<boost::uint32_t*>(mem), with, __ATOMIC_ACQUIRE);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_GNU_SYNC)
-   //__sync_lock_test_and_set is defined as an acquire barrier
-   return __sync_lock_test_and_set(const_cast<boost::uint32_t*>(mem), with);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
-   return boost::uint32_t(_InterlockedExchange_acq
-      (reinterpret_cast<long volatile*>(mem), long(with)));
-   #else //BOOST_CONTAINER_SPIN_MUTEX_MSVC
-   return boost::uint32_t(_InterlockedExchange
-      (reinterpret_cast<long volatile*>(mem), long(with)));
-   #endif
-}
-
-//Plain read, used only to re-check a taken lock while spinning: the value is
-//confirmed by the exchange that follows, so no ordering is needed. On the
-//__atomic tier it is spelled as a relaxed atomic load: the generated code is
-//the same plain MOV/LDR, but a volatile read would formally be a data race
-//with the locked exchange, and ThreadSanitizer reports every contended spin
-//(seen in CI on dlmalloc_memalign_test's threaded hammer).
-BOOST_CONTAINER_FORCEINLINE boost::uint32_t atomic_read32_relaxed(const volatile boost::uint32_t *mem)
-{
-   #if defined(BOOST_CONTAINER_SPIN_MUTEX_GNU)
-   return __atomic_load_n(mem, __ATOMIC_RELAXED);
-   #elif defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM64) || defined(BOOST_CONTAINER_SPIN_MUTEX_MSVC_ARM)
-   //A plain load that, unlike a volatile read under /volatile:ms, has no barrier
-   return boost::uint32_t(__iso_volatile_load32(reinterpret_cast<const volatile __int32*>(mem)));
-   #else
-   return *mem;
-   #endif
-}
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -418,7 +297,7 @@ BOOST_CONTAINER_FORCEINLINE bool spin_mutex_try_lock(spin_mutex_t *m)
    //mutex is already taken and the swap fails: writing 1 over a 1 changes
    //nothing, which is why an unconditional exchange is enough here and the
    //compare-and-swap Interprocess uses is not needed.
-   const boost::uint32_t prev = atomic_xchg32_acquire(&m->m_s, 1u);
+   const boost::uint32_t prev = atomic_exchange(&m->m_s, 1u, mo_acquire);
    //A zero previous value means this thread performed the swap and owns the
    //mutex. Re-reading m_s would add nothing: no other thread can change it
    //while it is owned here.
@@ -441,7 +320,7 @@ BOOST_NOINLINE void spin_mutex_lock_slow(spin_mutex_t *m)
       //Re-read before trying again: an exchange on a word another core owns
       //costs an exclusive cache line each time, while a read only needs a
       //shared one. Only attempt the swap once the lock looks free.
-      while(atomic_read32_relaxed(&m->m_s) != 0u){
+      while(atomic_load(&m->m_s, mo_relaxed) != 0u){
          swait.yield();
       }
    } while(!spin_mutex_try_lock(m));
@@ -459,7 +338,7 @@ BOOST_CONTAINER_FORCEINLINE void spin_mutex_unlock(spin_mutex_t *m)
    //owned, so nothing has to be compared: a store is enough. It must be a
    //release, so that everything done inside the critical section is visible to
    //the next thread that takes the mutex.
-   atomic_write32_release(&m->m_s, 0u);
+   atomic_store(&m->m_s, 0u, mo_release);
 }
 
 //////////////////////////////////////////////////////////////////////////////

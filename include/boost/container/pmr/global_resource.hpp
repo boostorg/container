@@ -91,7 +91,8 @@ struct BOOST_SYMBOL_VISIBLE pmr_globals_t
    null_memory_resource_imp null_r;
 
    //Declared after ndr and initialized with &hdr: it is never null
-   //Accessed only through lock-free atomic_ptr_* , no lock is needed.
+   //Accessed only through the lock-free atomic_load and atomic_exchange, so no
+   //lock is needed.
    memory_resource *default_resource;
 
    //Constructed before main() and destroyed after it, like a global object. The
@@ -174,7 +175,7 @@ inline memory_resource* set_default_resource(memory_resource* r) BOOST_NOEXCEPT
    memory_resource *const res = r ? r : &g.ndr;
    //The displaced value is subject to the same invariant as the slot itself
    memory_resource *const previous =
-      dtl::atomic_ptr_exchange_acq_rel(&g.default_resource, res);
+      dtl::atomic_exchange(&g.default_resource, res, dtl::mo_acq_rel);
    BOOST_CONTAINER_ASSUME(previous != 0);
    return previous;
 }
@@ -189,7 +190,7 @@ BOOST_CONTAINER_NODISCARD inline memory_resource* get_default_resource() BOOST_N
    //Never null: seeded at construction, and set_default_resource() puts &ndr
    //in the slot for a null argument. Stated so callers need not re-check, and
    //so a broken invariant is caught in a debug build instead of miscompiled.
-   memory_resource *const current = dtl::atomic_ptr_read_acq(&g.default_resource);
+   memory_resource *const current = dtl::atomic_load(&g.default_resource, dtl::mo_acquire);
    BOOST_CONTAINER_ASSUME(current != 0);
    return current;
 }

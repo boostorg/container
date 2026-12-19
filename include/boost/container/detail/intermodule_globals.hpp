@@ -140,7 +140,7 @@
 #include <boost/container/detail/spin_mutex.hpp>   //dtl::spin_mutex
 #include <boost/container/detail/type_traits.hpp>   //alignment_of, aligned_storage
 #include <boost/container/detail/placement_new.hpp>
-#include <boost/container/detail/atomic_ptr.hpp>   //atomic_ptr_read_csm & friends
+#include <boost/container/detail/atomic.hpp>   //atomic_load, atomic_store
 #include <boost/assert.hpp>
 
 #include <cstddef>   //std::size_t
@@ -891,7 +891,7 @@ struct intermodule_globals_impl
    BOOST_CONTAINER_FORCEINLINE static T &get()
    {
       (void)&ms_registrar;
-      T *ptr = atomic_ptr_read_csm(&ms_cached);
+      T *ptr = atomic_load(&ms_cached, mo_consume);
       if(BOOST_UNLIKELY(!ptr)){
          ptr = attach();
       }
@@ -920,14 +920,14 @@ struct intermodule_globals_impl
 
    BOOST_NOINLINE static T *attach()
    {
-      if(atomic_ptr_read_csm(&ms_cached)){
+      if(atomic_load(&ms_cached, mo_consume)){
          return ms_cached;
       }
       //The test above is lock-free, so two threads of this module can both
       //arrive here. Only one of them may map the section and take the
       //refcount, because detach() releases both exactly once per module.
       ms_lock.lock();
-      if(T *const done = atomic_ptr_read_csm(&ms_cached)){
+      if(T *const done = atomic_load(&ms_cached, mo_consume)){
          ms_lock.unlock();
          return done;
       }
@@ -1001,7 +1001,7 @@ struct intermodule_globals_impl
       //Published last, and with a release, because get() reads this pointer
       //without taking any lock. ms_lock orders the other three for the
       //threads that go through attach(), but not for those readers.
-      atomic_ptr_write_rel(&ms_cached, obj);
+      atomic_store(&ms_cached, obj, mo_release);
       ms_lock.unlock();
 
       //Outside the critical section: see the note in the other backend
@@ -1019,7 +1019,7 @@ struct intermodule_globals_impl
       //Same order as attach(): this lock first, then the registry lock.
       //Taking them the other way round here would let the two deadlock.
       ms_lock.lock();
-      if(!atomic_ptr_read_csm(&ms_cached)){
+      if(!atomic_load(&ms_cached, mo_consume)){
          ms_lock.unlock();
          return;
       }
@@ -1047,7 +1047,7 @@ struct intermodule_globals_impl
       ms_record  = 0;
       //A get() running even later (static destruction is unordered across
       //translation units) phoenix-reconstructs through attach()
-      atomic_ptr_write_rel(&ms_cached, (T *)0);
+      atomic_store(&ms_cached, (T *)0, mo_release);
       ms_lock.unlock();
    }
 };
@@ -1130,7 +1130,7 @@ struct BOOST_CONTAINER_INTERMODULE_VISIBILITY intermodule_globals_impl
       //would make this classic double-checked locking, where a reader could
       //see the flag set yet a half-constructed object on a weakly ordered
       //CPU (the flag and the storage are unrelated addresses).
-      T *p = atomic_ptr_read_csm(&ms_cached);
+      T *p = atomic_load(&ms_cached, mo_consume);
       if(!p){
          p = attach();
       }
@@ -1170,7 +1170,7 @@ struct BOOST_CONTAINER_INTERMODULE_VISIBILITY intermodule_globals_impl
          //constructor's stores. get() reads this pointer without taking the
          //lock, so it would then reach a half-built object; the mutex only
          //orders threads that acquire it.
-         atomic_ptr_write_rel(&ms_cached, p);
+         atomic_store(&ms_cached, p, mo_release);
       }
       ms_lock.unlock();
       return ms_cached;
