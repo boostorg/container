@@ -159,11 +159,14 @@ void test_fetch_add_sub(O o)
    BOOST_TEST(atomic_fetch_sub(&v, 1, o) == 0u);
    BOOST_TEST(atomic_load(&v, mo_relaxed) == values<T>::c());
 
-   //A carry from the low half to the high half
+   //A carry from the low half to the high half. The sum is not a constant,
+   //because old MSVC versions warn about the wrap of a uint32 (C4307)
+   T next = T(0xFFFFFFFFu);
+   ++next;
    atomic_store(&v, T(0xFFFFFFFFu), mo_relaxed);
    BOOST_TEST(atomic_fetch_add(&v, 1, o) == T(0xFFFFFFFFu));
-   BOOST_TEST(atomic_load(&v, mo_relaxed) == T(T(0xFFFFFFFFu) + 1u));
-   BOOST_TEST(atomic_fetch_sub(&v, 1, o) == T(T(0xFFFFFFFFu) + 1u));
+   BOOST_TEST(atomic_load(&v, mo_relaxed) == next);
+   BOOST_TEST(atomic_fetch_sub(&v, 1, o) == next);
    BOOST_TEST(atomic_load(&v, mo_relaxed) == T(0xFFFFFFFFu));
 }
 

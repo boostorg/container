@@ -407,11 +407,17 @@ BOOST_CONTAINER_FORCEINLINE T atomic_fetch_sub(volatile T *p, typename atomic_nd
 // for acq_rel and seq_cst.
 //
 // Loads and stores use __iso_volatile_load/store: unlike a volatile access,
-// they have no barrier under /volatile:ms and are never split.
+// they have no barrier under /volatile:ms and are never split. Before Visual
+// Studio 2019 they are declared only for ARM: on x86/x64 a volatile access is
+// used, and a 64-bit access on 32-bit x86 uses inline assembly.
 
 //_ReadWriteBarrier is a compiler-only fence. <intrin.h> marks it deprecated
 #define BOOST_CONTAINER_ATOMIC_COMPILER_FENCE \
    __pragma(warning(push)) __pragma(warning(disable:4996)) _ReadWriteBarrier(); __pragma(warning(pop))
+
+#if defined(BOOST_CONTAINER_ATOMIC_MSVC_X86) && (_MSC_VER < 1920)
+#  define BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE
+#endif
 
 #if defined(BOOST_CONTAINER_ATOMIC_MSVC_ARM64)
 #  define BOOST_CONTAINER_ATOMIC_HW_FENCE __dmb(_ARM64_BARRIER_ISH);
@@ -479,18 +485,75 @@ template<> struct cas_order<mo_acquire_t, mo_acquire_t> { typedef mo_acquire_t t
 template<> struct cas_order<mo_acq_rel_t, mo_consume_t> { typedef mo_acq_rel_t type; };
 template<> struct cas_order<mo_acq_rel_t, mo_acquire_t> { typedef mo_acq_rel_t type; };
 
+#if defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE) && defined(_M_IX86)
+
+//One 8-byte load or store, that is atomic if the address is aligned: SSE2
+//movq, or x87 fild/fistp, that convert any 64-bit integer exactly. A
+//volatile 64-bit access would be two 4-byte accesses. The functions are not
+//BOOST_CONTAINER_FORCEINLINE: a function with inline assembly is inlined only
+//in optimized builds.
+inline u64 load64_x86(const volatile u64 *p)
+{
+   u64 v;
+   #if defined(_M_IX86_FP) && (_M_IX86_FP >= 2)
+   __asm{
+      mov  edx, p
+      movq xmm4, qword ptr [edx]
+      movq v, xmm4
+   }
+   #else
+   __asm{
+      mov   edx, p
+      fild  qword ptr [edx]
+      fistp v
+   }
+   #endif
+   return v;
+}
+
+inline void store64_x86(volatile u64 *p, u64 v)
+{
+   #if defined(_M_IX86_FP) && (_M_IX86_FP >= 2)
+   __asm{
+      mov  edx, p
+      movq xmm4, v
+      movq qword ptr [edx], xmm4
+   }
+   #else
+   __asm{
+      mov   edx, p
+      fild  v
+      fistp qword ptr [edx]
+   }
+   #endif
+}
+
+#endif
+
 //////////////////////////////////////////
 //    Loads
 //////////////////////////////////////////
 
 BOOST_CONTAINER_FORCEINLINE u32 load_relaxed(const volatile u32 *p)
-{  return static_cast<u32>(__iso_volatile_load32(reinterpret_cast<const volatile __int32*>(p)));  }
+{
+   #if defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE)
+   //An aligned 4-byte load is atomic
+   return *p;
+   #else
+   return static_cast<u32>(__iso_volatile_load32(reinterpret_cast<const volatile __int32*>(p)));
+   #endif
+}
 
 BOOST_CONTAINER_FORCEINLINE u64 load_relaxed(const volatile u64 *p)
 {
    #if defined(BOOST_CONTAINER_ATOMIC_MSVC_ARM)
    //ldrd is not single-copy atomic on all ARMv7 processors, ldrexd is
    return static_cast<u64>(__ldrexd(reinterpret_cast<const volatile __int64*>(p)));
+   #elif defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE) && defined(_M_IX86)
+   return load64_x86(p);
+   #elif defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE)
+   //x64: an aligned 8-byte load is atomic
+   return *p;
    #else
    //On 32-bit x86 this is one 8-byte SSE or x87 load, that is atomic
    return static_cast<u64>(__iso_volatile_load64(reinterpret_cast<const volatile __int64*>(p)));
@@ -644,13 +707,25 @@ BOOST_CONTAINER_ATOMIC_MSVC_RMW(mo_seq_cst_t, )
 //////////////////////////////////////////
 
 BOOST_CONTAINER_FORCEINLINE void store_relaxed(volatile u32 *p, u32 v)
-{  __iso_volatile_store32(reinterpret_cast<volatile __int32*>(p), static_cast<__int32>(v));  }
+{
+   #if defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE)
+   //An aligned 4-byte store is atomic
+   *p = v;
+   #else
+   __iso_volatile_store32(reinterpret_cast<volatile __int32*>(p), static_cast<__int32>(v));
+   #endif
+}
 
 BOOST_CONTAINER_FORCEINLINE void store_relaxed(volatile u64 *p, u64 v)
 {
    #if defined(BOOST_CONTAINER_ATOMIC_MSVC_ARM)
    //strd is not single-copy atomic on all ARMv7 processors
    (void)exchange(p, v, mo_relaxed_t());
+   #elif defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE) && defined(_M_IX86)
+   store64_x86(p, v);
+   #elif defined(BOOST_CONTAINER_ATOMIC_MSVC_NO_ISO_VOLATILE)
+   //x64: an aligned 8-byte store is atomic
+   *p = v;
    #else
    //On 32-bit x86 this is one 8-byte SSE or x87 store, that is atomic
    __iso_volatile_store64(reinterpret_cast<volatile __int64*>(p), static_cast<__int64>(v));
