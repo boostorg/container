@@ -234,10 +234,10 @@ class spin_wait
       : m_k(0u), m_busy_limit(nop_pause_limit)
    {}
 
-   //! Constructs a spin_wait with busy_limit busy steps. The first quarter
+   //! Constructs a spin_wait with busy_lim busy steps. The first quarter
    //! of them do no operation, the rest do a CPU pause.
-   explicit spin_wait(unsigned int busy_limit)
-      : m_k(0u), m_busy_limit(busy_limit)
+   explicit spin_wait(unsigned int busy_lim)
+      : m_k(0u), m_busy_limit(busy_lim)
    {}
 
    //! Returns the number of steps done since the construction or the last reset()
