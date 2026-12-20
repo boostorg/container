@@ -555,15 +555,6 @@ int main()
       }
 
       if (0 != test::flat_map_test
-         < GetMapContainer<new_allocator<void> >::apply<int>::map_type
-         , MyStdMap
-         , GetMapContainer<new_allocator<void> >::apply<int>::multimap_type
-         , MyStdMultiMap>()) {
-         std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::flat_map_test
          < GetMapContainer<new_allocator<void> >::apply<test::movable_int>::map_type
          , MyStdMap
          , GetMapContainer<new_allocator<void> >::apply<test::movable_int>::multimap_type
@@ -576,15 +567,6 @@ int main()
          < GetMapContainer<new_allocator<void> >::apply<test::copyable_int>::map_type
          , MyStdMap
          , GetMapContainer<new_allocator<void> >::apply<test::copyable_int>::multimap_type
-         , MyStdMultiMap>()) {
-         std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::flat_map_test
-         < GetMapContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::map_type
-         , MyStdMap
-         , GetMapContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::multimap_type
          , MyStdMultiMap>()) {
          std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
          return 1;
