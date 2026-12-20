@@ -38,10 +38,9 @@ namespace detail_algo {
 // out of the loop.
 //////////////////////////////////////////////////////////////////////////////
 
-template <class FwdIt, class Sent, class Op, class Tag>
-BOOST_CONTAINER_FORCEINLINE typename dtl::enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt>::value, void>::type
-segmented_apply_range(FwdIt first, Sent last, typename Op::arg_type arg, Op, Tag)
+template <class FwdIt, class Sent, class Op>
+BOOST_CONTAINER_FORCEINLINE void segmented_apply_range
+   (FwdIt first, Sent last, typename Op::arg_type arg, Op, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)

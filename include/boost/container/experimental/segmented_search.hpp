@@ -56,11 +56,9 @@ namespace detail_algo {
 // Entered with it != last and s_it != s_last, so the comparison comes first
 // and the two bound tests only run after an element has matched.
 //////////////////////////////////////////////////////////////////////////////
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class NdlTag>
-BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c
-   <!NdlTag::value || is_sentinel<Sent2, FwdIt2>::value, segduo<FwdIt1, bool> >::type
-segmented_search_verify(FwdIt1 it, Sent1 last, FwdIt2 s_it, Sent2 s_last, NdlTag)
+template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
+BOOST_CONTAINER_FORCEINLINE segduo<FwdIt1, bool> segmented_search_verify
+   (FwdIt1 it, Sent1 last, FwdIt2 s_it, Sent2 s_last, non_segmented_iterator_tag)
 {
    for(;;) {
       if(!(*it == *s_it))
@@ -162,7 +160,7 @@ BOOST_CONTAINER_FORCEINLINE FwdIt1 segmented_search_candidate
 template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
 FwdIt1 segmented_search_dispatch(FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last)
 {
-   typedef typename segmented_iterator_traits<FwdIt2>::is_segmented_iterator ndl_tag_t;
+   typedef typename sent_filter<FwdIt2, Sent2>::seg_t ndl_tag_t;
    typedef dtl::bool_<seg_search_find_value<FwdIt2>::value> find_value_t;
 
    if(BOOST_UNLIKELY(s_first == s_last))

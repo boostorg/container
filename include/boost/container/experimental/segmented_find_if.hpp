@@ -50,11 +50,10 @@ struct seg_use_memchr_find<It, It, seg_test_equal<T> >
       && dtl::is_integral<T>::value;
 };
 
-template <class InpIter, class Sent, class Test, class Tag>
+template <class InpIter, class Sent, class Test>
 BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c<
-   (!Tag::value || is_sentinel<Sent, InpIter>::value) && !seg_use_memchr_find<InpIter, Sent, Test>::value, InpIter>::type
-segmented_find_if_dispatch(InpIter first, Sent last, typename Test::arg_type arg, Test, Tag)
+typename dtl::enable_if_c<!seg_use_memchr_find<InpIter, Sent, Test>::value, InpIter>::type
+segmented_find_if_dispatch(InpIter first, Sent last, typename Test::arg_type arg, Test, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_UNROLL(4)
    for(; first != last; ++first)
@@ -64,10 +63,10 @@ segmented_find_if_dispatch(InpIter first, Sent last, typename Test::arg_type arg
 }
 
 //Leaf to search a value in a range of one-byte integral elements: memchr
-template <class It, class Test, class Tag>
+template <class It, class Test>
 BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c<!Tag::value && seg_use_memchr_find<It, It, Test>::value, It>::type
-segmented_find_if_dispatch(It first, It last, typename Test::arg_type value, Test, Tag)
+typename dtl::enable_if_c<seg_use_memchr_find<It, It, Test>::value, It>::type
+segmented_find_if_dispatch(It first, It last, typename Test::arg_type value, Test, non_segmented_iterator_tag)
 {
    typedef typename seg_use_memchr_find<It, It, Test>::elem_t elem_t;
    //An element is equal to value only if value has an elem_t representation
@@ -124,9 +123,8 @@ template <class InpIter, class Sent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 InpIter segmented_find_if(InpIter first, Sent last, Pred pred)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_find_if_dispatch
-      (first, last, pred, detail_algo::seg_test_pred<Pred>(), typename traits::is_segmented_iterator());
+      (first, last, pred, detail_algo::seg_test_pred<Pred>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

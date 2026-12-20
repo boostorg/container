@@ -33,9 +33,8 @@ BOOST_CONTAINER_FORCEINLINE
 typename boost::container::iterator_traits<InpIter>::difference_type
    segmented_count(InpIter first, Sent last, const T& BOOST_RESTRICT value)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_count_if_dispatch(first, last, value,
-      detail_algo::seg_test_equal<T>(), typename traits::is_segmented_iterator());
+      detail_algo::seg_test_equal<T>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

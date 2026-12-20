@@ -28,11 +28,9 @@ namespace container {
 
 namespace detail_algo {
 
-template <class FwdIt, class Sent, class Test, class T, class Tag>
-typename dtl::enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt>::value, void>::type
-BOOST_CONTAINER_FORCEINLINE
-segmented_replace_if_dispatch(FwdIt first, Sent last, typename Test::arg_type arg, Test, const T& new_val, Tag)
+template <class FwdIt, class Sent, class Test, class T>
+BOOST_CONTAINER_FORCEINLINE void segmented_replace_if_dispatch
+   (FwdIt first, Sent last, typename Test::arg_type arg, Test, const T& new_val, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for(; first != last; ++first)
@@ -76,10 +74,9 @@ template <class FwdIt, class Sent, class Pred, class T>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_replace_if(FwdIt first, Sent last, Pred pred, const T& new_val)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
    const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_if_dispatch
-      (first, last, pred, detail_algo::seg_test_pred<Pred>(), n, typename traits::is_segmented_iterator());
+      (first, last, pred, detail_algo::seg_test_pred<Pred>(), n, typename detail_algo::sent_filter<FwdIt, Sent>::seg_t());
 }
 
 } // namespace container

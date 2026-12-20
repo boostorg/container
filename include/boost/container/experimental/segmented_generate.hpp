@@ -34,9 +34,8 @@ template <class FwdIt, class Sent, class Generator>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_generate(FwdIt first, Sent last, Generator gen)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
    detail_algo::segmented_apply_range
-      (first, last, gen, detail_algo::seg_generate_op<Generator>(), typename traits::is_segmented_iterator());
+      (first, last, gen, detail_algo::seg_generate_op<Generator>(), typename detail_algo::sent_filter<FwdIt, Sent>::seg_t());
 }
 
 } // namespace container

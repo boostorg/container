@@ -28,13 +28,11 @@ namespace container {
 
 namespace detail_algo {
 
-template <class InpIter, class Sent, class Test, class Tag>
+template <class InpIter, class Sent, class Test>
 BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c<
-   !Tag::value || is_sentinel<Sent, InpIter>::value,
-   typename boost::container::iterator_traits<InpIter>::difference_type>::type
-segmented_count_if_dispatch
-   (InpIter first, Sent last, typename Test::arg_type arg, Test, Tag)
+typename boost::container::iterator_traits<InpIter>::difference_type
+   segmented_count_if_dispatch
+   (InpIter first, Sent last, typename Test::arg_type arg, Test, non_segmented_iterator_tag)
 {
    typedef typename boost::container::iterator_traits<InpIter>::difference_type diff_t;
    diff_t n = 0;
@@ -87,9 +85,8 @@ BOOST_CONTAINER_FORCEINLINE
 typename boost::container::iterator_traits<InpIter>::difference_type
    segmented_count_if(InpIter first, Sent last, Pred pred)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_count_if_dispatch(first, last, pred,
-      detail_algo::seg_test_pred<Pred>(), typename traits::is_segmented_iterator());
+      detail_algo::seg_test_pred<Pred>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

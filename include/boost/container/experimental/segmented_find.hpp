@@ -32,9 +32,8 @@ template <class InpIter, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
 InpIter segmented_find(InpIter first, Sent last, const T& BOOST_RESTRICT value)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_find_if_dispatch
-      (first, last, value, detail_algo::seg_test_equal<T>(), typename traits::is_segmented_iterator());
+      (first, last, value, detail_algo::seg_test_equal<T>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

@@ -34,7 +34,7 @@ FwdIt segmented_remove_dispatch(FwdIt first, Sent last, typename Test::arg_type 
 {
    typedef segmented_iterator_traits<FwdIt> traits;
    first = (segmented_find_if_dispatch)
-      (first, last, arg, Test(), typename traits::is_segmented_iterator());
+      (first, last, arg, Test(), typename sent_filter<FwdIt, Sent>::seg_t());
 
    if(first == last)
       return first;

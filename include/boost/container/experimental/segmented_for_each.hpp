@@ -50,9 +50,8 @@ template <class InpIter, class Sent, class F>
 BOOST_CONTAINER_FORCEINLINE
 F segmented_for_each(InpIter first, Sent last, F f)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    detail_algo::segmented_apply_range
-      (first, last, f, detail_algo::seg_for_each_op<F>(), typename traits::is_segmented_iterator());
+      (first, last, f, detail_algo::seg_for_each_op<F>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
    return boost::move(f);
 }
 

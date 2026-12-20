@@ -31,10 +31,9 @@ template <class FwdIt, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
    const typename detail_algo::seg_local_value<T>::type n = new_val;
    detail_algo::segmented_replace_if_dispatch
-      (first, last, old_val, detail_algo::seg_test_equal<T>(), n, typename traits::is_segmented_iterator());
+      (first, last, old_val, detail_algo::seg_test_equal<T>(), n, typename detail_algo::sent_filter<FwdIt, Sent>::seg_t());
 }
 
 } // namespace container

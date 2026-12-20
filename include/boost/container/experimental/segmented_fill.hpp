@@ -34,9 +34,8 @@ template <class FwdIt, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_fill(FwdIt first, Sent last, const T& value)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
    detail_algo::segmented_apply_range
-      (first, last, value, detail_algo::seg_fill_op<T>(), typename traits::is_segmented_iterator());
+      (first, last, value, detail_algo::seg_fill_op<T>(), typename detail_algo::sent_filter<FwdIt, Sent>::seg_t());
 }
 
 } // namespace container

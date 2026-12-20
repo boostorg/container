@@ -28,11 +28,9 @@ namespace container {
 
 namespace detail_algo {
 
-template <class InpIter, class Sent, class Pred, class Tag>
+template <class InpIter, class Sent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c<
-   !Tag::value || is_sentinel<Sent, InpIter>::value, bool>::type
-segmented_none_of_dispatch(InpIter first, Sent last, Pred pred, Tag)
+bool segmented_none_of_dispatch(InpIter first, Sent last, Pred pred, non_segmented_iterator_tag)
 {
    BOOST_CONTAINER_UNROLL(4)
    for(; first != last; ++first)
@@ -82,9 +80,8 @@ template <class InpIter, class Sent, class Pred>
 BOOST_CONTAINER_FORCEINLINE
 bool segmented_none_of(InpIter first, Sent last, Pred pred)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_none_of_dispatch
-      (first, last, pred, typename traits::is_segmented_iterator());
+      (first, last, pred, typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

@@ -56,21 +56,7 @@ segduo<FwdIt, DeepIt> sorted_until_rec
    return segduo<FwdIt, DeepIt>(first, prev);
 }
 
-// (2) Segmented iterator with a heterogeneous sentinel as end.
-//     Cannot locate `last`'s segment, so falls back to a simple linear loop.
-template <class SegIter, class Sent, class Comp, class DeepIt, class Tag>
-BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c< is_sentinel<Sent, SegIter>::value
-                         , segduo<SegIter, DeepIt> >::type
-sorted_until_rec
-   (SegIter first, Sent last, Comp comp,
-    DeepIt prev, const Tag &)
-{
-   return sorted_until_rec
-      (first, last, comp, prev, non_segmented_iterator_tag());
-}
-
-// (3) Segmented iterator with a matching segmented iterator as end.
+// (2) Segmented iterator with a matching segmented iterator as end.
 //     Recursive: decomposes the range and dispatches each sub-range back to
 //     `sorted_until_rec`, so recursive segmentation is exploited at every
 //     level.  `prev` is threaded by value through the segduo return type.
@@ -131,14 +117,13 @@ FwdIt segmented_is_sorted_until(FwdIt first, Sent last, Comp comp)
    if (BOOST_UNLIKELY(first == last))
       return first;
 
-   typedef segmented_iterator_traits<FwdIt>           traits;
    typedef detail_algo::deepest_local_iterator<FwdIt> deep_it_helper;
    typedef typename deep_it_helper::type              deep_it;
 
    deep_it prev = deep_it_helper::get(first);
    return detail_algo::sorted_until_rec
       (++first, last, comp, prev,
-         typename traits::is_segmented_iterator()).first;
+         typename detail_algo::sent_filter<FwdIt, Sent>::seg_t()).first;
 }
 
 //! Returns an iterator to the first element that is less than its predecessor

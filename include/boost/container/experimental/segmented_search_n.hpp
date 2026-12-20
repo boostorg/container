@@ -254,13 +254,12 @@ search_n_not_found(FwdIt end, Sent) { return end; }
 // the real-sentinel (top-level) cases with one body. The only behavioral
 // difference -- the initial value of "match_start" -- is folded into the
 // search_n_init_match_start helper above.
-template <class LocalIter, class Sent, class Size, class T, class Tag>
+template <class LocalIter, class Sent, class Size, class T>
 BOOST_CONTAINER_FORCEINLINE
-typename dtl::enable_if_c<!Tag::value || is_sentinel<Sent, LocalIter>::value,
-                          segtrio<bool, Size, LocalIter> >::type
-search_n_scan_segment
+segtrio<bool, Size, LocalIter> search_n_scan_segment
    (LocalIter lcur, Sent lend,
-    Size consecutive, Size count, const T& BOOST_RESTRICT value, Tag)
+    Size consecutive, Size count, const T& BOOST_RESTRICT value,
+    const non_segmented_iterator_tag &)
 {
    typedef segtrio<bool, Size, LocalIter> result_t;
 
@@ -463,8 +462,7 @@ template <class FwdIt, class Sent, class Size, class T>
 inline FwdIt segmented_search_n
    (FwdIt first, Sent last, Size count, const T& BOOST_RESTRICT value)
 {
-   typedef segmented_iterator_traits<FwdIt> traits;
-   typedef typename traits::is_segmented_iterator              is_seg_t;
+   typedef typename detail_algo::sent_filter<FwdIt, Sent>::seg_t is_seg_t;
 
    if (BOOST_UNLIKELY(count <= 0))
       return first;
