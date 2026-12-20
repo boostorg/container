@@ -29,6 +29,8 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
+#include <boost/move/detail/nsec_clock.hpp>   //nsec_clock
+#include <boost/cstdint.hpp>
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -206,7 +208,7 @@ const bool spin_multicore_holder<Dummy>::value = spin_num_cores() != 1u;
 //!
 //! 1. The busy steps: the first quarter do no operation, for a lock that is
 //!    about to be released, and the rest do a CPU pause (BOOST_CONTAINER_SMT_PAUSE).
-//! 2. The yield steps (yield_steps of them): each gives the processor to
+//! 2. The yield steps, for yield_nsec nanoseconds: each gives the processor to
 //!    another thread that is ready to run.
 //! 3. The sleep steps: each sleeps for the shortest time the system gives.
 //!
@@ -216,10 +218,13 @@ const bool spin_multicore_holder<Dummy>::value = spin_num_cores() != 1u;
 //! To spin for a short time before blocking on an operating system object,
 //! call busy_yield() instead of yield(): it does only the busy steps.
 //!
-//! The steps are counted, and no clock is read. A spin_wait that yields for a
-//! measured time (for example one system tick) keeps the processor busy for
-//! all that time when no other thread is ready to run, as a yield then returns
-//! at once.
+//! No clock is read in the busy steps. The yield steps end after a time, not
+//! after a number of steps, because the time of a yield depends on the processor,
+//! the system and the virtualization. The clock is read once every
+//! yield_clock_steps yield steps. A sleep step waits for the next timer
+//! interrupt (usually 15.6 ms on Windows) and no other thread wakes the sleeping
+//! thread. If the lock is given back within the yield steps, as is usual when
+//! many threads take it, the thread does not sleep.
 class spin_wait
 {
    public:
@@ -227,17 +232,22 @@ class spin_wait
    //! The number of busy steps of a default constructed spin_wait
    static const unsigned int nop_pause_limit = 32u;
 
-   //! The number of yield steps after the busy steps
-   static const unsigned int yield_steps = 16u;
+   //! The time of the yield steps, in nanoseconds. With a short time (16
+   //! yields take about 7 us) the waiters of a contended lock often sleep,
+   //! and on Windows each sleep delays them about 15 ms.
+   static const boost::uint32_t yield_nsec = 1000000u;
+
+   //! The clock is read once every yield_clock_steps yield steps
+   static const unsigned int yield_clock_steps = 32u;
 
    spin_wait()
-      : m_k(0u), m_busy_limit(nop_pause_limit)
+      : m_k(0u), m_busy_limit(nop_pause_limit), m_sleep(false), m_yield_start(0u)
    {}
 
    //! Constructs a spin_wait with busy_lim busy steps. The first quarter
    //! of them do no operation, the rest do a CPU pause.
    explicit spin_wait(unsigned int busy_lim)
-      : m_k(0u), m_busy_limit(busy_lim)
+      : m_k(0u), m_busy_limit(busy_lim), m_sleep(false), m_yield_start(0u)
    {}
 
    //! Returns the number of steps done since the construction or the last reset()
@@ -277,8 +287,16 @@ class spin_wait
       else if(m_k < m_busy_limit){
          BOOST_CONTAINER_SMT_PAUSE
       }
-      //Yield steps
-      else if((m_k - m_busy_limit) < yield_steps){
+      //Yield steps: the first one reads the start time, and then the clock
+      //is read once every yield_clock_steps steps
+      else if(!m_sleep){
+         const unsigned int yields = m_k - m_busy_limit;
+         if(!yields){
+            m_yield_start = boost::move_detail::nsec_clock();
+         }
+         else if(!(yields % yield_clock_steps)){
+            m_sleep = (boost::move_detail::nsec_clock() - m_yield_start) >= yield_nsec;
+         }
          spin_thread_yield();
       }
       //Sleep steps
@@ -293,7 +311,10 @@ class spin_wait
 
    //! Starts again with the busy steps
    void reset()
-   {  m_k = 0u;  }
+   {
+      m_k = 0u;
+      m_sleep = false;
+   }
 
    private:
 
@@ -307,6 +328,8 @@ class spin_wait
 
    unsigned int m_k;
    unsigned int m_busy_limit;
+   bool m_sleep;
+   boost::uint64_t m_yield_start;
 };
 
 }  //namespace dtl {
