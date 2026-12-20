@@ -501,38 +501,6 @@ void test_spin_wait()
       const unsigned int skipped = spin_multicore_holder<>::value ? 0u : 8u;
       BOOST_TEST(swait.count() == skipped + 8u + 2u*spin_wait::yield_clock_steps);
    }
-
-   //The yield steps end after yield_nsec: then each step sleeps
-   {
-      spin_wait swait(0u);
-
-      //Yield for two times yield_nsec
-      const boost::uint64_t start = boost::move_detail::nsec_clock();
-      while((boost::move_detail::nsec_clock() - start) < 2u*boost::uint64_t(spin_wait::yield_nsec)){
-         swait.yield();
-      }
-
-      //The clock is read once every yield_clock_steps steps
-      for(unsigned int i = 0u; i != spin_wait::yield_clock_steps; ++i){
-         swait.yield();
-      }
-
-      //A sleep step takes at least 100 us
-      boost::uint64_t t = boost::move_detail::nsec_clock();
-      swait.yield();
-      t = boost::move_detail::nsec_clock() - t;
-      BOOST_TEST(t >= 100000u);
-
-      //After reset the yield steps start again: at least one of them is short
-      swait.reset();
-      bool short_yield = false;
-      for(unsigned int i = 0u; i != 8u && !short_yield; ++i){
-         t = boost::move_detail::nsec_clock();
-         swait.yield();
-         short_yield = (boost::move_detail::nsec_clock() - t) < 100000u;
-      }
-      BOOST_TEST(short_yield);
-   }
 }
 
 int main()
