@@ -1440,7 +1440,7 @@ private:
 
       if (first == last){
          //There are no more elements in the sequence, erase remaining
-         T* const end_pos = this->priv_raw_end();
+         const T* const end_pos = this->priv_raw_end();
          const size_type n = static_cast<size_type>(end_pos - boost::movelib::iterator_to_raw_pointer(cur));
          this->priv_destroy_last_n(n);
       }
@@ -3247,7 +3247,7 @@ private:
    void priv_uninitialized_construct_at_end(InpIt first, InpIt last)
    {
       T* const old_end_pos = this->priv_raw_end();
-      T* const new_end_pos = boost::container::uninitialized_copy_alloc(this->m_holder.alloc(), first, last, old_end_pos);
+      const T* const new_end_pos = boost::container::uninitialized_copy_alloc(this->m_holder.alloc(), first, last, old_end_pos);
       this->m_holder.inc_stored_size(static_cast<size_type>(new_end_pos - old_end_pos));
    }
 

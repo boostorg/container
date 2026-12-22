@@ -102,9 +102,9 @@ struct scoped_array_deallocator
    {  m_ptr = pointer(); }
 
    private:
-   pointer     m_ptr;
-   Allocator&  m_alloc;
-   std::size_t m_length;
+   pointer           m_ptr;
+   Allocator&        m_alloc;
+   const std::size_t m_length;
 };
 
 template <class Allocator>

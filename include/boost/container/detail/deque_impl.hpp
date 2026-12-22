@@ -614,7 +614,7 @@ class scoped_deque_nodes_deallocator
    scoped_deque_nodes_deallocator &operator=(const scoped_deque_nodes_deallocator &);
 
    DequeBase &m_d;
-   ptr_alloc_ptr m_first;
+   const ptr_alloc_ptr m_first;
    ptr_alloc_ptr m_last;
 };
 

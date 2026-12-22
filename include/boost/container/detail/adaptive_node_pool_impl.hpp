@@ -889,7 +889,7 @@ class private_adaptive_node_pool_impl_common
          return;
 
       node_ptr unlinked = node_ptr();     //Blocks out of the tree, linked through the left pointer
-      block_info_t *prev_block = 0;       //Block of the previous node
+      const block_info_t *prev_block = 0; //Block of the previous node
 
       const free_nodes_iterator ite(nodes.end());
       for(free_nodes_iterator itf(nodes.begin()); itf != ite; ){

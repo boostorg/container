@@ -1662,7 +1662,8 @@ class slist
 
    bool priv_try_shrink(size_type new_size, const_iterator &last_pos)
    {
-      typename Icont::iterator end_n(this->icont().end()), cur(this->icont().before_begin()), cur_next;
+      const typename Icont::iterator end_n(this->icont().end());
+      typename Icont::iterator cur(this->icont().before_begin()), cur_next;
       while (++(cur_next = cur) != end_n && new_size > 0){
          --new_size;
          cur = cur_next;

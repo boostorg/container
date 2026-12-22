@@ -2196,7 +2196,7 @@ class basic_dlmalloc
       }
 
    // Return segment holding given address
-   msegmentptr segment_holding(char* addr) BOOST_NOEXCEPT
+   msegmentptr segment_holding(const char* addr) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
       msegmentptr sp = &m->seg;
@@ -2816,7 +2816,7 @@ class basic_dlmalloc
    void do_check_treebin(bindex_t i) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
-      tbinptr* tb = treebin_at(m, i);
+      const tbinptr* tb = treebin_at(m, i);
       tchunkptr t = *tb;
       int empty = (m->treemap & (1U << i)) == 0;
       if (t == 0)
@@ -4223,7 +4223,7 @@ class basic_dlmalloc
       size_type unfreed = 0;
       if (!preaction(m)) {
          void** a;
-         void** fence = &(array[nelem]);
+         void* const* const fence = &(array[nelem]);
          for (a = array; a != fence; ++a) {
             void* mem = *a;
             if (BOOST_LIKELY(mem != 0)) {

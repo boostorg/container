@@ -1154,7 +1154,7 @@ class nest
    class priv_restore_capacity_guard
    {
       nest *m_p;
-      block_base_pointer m_pbb_prev;
+      const block_base_pointer m_pbb_prev;
 
       public:
       priv_restore_capacity_guard(nest &n, block_base_pointer pbb_prev)
@@ -2272,7 +2272,7 @@ class nest
       BOOST_ASSERT(mask == full);
       BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
          (void)mask;
-         T* const data_end = data + N;
+         const T* const data_end = data + N;
 
          BOOST_CONTAINER_UNROLL(4)
          for (; data != data_end; ++data) {

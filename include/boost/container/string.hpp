@@ -3495,7 +3495,7 @@ class basic_string
       const bool was_short = this->priv_repr_data(old_start, old_size, old_storage);
       const size_type new_size = old_size - n1 + n;
       const size_type tail     = old_size - pos - n1;
-      CharT * const old_buf    = boost::movelib::to_raw_pointer(old_start);
+      const CharT * const old_buf = boost::movelib::to_raw_pointer(old_start);
       //Grow from min_storage, so that the next operations also have free capacity
       size_type new_storage = this->next_storage
          (size_type(min_storage - 1u - old_size), old_size, old_storage, this->priv_max_storage());

@@ -327,7 +327,7 @@ class spin_wait
    }
 
    unsigned int m_k;
-   unsigned int m_busy_limit;
+   const unsigned int m_busy_limit;
    bool m_sleep;
    boost::uint64_t m_yield_start;
 };
