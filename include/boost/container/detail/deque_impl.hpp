@@ -1542,7 +1542,8 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
 
    inline ~deque_impl() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      this->prot_destroy_range(this->prot_start(), this->prot_finish());
+      //Frees each node just after its elements are destroyed. The base class frees the rest.
+      this->clear();
    }
 
    deque_impl& operator= (BOOST_COPY_ASSIGN_REF(deque_impl) x)
@@ -2219,9 +2220,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       if (!this->empty()) {
          const iterator start = this->prot_start();
          const iterator finish = this->prot_finish();
-         this->prot_destroy_range(start, finish);
-         //The node of start stays allocated
-         this->prot_deallocate_nodes_if_not_reservable(start.get_node() + 1, finish.get_node() + 1);
+         this->prot_destroy_range_and_free_nodes(start, finish);
          this->prot_reset_finish_to_start();
       }
    }
@@ -2317,8 +2316,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       if(n) {  //A deque without elements might have no map
          const iterator old_finish = this->prot_finish();
          const iterator new_finish = old_finish - difference_type(n);
-         this->prot_destroy_range(new_finish, old_finish);
-         this->prot_deallocate_nodes_if_not_reservable(new_finish.get_node() + 1, old_finish.get_node() + 1);
+         this->prot_destroy_range_and_free_nodes(new_finish, old_finish);
          this->prot_dec_finish(n);
       }
    }
@@ -2381,6 +2379,26 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
                this->prot_destroy_range(start.get_cur(), finish.get_cur());
          }
       }
+   }
+
+   //Destroys [start, finish) and frees (if not reservable) the nodes after the node
+   //of start, up to the node of finish. Each node is freed just after its elements are
+   //destroyed: a second pass would load again the data that the allocator reads.
+   void prot_destroy_range_and_free_nodes(iterator start, iterator finish) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      const index_pointer start_node  = start.get_node();
+      const index_pointer finish_node = finish.get_node();
+      if (start_node != finish_node) {
+         for (index_pointer node = start_node + 1; node < finish_node; ++node) {
+            this->prot_destroy_range(*node, *node + get_block_ssize());
+            this->prot_deallocate_node_if_not_reservable(*node);
+         }
+         this->prot_destroy_range(start.get_cur(), start.get_last());
+         this->prot_destroy_range(finish.get_first(), finish.get_cur());
+         this->prot_deallocate_node_if_not_reservable(finish.get_first());
+      }
+      else
+         this->prot_destroy_range(start.get_cur(), finish.get_cur());
    }
 
    void prot_destroy_range(pointer p, pointer p2)
