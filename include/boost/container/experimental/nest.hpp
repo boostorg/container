@@ -1543,7 +1543,7 @@ class nest
       //Saturated, so that nothing wraps or is truncated: the byte counts at
       //SIZE_MAX and the result at the maximum of size_type, which can be
       //narrower than std::size_t
-      allocator_type val_al(al());
+      const allocator_type val_al(al());
       const std::size_t
          smax  = (std::size_t)-1,
          bm    = (std::size_t)block_alloc_traits::max_size(al()),
@@ -1606,7 +1606,7 @@ class nest
       //available list.
       block_base_pointer pbb = blist.header()->prev_available;
       while((capacity() - n >= N) && pbb != blist.header() && pbb->mask == 0) {
-         block_pointer pb = static_cast_block_pointer(pbb);
+         const block_pointer pb = static_cast_block_pointer(pbb);
          pbb = pbb->prev_available;
          blist.unlink_available(pb);
          priv_delete_block(pb);
@@ -1859,8 +1859,8 @@ class nest
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator pos)
    {
-      block_base_pointer pbb = pos.pbb;
-      int n = pos.n;
+      const block_base_pointer pbb = pos.pbb;
+      const int n = pos.n;
       ++pos;
       priv_erase_impl(pbb, n);
       return iterator(pos.pbb, pos.n);
@@ -1883,7 +1883,7 @@ class nest
    iterator erase(const_iterator first, const_iterator last)
    {
       {
-         block_base_pointer pbb_first = first.pbb;
+         const block_base_pointer pbb_first = first.pbb;
          while(first != last) {
             first = erase(first);
             if(first.pbb != pbb_first) break;
@@ -2002,7 +2002,7 @@ class nest
       BOOST_ASSERT(priv_alloc() == x.priv_alloc());
       block_base_pointer pbb = x.blist.header()->next;
       while(pbb != x.blist.header()) {
-         block_pointer pb = static_cast_block_pointer(pbb);
+         const block_pointer pb = static_cast_block_pointer(pbb);
          pbb = pbb->next;
          if(pb->mask != full) {
             x.blist.unlink_available(pb);
@@ -2030,13 +2030,13 @@ class nest
    template<class BinaryPredicate>
    size_type unique(BinaryPredicate pred)
    {
-      size_type s = size_;
+      const size_type s = size_;
       const_iterator first = cbegin();
-      const_iterator last  = cend();
+      const const_iterator last  = cend();
       while(first != last) {
          const_iterator next_it = first;
          ++next_it;
-         nest_detail::unique_pred_adaptor<T, BinaryPredicate> adaptor(
+         const nest_detail::unique_pred_adaptor<T, BinaryPredicate> adaptor(
             dtl::addressof(*first), pred);
          first = erase(next_it,
             nest_detail::find_if_not(next_it, last, adaptor));
@@ -2093,8 +2093,8 @@ class nest
       block_base_pointer pbb = blist.next;
       while(pbb != blist.header()) {
          block_pointer pb = static_cast_block_pointer(pbb);
-         const T* raw_data = boost::movelib::to_raw_pointer(pb->data());
-         const T* raw_p = boost::movelib::to_raw_pointer(p);
+         const T* const raw_data = boost::movelib::to_raw_pointer(pb->data());
+         const T* const raw_p = boost::movelib::to_raw_pointer(p);
          if(!less_cmp(raw_p, raw_data) &&
              less_cmp(raw_p, raw_data + N)) {
             int const n = (int)(p - pb->data());
@@ -2176,7 +2176,7 @@ class nest
 
    block_pointer priv_create_new_available_block()
    {
-      block_pointer pb = block_alloc_traits::allocate(al(), 1);
+      const block_pointer pb = block_alloc_traits::allocate(al(), 1);
       ::new(boost::movelib::to_raw_pointer(pb), boost_container_new_t()) block_type();
       pb->mask = 0;
       priv_allocate_block_data(pb, dtl::bool_<store_data_in_block>());
@@ -2195,7 +2195,7 @@ class nest
    BOOST_CONTAINER_FORCEINLINE block_pointer priv_retrieve_available_block(int& n)
    {
       if(BOOST_LIKELY(blist.next_available != blist.header())){
-         block_pointer pb = static_cast_block_pointer(blist.next_available);
+         const block_pointer pb = static_cast_block_pointer(blist.next_available);
          n = dtl::unchecked_countr_one(pb->mask);
          return pb;
       }
@@ -2258,7 +2258,7 @@ class nest
       BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
          BOOST_CONTAINER_UNROLL(4)
          do {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             block_alloc_traits::destroy(al(), data + n);
             m &= m - 1;
          } while(m);
@@ -2467,7 +2467,7 @@ class nest
    {
       for(;;) {
          BOOST_ASSERT(pb->mask == 0);
-         T* p = boost::movelib::to_raw_pointer(pb->data());
+         T* const p = boost::movelib::to_raw_pointer(pb->data());
          int i = 0;
          BOOST_CONTAINER_TRY {
             for(;;) {
@@ -2685,7 +2685,7 @@ class nest
          pbb = pbb->next;
          mask_type m = pb->mask;
          while(m) {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             buf.push_back_move(pb->data()[n]);
             m &= m - 1;
          }
@@ -2700,7 +2700,7 @@ class nest
          pbb = pbb->next;
          mask_type m = pb->mask;
          while(m) {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             pb->data()[n] = boost::move(*buf.begin());
             buf.erase_front();
             m &= m - 1;
@@ -2712,10 +2712,10 @@ class nest
    bool priv_proxy_sort(Compare comp)
    {
       if(size_ > 1) {
-         void* raw = ::operator new(size_ * sizeof(sort_proxy), std::nothrow);
+         void* const raw = ::operator new(size_ * sizeof(sort_proxy), std::nothrow);
          if(!raw) return false;
-         nest_detail::raw_memory_holder holder(raw);
-         sort_proxy* proxies = static_cast<sort_proxy*>(raw);
+         const nest_detail::raw_memory_holder holder(raw);
+         sort_proxy* const proxies = static_cast<sort_proxy*>(raw);
 
          size_type i = 0;
          block_base_pointer pbb = blist.next;
@@ -2724,7 +2724,7 @@ class nest
             pbb = pbb->next;
             mask_type m = pb->mask;
             while(m) {
-               int n = nest_detail::first_in_mask(m);
+               const int n = nest_detail::first_in_mask(m);
                proxies[i].p = boost::movelib::to_raw_pointer(pb->data() + n);
                proxies[i].n = i;
                ++i;
@@ -2732,7 +2732,7 @@ class nest
             }
          }
 
-         nest_detail::sort_proxy_comparator<T, Compare> proxy_comp(comp);
+         const nest_detail::sort_proxy_comparator<T, Compare> proxy_comp(comp);
          std::sort(proxies, proxies + size_, proxy_comp);
 
          // Rearrange elements according to sorted proxy order
@@ -2741,7 +2741,7 @@ class nest
                T x = boost::move(*(proxies[i].p));
                size_type j = i;
                do {
-                  size_type k = proxies[j].n;
+                  const size_type k = proxies[j].n;
                   *(proxies[j].p) = boost::move(*proxies[k].p);
                   proxies[j].n = j;
                   j = k;
@@ -2777,9 +2777,9 @@ class nest
 
       if(size_ > 1) {
          std::size_t nblocks = (std::size_t)((size_ + N - 1) / N);
-         void* raw = ::operator new(nblocks * sizeof(T*));
-         nest_detail::raw_memory_holder holder(raw);
-         T** ptrs = static_cast<T**>(raw);
+         void* const raw = ::operator new(nblocks * sizeof(T*));
+         const nest_detail::raw_memory_holder holder(raw);
+         T** const ptrs = static_cast<T**>(raw);
 
          T** ptrs_end = ptrs;
          priv_compact(compact_data_track(ptrs_end));
@@ -2802,7 +2802,7 @@ class nest
    {
       block_base_pointer pbbx = blist.next;
       while(pbbx != blist.header()) {
-         block_pointer pbx = static_cast_block_pointer(pbbx);
+         const block_pointer pbx = static_cast_block_pointer(pbbx);
          block_base_pointer pbby = pbbx->next;
          if(pbx->mask != full) {
             do {
@@ -2820,7 +2820,7 @@ class nest
                   return;
                }
                else {
-                  block_pointer pby = static_cast_block_pointer(pbby);
+                  const block_pointer pby = static_cast_block_pointer(pbby);
                   priv_compact_pair(pbx, pby);
                   if(pby->mask == 0) {
                      pbby = pby->next;
@@ -2884,7 +2884,7 @@ class nest
    template<class Predicate>
    size_type priv_erase_if(Predicate pred)
    {
-      size_type s = size_;
+      const size_type s = size_;
       block_base_pointer pbb = blist.next;
       while(pbb != blist.header()) {
          block_pointer pb = static_cast_block_pointer(pbb);
@@ -2895,7 +2895,7 @@ class nest
          mask_type m = pb->mask;
          BOOST_CONTAINER_UNROLL(4)
          do {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             if(pred(pb->data()[n])) priv_erase_impl(pb, n);
             m &= m - 1;
          } while(m);
@@ -3005,7 +3005,7 @@ std::pair< nest_iterator<ValuePointer, StoreDataInBlock, Prefetch>, F >
 
       BOOST_CONTAINER_UNROLL(4)
       while(m) {
-         int n = nest_detail::first_in_mask(m);
+         const int n = nest_detail::first_in_mask(m);
          if (!f(pd[n]))
             return result_type(iter_t(pbb, n), f);
          m &= m - 1;
@@ -3032,7 +3032,7 @@ F for_each
 {
    typedef typename boost::intrusive::pointer_traits<ValuePointer>::element_type
       element_t;
-   nest_detail::for_each_adaptor<F, element_t> adaptor(f);
+   const nest_detail::for_each_adaptor<F, element_t> adaptor(f);
    (void)boost::container::for_each_while(first, last, adaptor);
    return f;
 }
@@ -3045,7 +3045,7 @@ F for_each
 template<class T, class Allocator, class Options, class F>
 F for_each(nest<T, Allocator, Options>& x, F f)
 {
-   nest_detail::for_each_adaptor<F, T> adaptor(f);
+   const nest_detail::for_each_adaptor<F, T> adaptor(f);
    (void)boost::container::for_each_while(x.begin(), x.end(), adaptor);
    return f;
 }
@@ -3058,7 +3058,7 @@ F for_each(nest<T, Allocator, Options>& x, F f)
 template<class T, class Allocator, class Options, class F>
 F for_each(const nest<T, Allocator, Options>& x, F f)
 {
-   nest_detail::for_each_adaptor<F, const T> adaptor(f);
+   const nest_detail::for_each_adaptor<F, const T> adaptor(f);
    (void)boost::container::for_each_while(x.begin(), x.end(), adaptor);
    return f;
 }
@@ -3074,7 +3074,7 @@ std::pair<typename nest<T, Allocator, Options>::iterator, F>
    for_each_while(nest<T, Allocator, Options>& x, F f)
 {
    typedef typename nest<T, Allocator, Options>::iterator iter_t;
-   nest_detail::ref_predicate_adaptor<F, T> adaptor(f);
+   const nest_detail::ref_predicate_adaptor<F, T> adaptor(f);
    iter_t const it = boost::container::for_each_while(
       x.begin(), x.end(), adaptor).first;
    return std::pair<iter_t, F>(it, f);
@@ -3093,7 +3093,7 @@ std::pair<typename nest<T, Allocator, Options>::const_iterator, F>
    for_each_while(const nest<T, Allocator, Options>& x, F f)
 {
    typedef typename nest<T, Allocator, Options>::const_iterator citer_t;
-   nest_detail::ref_predicate_adaptor<F, const T> adaptor(f);
+   const nest_detail::ref_predicate_adaptor<F, const T> adaptor(f);
    citer_t const it = boost::container::for_each_while(
       x.begin(), x.end(), adaptor).first;
    return std::pair<citer_t, F>(it, f);
