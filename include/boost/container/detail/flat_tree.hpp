@@ -1182,7 +1182,7 @@ class flat_tree
    void insert_equal_range(InIt first, InIt last)
    {
       if (first != last) {
-         const dtl::bool_<is_contiguous_container<container_type>::value> contiguous_tag;
+         dtl::bool_<is_contiguous_container<container_type>::value> contiguous_tag;
          container_type &seq = this->m_data.m_seq;
          const size_type old_sz = seq.size();
          BOOST_CONTAINER_TRY{

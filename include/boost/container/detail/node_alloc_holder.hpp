@@ -352,14 +352,14 @@ struct node_alloc_holder
 
    inline void copy_assign_alloc(const node_alloc_holder &x)
    {
-      const dtl::bool_<allocator_traits_type::propagate_on_container_copy_assignment::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_copy_assignment::value> flag;
       dtl::assign_alloc( static_cast<NodeAlloc &>(*this)
                        , static_cast<const NodeAlloc &>(x), flag);
    }
 
    inline void move_assign_alloc( node_alloc_holder &x)
    {
-      const dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc( static_cast<NodeAlloc &>(*this)
                      , static_cast<NodeAlloc &>(x), flag);
    }
@@ -494,7 +494,7 @@ struct node_alloc_holder
    void swap(node_alloc_holder &x)
    {
       this->icont().swap(x.icont());
-      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->node_alloc(), x.node_alloc(), flag);
    }
 

@@ -1550,7 +1550,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       if (BOOST_LIKELY(&x != this)){
          const allocator_type &this_alloc     = this->alloc();
          const allocator_type &x_alloc  = x.alloc();
-         const dtl::bool_<allocator_traits_type::
+         dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
          if(flag && this_alloc != x_alloc){
             this->clear();
@@ -1573,7 +1573,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         const dtl::bool_<can_steal_resources_alloc> flag;
+         dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -2210,7 +2210,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
                    allocator_traits_type::is_always_equal::value ||
                    this->alloc() == x.alloc());
       this->swap_members(x);
-      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->alloc(), x.alloc(), flag);
    }
 
@@ -2285,7 +2285,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       this->clear();
       this->prot_clear_map();
       //Move allocator if needed
-      const dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(this->alloc(), x.alloc(), flag);
       //Nothrow swap
       this->swap_members(x);

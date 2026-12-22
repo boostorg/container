@@ -527,7 +527,7 @@ struct allocator_traits
       const bool value = boost::container::dtl::
          has_member_function_callable_with_allocate
             <Allocator, const size_type, const const_void_pointer>::value;
-      const dtl::bool_<value> flag;
+      dtl::bool_<value> flag;
       return allocator_traits::priv_allocate(flag, a, n, p);
    }
 
@@ -542,7 +542,7 @@ struct allocator_traits
       const bool value = boost::container::dtl::
          has_member_function_callable_with_destroy
             <Allocator, const destroy_pointer>::value;
-      const dtl::bool_<value> flag;
+      dtl::bool_<value> flag;
       allocator_traits::priv_destroy(flag, a, p);
    }
 
@@ -552,7 +552,7 @@ struct allocator_traits
    inline static size_type max_size(const Allocator &a) BOOST_NOEXCEPT_OR_NOTHROW
    {
       const bool value = dtl::has_member_function_callable_with_max_size<const Allocator>::value;
-      const dtl::bool_<value> flag;
+      dtl::bool_<value> flag;
       return allocator_traits::priv_max_size(flag, a);
    }
 
@@ -566,7 +566,7 @@ struct allocator_traits
    {
       const bool value = dtl::has_member_function_callable_with_select_on_container_copy_construction
          <const Allocator>::value;
-      const dtl::bool_<value> flag;
+      dtl::bool_<value> flag;
       return allocator_traits::priv_select_on_container_copy_construction(flag, a);
    }
 
@@ -600,7 +600,7 @@ struct allocator_traits
             < dtl::is_not_std_allocator<Allocator>
             , boost::container::dtl::has_member_function_callable_with_construct<Allocator, T*>
             >::value;
-      const dtl::bool_<value> flag;
+      dtl::bool_<value> flag;
       allocator_traits::priv_construct_default_init(flag, a, p);
    }
 
@@ -617,7 +617,7 @@ struct allocator_traits
             , boost::container::dtl::has_member_function_callable_with_construct
                   < Allocator, T*, Args... >
             >::value;
-         const dtl::bool_<value> flag;
+         dtl::bool_<value> flag;
          allocator_traits::priv_construct(flag, a, p, ::boost::forward<Args>(args)...);
       }
    #endif
@@ -639,7 +639,7 @@ struct allocator_traits
    //! <code>false</code>.
    inline static bool storage_is_unpropagable(const Allocator &a, pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      const dtl::bool_<is_partially_propagable::value> flag;
+      dtl::bool_<is_partially_propagable::value> flag;
       return allocator_traits::priv_storage_is_unpropagable(flag, a, p);
    }
 
@@ -647,7 +647,7 @@ struct allocator_traits
    //! <code>a == b</code>.
    inline static bool equal(const Allocator &a, const Allocator &b) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      const dtl::bool_<is_always_equal::value> flag;
+      dtl::bool_<is_always_equal::value> flag;
       return allocator_traits::priv_equal(flag, a, b);
    }
 

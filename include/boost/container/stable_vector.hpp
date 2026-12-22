@@ -885,7 +885,7 @@ class stable_vector
       if (BOOST_LIKELY(this != &x)) {
          const node_allocator_type &this_alloc     = this->priv_node_alloc();
          const node_allocator_type &x_alloc  = x.priv_node_alloc();
-         const dtl::bool_<allocator_traits_type::
+         dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
          if(flag && this_alloc != x_alloc){
             this->clear();
@@ -922,7 +922,7 @@ class stable_vector
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         const dtl::bool_<can_steal_resources_alloc> flag;
+         dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -2162,7 +2162,7 @@ class stable_vector
                    allocator_traits_type::is_always_equal::value ||
                    this->get_stored_allocator() == x.get_stored_allocator());
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->priv_node_alloc(), x.priv_node_alloc(), flag);
       //vector's allocator is swapped here
       this->index.swap(x.index);
@@ -2337,7 +2337,7 @@ class stable_vector
       this->clear();
       this->priv_clear_pool();
       //Move allocator if needed
-      const dtl::bool_<allocator_traits_type::
+      dtl::bool_<allocator_traits_type::
                  propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(this->priv_node_alloc(), x.priv_node_alloc(), flag);
 

@@ -971,7 +971,7 @@ class devector
          const bool can_steal_resources_alloc
             = allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         const dtl::bool_<can_steal_resources_alloc> flag;
+         dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       BOOST_ASSERT(invariants_ok());
@@ -2451,7 +2451,7 @@ class devector
       this->deallocate_buffer();
 
       //Move allocator if needed
-      const dtl::bool_<allocator_traits_type::
+      dtl::bool_<allocator_traits_type::
          propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
       this->priv_steal(x);

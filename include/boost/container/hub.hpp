@@ -1705,7 +1705,7 @@ public:
    //! <b>Complexity</b>: Linear in the number of active blocks in *this.
    iterator get_iterator(const_pointer p) noexcept
    {   
-      std::less<const T*> const less;
+      std::less<const T*> less;
       for(auto pbb = blist.next; pbb != blist.header(); pbb = pbb-> next) {
          auto pb = static_cast_block_pointer(pbb);
          if(!less(boost::movelib::to_raw_pointer(p), boost::movelib::to_raw_pointer(pb->data())) &&

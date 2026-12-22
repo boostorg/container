@@ -2965,7 +2965,7 @@ private:
    {
       allocator_type &this_alloc     = this->m_holder.alloc();
       const allocator_type &x_alloc  = x.m_holder.alloc();
-      const dtl::bool_<allocator_traits_type::
+      dtl::bool_<allocator_traits_type::
          propagate_on_container_copy_assignment::value> flag;
       this->priv_prepare_storage_for_assign(flag, x_alloc, default_storage, default_capacity);
       dtl::assign_alloc(this_alloc, x_alloc, flag);
@@ -2990,7 +2990,7 @@ private:
       //Just swap internals
       this->m_holder.swap_resources(x.m_holder);
       //And now swap the allocator
-      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->m_holder.alloc(), x.m_holder.alloc(), flag);
    }
 
