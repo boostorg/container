@@ -1594,27 +1594,50 @@ public:
    //! <b>Requires</b>: get_allocator() == x.get_allocator() and
    //!   std::addressof(x) != this.
    //!
-   //! <b>Complexity</b>: Linear in the number of blocks of x plus the number of
-   //!   blocks of *this.
+   //! <b>Complexity</b>: Linear.
    void splice(hub& x)
    {
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(al() == x.al());
-      for(auto pbb = x.blist.header()->next; pbb != x.blist.header(); ) {
-         auto pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         if(pb->mask != full) {
-            x.blist.unlink_available(pb);
-            blist.link_available_at_front(pb);
-         }
-         x.blist.unlink(pb);
-         blist.link_at_back(pb);
-         --x.num_blocks;
-         ++num_blocks;
-         auto s = dtl::popcount(pb->mask);
-         x.size_ -= (size_type)s;
-         size_ += (size_type)s;
+      if(x.empty())
+         return;
+
+      //The partially full blocks are the first ones of the available list of x. The
+      //reserved blocks come after them and stay in x.
+      auto const hdr = blist.header();
+      auto const x_hdr = x.blist.header();
+      size_type partial = 0, partial_size = 0;
+      auto last = x_hdr;
+      for(auto pbb = x.blist.next_available;
+            pbb != x_hdr && pbb->mask != 0; pbb = pbb->next_available) {
+         ++partial;
+         partial_size += (size_type)dtl::popcount(pbb->mask);
+         last = pbb;
       }
+
+      //Move the partially full blocks to the front of the available list
+      if(partial) {
+         auto const first = x.blist.next_available;
+         x.blist.next_available = last->next_available;
+         x.blist.next_available->prev_available = x_hdr;
+         last->next_available = blist.next_available;
+         last->next_available->prev_available = last;
+         first->prev_available = hdr;
+         blist.next_available = first;
+      }
+
+      //Move the main list of x, which is not empty, to the back of the main list
+      x.blist.next->prev = blist.prev;
+      blist.prev->next = x.blist.next;
+      x.blist.prev->next = hdr;
+      blist.prev = x.blist.prev;
+      x.blist.next = x.blist.prev = x_hdr;
+
+      size_type const moved = partial + (x.size_ - partial_size)/(size_type)N;
+      num_blocks += moved;
+      x.num_blocks -= moved;
+      size_ += x.size_;
+      x.size_ = 0;
    }
 
    //! <b>Effects</b>: Equivalent to splice(x).

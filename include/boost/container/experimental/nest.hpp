@@ -457,7 +457,8 @@ struct block_base
    //    last:  [ partial ... partial | empty ... empty ]. This lets
    //    `trim_capacity` walk the list backwards from `prev_available`
    //    and stop at the first non-empty block, making it linear on the
-   //    number of reserved blocks rather than on the whole list.
+   //    number of reserved blocks rather than on the whole list. For the
+   //    same reason `splice` walks it forward only on the partial blocks.
    //
    //    Insertion-order policy that preserves the partition:
    //      * empty blocks (freshly allocated, or just drained by an
@@ -1992,7 +1993,7 @@ class nest
    //!
    //! <b>Requires</b>: get_allocator() == x.get_allocator().
    //!
-   //! <b>Complexity</b>: Linear in x.size().
+   //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Iterators, references and pointers to the elements of x stay valid and refer
    //!   to the elements of *this. The past-the-end iterators of both containers stay valid.
@@ -2000,22 +2001,44 @@ class nest
    {
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(priv_alloc() == x.priv_alloc());
-      block_base_pointer pbb = x.blist.header()->next;
-      while(pbb != x.blist.header()) {
-         const block_pointer pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         if(pb->mask != full) {
-            x.blist.unlink_available(pb);
-            blist.link_available_at_front(pb);
-         }
-         x.blist.unlink(pb);
-         blist.link_at_back(pb);
-         --x.num_blocks;
-         ++num_blocks;
-         size_type const s = (size_type)dtl::popcount(pb->mask);
-         x.size_ -= (size_type)s;
-         size_ += (size_type)s;
+      if(x.empty()) return;
+
+      //The partially full blocks are the first ones of the available list of x. The
+      //reserved blocks come after them and stay in x.
+      block_base_pointer const hdr = blist.header();
+      block_base_pointer const x_hdr = x.blist.header();
+      size_type partial = 0, partial_size = 0;
+      block_base_pointer last = x_hdr;
+      for(block_base_pointer pbb = x.blist.next_available;
+            pbb != x_hdr && pbb->mask != 0; pbb = pbb->next_available) {
+         ++partial;
+         partial_size += (size_type)dtl::popcount(pbb->mask);
+         last = pbb;
       }
+
+      //Move the partially full blocks to the front of the available list
+      if(partial) {
+         block_base_pointer const first = x.blist.next_available;
+         x.blist.next_available = last->next_available;
+         x.blist.next_available->prev_available = x_hdr;
+         last->next_available = blist.next_available;
+         last->next_available->prev_available = last;
+         first->prev_available = hdr;
+         blist.next_available = first;
+      }
+
+      //Move the main list of x, which is not empty, to the back of the main list
+      x.blist.next->prev = blist.prev;
+      blist.prev->next = x.blist.next;
+      x.blist.prev->next = hdr;
+      blist.prev = x.blist.prev;
+      x.blist.next = x.blist.prev = x_hdr;
+
+      size_type const moved = partial + (x.size_ - partial_size)/(size_type)N;
+      num_blocks += moved;
+      x.num_blocks -= moved;
+      size_ += x.size_;
+      x.size_ = 0;
    }
 
    //! <b>Effects</b>: Transfers all elements from x into *this.
