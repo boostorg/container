@@ -352,14 +352,14 @@ struct node_alloc_holder
 
    inline void copy_assign_alloc(const node_alloc_holder &x)
    {
-      dtl::bool_<allocator_traits_type::propagate_on_container_copy_assignment::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_copy_assignment::value> flag;
       dtl::assign_alloc( static_cast<NodeAlloc &>(*this)
                        , static_cast<const NodeAlloc &>(x), flag);
    }
 
    inline void move_assign_alloc( node_alloc_holder &x)
    {
-      dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc( static_cast<NodeAlloc &>(*this)
                      , static_cast<NodeAlloc &>(x), flag);
    }
@@ -444,7 +444,7 @@ struct node_alloc_holder
    template<class ...Args>
    NodePtr create_node(Args &&...args)
    {
-      NodePtr p = this->allocate_one();
+      const NodePtr p = this->allocate_one();
       NodeAlloc &nalloc = this->node_alloc();
       Deallocator node_deallocator(p, nalloc);
       ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t())
@@ -476,7 +476,7 @@ struct node_alloc_holder
    template<class It>
    NodePtr create_node_from_it(const It &it)
    {
-      NodePtr p = this->allocate_one();
+      const NodePtr p = this->allocate_one();
       NodeAlloc &nalloc = this->node_alloc();
       Deallocator node_deallocator(p, nalloc);
       ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t())
@@ -494,7 +494,7 @@ struct node_alloc_holder
    void swap(node_alloc_holder &x)
    {
       this->icont().swap(x.icont());
-      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->node_alloc(), x.node_alloc(), flag);
    }
 
@@ -514,7 +514,7 @@ struct node_alloc_holder
          NodeAlloc &nalloc = this->node_alloc();
          node_allocator_version_traits_type::allocate_individual(nalloc, n, chain);
          multialloc_iterator_t itbeg  = chain.begin();
-         multialloc_iterator_t itlast = chain.last();
+         const multialloc_iterator_t itlast = chain.last();
          chain.clear();
 
          BOOST_CONTAINER_TRY{
@@ -552,7 +552,7 @@ struct node_alloc_holder
    void clear(version_2)
    {
       typename NodeAlloc::multiallocation_chain chain;
-      allocator_node_destroyer_and_chain_builder<NodeAlloc> builder(this->node_alloc(), chain);
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> builder(this->node_alloc(), chain);
       this->icont().clear_and_dispose(builder);
       if(!chain.empty())
          this->node_alloc().deallocate_individual(chain);
@@ -565,7 +565,7 @@ struct node_alloc_holder
    {
       NodeAlloc & nalloc = this->node_alloc();
       typename NodeAlloc::multiallocation_chain chain;
-      allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
       icont_iterator ret_it = this->icont().erase_and_dispose(first, last, chain_builder);
       nalloc.deallocate_individual(chain);
       return ret_it;
@@ -579,7 +579,7 @@ struct node_alloc_holder
    {
       NodeAlloc & nalloc = this->node_alloc();
       typename NodeAlloc::multiallocation_chain chain;
-      allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
       icont_iterator ret_it = this->icont().erase_after_and_dispose(before_first, last, chain_builder);
       nalloc.deallocate_individual(chain);
       return ret_it;

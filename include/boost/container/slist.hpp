@@ -399,7 +399,7 @@ class slist
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -444,7 +444,7 @@ class slist
       #endif
       )
    {
-      iterator end_n(this->end());
+      const iterator end_n(this->end());
       iterator prev(this->before_begin());
       iterator node(this->begin());
       while (node != end_n && first != last){
@@ -751,7 +751,7 @@ class slist
    template <class... Args>
    iterator emplace_after(const_iterator prev, BOOST_FWD_REF(Args)... args)
    {
-      NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
+      const NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
       return iterator(this->icont().insert_after(prev.get(), *pnode));
    }
 
@@ -926,7 +926,7 @@ class slist
       )
    {
       //Optimized allocation and construction
-      insertion_functor func(this->icont(), prev.get());
+      const insertion_functor func(this->icont(), prev.get());
       const_iterator old_next(prev);
       ++old_next;
       typename Icont::iterator ret;
@@ -1416,7 +1416,7 @@ class slist
    //! <b>Complexity</b>: Linear to n plus linear to the elements before p.
    iterator insert(const_iterator p, size_type n, const value_type& x)
    {
-      const_iterator prev(this->previous(p));
+      const const_iterator prev(this->previous(p));
       this->insert_after(prev, n, x);
       return ++iterator(prev.get());
    }
@@ -1436,7 +1436,7 @@ class slist
    template <class InIter>
    iterator insert(const_iterator p, InIter first, InIter last)
    {
-      const_iterator prev(this->previous(p));
+      const const_iterator prev(this->previous(p));
       this->insert_after(prev, first, last);
       return ++iterator(prev.get());
    }

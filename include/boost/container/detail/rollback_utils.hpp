@@ -285,7 +285,7 @@ struct scoped_destructor_range
    ~scoped_destructor_range()
    {
       while(m_p != m_e){
-         value_type *raw_ptr = boost::movelib::to_raw_pointer(m_p);
+         value_type *const raw_ptr = boost::movelib::to_raw_pointer(m_p);
          AllocTraits::destroy(m_a, raw_ptr);
          ++m_p;
       }

@@ -322,8 +322,8 @@ inline F memmove_n(I f, std::size_t n, F r) BOOST_NOEXCEPT_OR_NOTHROW
    typedef typename boost::container::iter_value<I>::type value_type;
    typedef typename boost::container::iterator_traits<F>::difference_type r_difference_type;
    if(BOOST_LIKELY(n != 0)){
-      void *dst = boost::movelib::iterator_to_raw_pointer(r);
-      const void *src = boost::movelib::iterator_to_raw_pointer(f);
+      void *const dst = boost::movelib::iterator_to_raw_pointer(r);
+      const void *const src = boost::movelib::iterator_to_raw_pointer(f);
       BOOST_ASSERT(dst && src);
       std::memmove(dst, src, sizeof(value_type)*n);
       r += static_cast<r_difference_type>(n);
@@ -340,8 +340,8 @@ inline I memmove_n_source(I f, std::size_t n, F r) BOOST_NOEXCEPT_OR_NOTHROW
    if(BOOST_LIKELY(n != 0)){
       typedef typename boost::container::iter_value<I>::type value_type;
       typedef typename boost::container::iterator_traits<I>::difference_type i_difference_type;
-      void *dst = boost::movelib::iterator_to_raw_pointer(r);
-      const void *src = boost::movelib::iterator_to_raw_pointer(f);
+      void *const dst = boost::movelib::iterator_to_raw_pointer(r);
+      const void *const src = boost::movelib::iterator_to_raw_pointer(f);
       BOOST_ASSERT(dst && src);
       std::memmove(dst, src, sizeof(value_type)*n);
       f += static_cast<i_difference_type>(n);
@@ -359,8 +359,8 @@ inline I memmove_n_source_dest(I f, std::size_t n, F &r) BOOST_NOEXCEPT_OR_NOTHR
    typedef typename boost::container::iterator_traits<F>::difference_type f_difference_type;
 
    if(BOOST_LIKELY(n != 0)){
-      void *dst = boost::movelib::iterator_to_raw_pointer(r);
-      const void *src = boost::movelib::iterator_to_raw_pointer(f);
+      void *const dst = boost::movelib::iterator_to_raw_pointer(r);
+      const void *const src = boost::movelib::iterator_to_raw_pointer(f);
       BOOST_ASSERT(dst && src);
       std::memmove(dst, src, sizeof(value_type)*n);
       f += i_difference_type(n);
@@ -383,8 +383,8 @@ inline void memmove_backward_n(I &l, std::size_t n, F &r) BOOST_NOEXCEPT_OR_NOTH
    if(BOOST_LIKELY(n != 0)){
       l -= i_difference_type(n);
       r -= f_difference_type(n);
-      void *dst = boost::movelib::iterator_to_raw_pointer(r);
-      const void *src = boost::movelib::iterator_to_raw_pointer(l);
+      void *const dst = boost::movelib::iterator_to_raw_pointer(r);
+      const void *const src = boost::movelib::iterator_to_raw_pointer(l);
       BOOST_ASSERT(dst && src);
       std::memmove(dst, src, sizeof(value_type)*n);
    }

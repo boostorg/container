@@ -377,7 +377,7 @@ class basic_string_base
 
    inline short_t * construct_short()
    {
-      short_t *ps = ::new(&this->members_.m_repr, boost_container_new_t()) short_t;
+      short_t *const ps = ::new(&this->members_.m_repr, boost_container_new_t()) short_t;
       ps->h.is_short = 1;
       return ps;
    }
@@ -399,7 +399,7 @@ class basic_string_base
 
    inline long_t * construct_long()
    {
-      long_t *pl = ::new(&this->members_.m_repr, boost_container_new_t()) long_t;
+      long_t *const pl = ::new(&this->members_.m_repr, boost_container_new_t()) long_t;
       //is_short flag is written in the constructor
       return pl;
    }
@@ -502,7 +502,7 @@ class basic_string_base
          if(n >= InternalBufferChars){
             size_type new_storage = n + 1u;
             pointer reuse = 0;
-            pointer p = this->allocation_command(allocate_new, n, new_storage, reuse);
+            const pointer p = this->allocation_command(allocate_new, n, new_storage, reuse);
             BOOST_ASSERT(this->is_short());
             this->construct_long();
             this->priv_long_addr(p);
@@ -633,12 +633,12 @@ class basic_string_base
    {
       if(this->is_short()){
          if(other.is_short()){
-            repr_t tmp(this->members_.m_repr);
+            const repr_t tmp(this->members_.m_repr);
             this->members_.m_repr = other.members_.m_repr;
             other.members_.m_repr = tmp;
          }
          else{
-            short_t short_backup(*this->members_.pshort_repr());
+            const short_t short_backup(*this->members_.pshort_repr());
             this->members_.pshort_repr()->~short_t();
             ::new(this->members_.plong_repr(), boost_container_new_t()) long_t(*other.members_.plong_repr());
             other.members_.plong_repr()->~long_t();
@@ -647,7 +647,7 @@ class basic_string_base
       }
       else{
          if(other.is_short()){
-            short_t short_backup(*other.members_.pshort_repr());
+            const short_t short_backup(*other.members_.pshort_repr());
             other.members_.pshort_repr()->~short_t();
             ::new(other.members_.plong_repr(), boost_container_new_t()) long_t(*this->members_.plong_repr());
             this->members_.plong_repr()->~long_t();
@@ -1076,9 +1076,9 @@ class basic_string
    basic_string& operator=(BOOST_COPY_ASSIGN_REF(basic_string) x)
    {
       if (BOOST_LIKELY(this != &x)) {
-         allocator_type &this_alloc     = this->alloc();
+         const allocator_type &this_alloc     = this->alloc();
          const allocator_type &x_alloc  = x.alloc();
-         dtl::bool_<allocator_traits_type::
+         const dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
          if(flag && this_alloc != x_alloc){
             if(!this->is_short()){
@@ -1115,7 +1115,7 @@ class basic_string
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -1416,8 +1416,8 @@ class basic_string
          //Check if we should pass from dynamically allocated buffer
          //to the internal storage
          if(long_size < InternalBufferChars){
-            pointer   long_addr    = this->priv_long_addr();
-            size_type long_storage = this->priv_long_storage();
+            const pointer   long_addr    = this->priv_long_addr();
+            const size_type long_storage = this->priv_long_storage();
             //Shrink from allocated buffer to the internal one, including trailing null
             Traits::copy( boost::movelib::to_raw_pointer(this->priv_short_addr())
                         , boost::movelib::to_raw_pointer(long_addr)
@@ -1822,7 +1822,7 @@ class basic_string
     //! <b>Returns</b>: *this
     basic_string& assign(const CharT* first, const CharT* last)
     {
-       size_type n = static_cast<size_type>(last - first);
+       const size_type n = static_cast<size_type>(last - first);
        this->reserve(n);
        pointer   addr;
        size_type old_size, storage;
@@ -2123,7 +2123,7 @@ class basic_string
    //!   the other elements being erased. If no such element exists, end() is returned.
    iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      CharT * f = const_cast<CharT*>(boost::movelib::to_raw_pointer(first));
+      CharT * const f = const_cast<CharT*>(boost::movelib::to_raw_pointer(first));
       if (first != last) { // The move includes the terminating null.
          const size_type num_erased = size_type(last - first);
          pointer   addr;
@@ -2415,7 +2415,7 @@ class basic_string
                    allocator_traits_type::is_always_equal::value ||
                    this->alloc() == x.alloc());
       this->base_t::swap_data(x);
-      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->alloc(), x.alloc(), flag);
    }
 
@@ -2517,7 +2517,7 @@ class basic_string
          return pos;
       else {
          const pointer addr = this->priv_addr();
-         pointer finish = addr + difference_type(this->priv_size());
+         const pointer finish = addr + difference_type(this->priv_size());
          const const_iterator result =
             boost::container::search(boost::movelib::to_raw_pointer(addr + difference_type(pos)),
                    boost::movelib::to_raw_pointer(finish),
@@ -2549,7 +2549,7 @@ class basic_string
          return npos;
       else {
          const pointer addr    = this->priv_addr();
-         pointer finish = addr + difference_type(sz);
+         const pointer finish = addr + difference_type(sz);
          const const_iterator result =
             boost::container::find_if(addr + difference_type(pos), finish,
                   boost::container::bind2nd(Eq_traits<Traits>(), c));
@@ -2631,7 +2631,7 @@ class basic_string
          return npos;
       else {
          const const_iterator last = begin() + dtl::min_value(len - 1, pos) + 1;
-         const_reverse_iterator rresult =
+         const const_reverse_iterator rresult =
             boost::container::find_if(const_reverse_iterator(last), rend(),
                   boost::container::bind2nd(Eq_traits<Traits>(), c));
          return rresult != rend() ? size_type((rresult.base() - 1) - begin()) : npos;
@@ -2676,8 +2676,8 @@ class basic_string
          return npos;
       else {
          const pointer addr    = this->priv_addr();
-         pointer finish = addr + difference_type(sz);
-         const_iterator result = boost::container::find_first_of
+         const pointer finish = addr + difference_type(sz);
+         const const_iterator result = boost::container::find_first_of
             (addr + difference_type(pos), finish, s, s + difference_type(n), Eq_traits<Traits>());
          return result != finish ? size_type(result - this->begin()) : npos;
       }
@@ -3040,7 +3040,7 @@ class basic_string
       if (pos1 > this->size() || pos2 > sv.size())
          throw_out_of_range("basic_string::compare out of range position");
       const pointer addr     = this->priv_addr() + pos1;
-      const CharT * str_addr = sv.data() + pos2;
+      const CharT * const str_addr = sv.data() + pos2;
       return this->s_compare(addr, addr + difference_type(dtl::min_value(n1, this->size() - pos1)),
                        str_addr, str_addr + difference_type(dtl::min_value(n2, sv.size() - pos2)));
    }
@@ -3200,7 +3200,7 @@ class basic_string
       Traits::assign(*this->priv_short_addr(), CharT(0));
       this->priv_short_size(0);
       //Move allocator if needed
-      dtl::bool_<allocator_traits_type::
+      const dtl::bool_<allocator_traits_type::
          propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(this->alloc(), x.alloc(), flag);
       //Nothrow swap
@@ -3230,13 +3230,13 @@ class basic_string
       const bool was_short = this->priv_repr_data(addr, old_size, old_storage);
       const bool do_alloc = size_type(old_storage - 1u) < res_arg;
       if (do_alloc){
-         size_type n = res_arg + 1;
+         const size_type n = res_arg + 1;
          //next_storage takes the number of characters to add to the current size
          size_type new_storage = this->next_storage(size_type(res_arg - old_size), old_size, old_storage, this->priv_max_storage());
          pointer reuse = 0;
-         pointer new_start = this->allocation_command(allocate_new, n, new_storage, reuse);
+         const pointer new_start = this->allocation_command(allocate_new, n, new_storage, reuse);
 
-         size_type new_length = priv_uninitialized_copy
+         const size_type new_length = priv_uninitialized_copy
             (addr, addr + difference_type(old_size), new_start);
          this->priv_set_long_buffer(was_short, new_start, new_length, new_storage);
       }
@@ -3618,7 +3618,7 @@ template <class CharT, class Traits, class Allocator, class Options> inline
 {
    typedef basic_string<CharT,Traits,Allocator,Options> str_t;
    typedef typename str_t::reserve_t reserve_t;
-   reserve_t reserve;
+   const reserve_t reserve;
    str_t result(reserve, x.size() + y.size(), x.get_stored_allocator());
    result.append(x);
    result.append(y);
@@ -3700,7 +3700,7 @@ inline bool
 operator==(const CharT* s, const basic_string<CharT,Traits,Allocator,Options>& y) BOOST_NOEXCEPT_OR_NOTHROW
 {
    BOOST_ASSERT(s != 0);
-   typename basic_string<CharT,Traits,Allocator,Options>::size_type n = Traits::length(s);
+   const typename basic_string<CharT,Traits,Allocator,Options>::size_type n = Traits::length(s);
    return n == y.size() && Traits::compare(s, y.data(), n) == 0;
 }
 
@@ -3709,7 +3709,7 @@ inline bool
 operator==(const basic_string<CharT,Traits,Allocator,Options>& x, const CharT* s) BOOST_NOEXCEPT_OR_NOTHROW
 {
    BOOST_ASSERT(s != 0);
-   typename basic_string<CharT,Traits,Allocator,Options>::size_type n = Traits::length(s);
+   const typename basic_string<CharT,Traits,Allocator,Options>::size_type n = Traits::length(s);
    return x.size() == n && Traits::compare(x.data(), s, n) == 0;
 }
 
@@ -3950,12 +3950,12 @@ template <class CharT, class Traits, class Allocator, class Options>
 std::basic_ostream<CharT, Traits>&
 operator<<(std::basic_ostream<CharT, Traits>& os, const basic_string<CharT,Traits,Allocator,Options>& s)
 {
-   typename std::basic_ostream<CharT, Traits>::sentry sentry(os);
+   const typename std::basic_ostream<CharT, Traits>::sentry sentry(os);
    bool ok = false;
 
    if (sentry) {
       ok = true;
-      typename basic_string<CharT,Traits,Allocator,Options>::size_type n = s.size();
+      const typename basic_string<CharT,Traits,Allocator,Options>::size_type n = s.size();
       typename basic_string<CharT,Traits,Allocator,Options>::size_type pad_len = 0;
       const bool left = (os.flags() & std::ios::left) != 0;
       const std::size_t w = static_cast<std::size_t>(os.width(0));
@@ -3985,7 +3985,7 @@ template <class CharT, class Traits, class Allocator, class Options>
 std::basic_istream<CharT, Traits>&
 operator>>(std::basic_istream<CharT, Traits>& is, basic_string<CharT,Traits,Allocator,Options>& s)
 {
-   typename std::basic_istream<CharT, Traits>::sentry sentry(is);
+   const typename std::basic_istream<CharT, Traits>::sentry sentry(is);
 
    if (sentry) {
       std::basic_streambuf<CharT, Traits>* buf = is.rdbuf();
@@ -4039,7 +4039,7 @@ std::basic_istream<CharT, Traits>&
 getline(std::basic_istream<CharT, Traits>& is, basic_string<CharT,Traits,Allocator,Options>& s,CharT delim)
 {
    typename basic_string<CharT,Traits,Allocator,Options>::size_type nread = 0;
-   typename std::basic_istream<CharT, Traits>::sentry sentry(is, true);
+   const typename std::basic_istream<CharT, Traits>::sentry sentry(is, true);
    if (sentry) {
       std::basic_streambuf<CharT, Traits>* buf = is.rdbuf();
       s.clear();
@@ -4090,7 +4090,7 @@ getline(std::basic_istream<CharT, Traits>& is, basic_string<CharT,Traits,Allocat
 template <class T, class Tr, class A, class O, class U>
 inline typename basic_string<T, Tr, A, O>::size_type erase(basic_string<T, Tr, A, O>& c, const U& v)
 {
-   typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
+   const typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
@@ -4101,7 +4101,7 @@ inline typename basic_string<T, Tr, A, O>::size_type erase(basic_string<T, Tr, A
 template <class T, class Tr, class A, class O, class Pred>
 inline typename basic_string<T, Tr, A, O>::size_type erase_if(basic_string<T, Tr, A, O>& c, Pred pred)
 {
-   typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
+   const typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

@@ -253,7 +253,7 @@ class pool_data_t
 
    void deallocate_block(void *p) BOOST_NOEXCEPT
    {
-      slist_node *pv = ::new(p, boost_container_new_t()) slist_node();
+      slist_node *const pv = ::new(p, boost_container_new_t()) slist_node();
       slist_algo::link_after(&free_slist, pv);
    }
 

@@ -367,7 +367,7 @@ class node_handle
    //! <b>Note</b>: Non-standard extensions
    node_pointer release() BOOST_NOEXCEPT
    {
-      node_pointer p(m_ptr);
+      const node_pointer p(m_ptr);
       m_ptr = node_pointer();
       if(p)
          this->destroy_alloc();

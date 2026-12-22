@@ -1002,7 +1002,7 @@ deque(InputIterator, InputIterator, Allocator const&) -> deque<typename iter_val
 template <class T, class A, class O, class U>
 inline typename deque<T, A, O>::size_type erase(deque<T, A, O>& c, const U& v)
 {
-   typename deque<T, A, O>::size_type old_size = c.size();
+   const typename deque<T, A, O>::size_type old_size = c.size();
    c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
@@ -1013,7 +1013,7 @@ inline typename deque<T, A, O>::size_type erase(deque<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename deque<T, A, O>::size_type erase_if(deque<T, A, O>& c, Pred pred)
 {
-   typename deque<T, A, O>::size_type old_size = c.size();
+   const typename deque<T, A, O>::size_type old_size = c.size();
    c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

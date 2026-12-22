@@ -1705,12 +1705,12 @@ public:
    //! <b>Complexity</b>: Linear in the number of active blocks in *this.
    iterator get_iterator(const_pointer p) noexcept
    {   
-      std::less<const T*> less;
+      std::less<const T*> const less;
       for(auto pbb = blist.next; pbb != blist.header(); pbb = pbb-> next) {
          auto pb = static_cast_block_pointer(pbb);
          if(!less(boost::movelib::to_raw_pointer(p), boost::movelib::to_raw_pointer(pb->data())) &&
                less(boost::movelib::to_raw_pointer(p), boost::movelib::to_raw_pointer(pb->data() + N))) {
-            int n = (int)(p - pb->data());
+            const int n = (int)(p - pb->data());
             BOOST_ASSERT_MSG(
                (pb->mask & ((mask_type)(1) << n)) != 0,
                "p points to an invalid element");
@@ -1798,7 +1798,7 @@ private:
          x.size_ = 0;
       }
       else {
-         reset_on_exit on_exit{x}; (void)on_exit;
+         const reset_on_exit on_exit{x}; (void)on_exit;
          range_insert_impl(x.begin(), x.end(), [this] (T* p, iterator it) {
             block_alloc_traits::construct(al(), p, std::move(*it));
          });
@@ -1825,7 +1825,7 @@ private:
          move_assign(x, std::true_type{});
       }
       else {
-         reset_on_exit on_exit{x}; (void)on_exit;
+         const reset_on_exit on_exit{x}; (void)on_exit;
          range_assign_impl(
             x.begin(), x.end(),
             [this] (T* p, iterator it) 
@@ -1896,7 +1896,7 @@ private:
    BOOST_CONTAINER_FORCEINLINE size_type destroy_all_in_nonempty_block(
       block_pointer pb, std::false_type /* use allocator destroy */) noexcept
    {
-      size_type s = (size_type)dtl::popcount(pb->mask);
+      const size_type s = (size_type)dtl::popcount(pb->mask);
       auto      mask = pb->mask;
       auto      pd = boost::movelib::to_raw_pointer(pb->data());
       BOOST_CONTAINER_UNROLL(4)
@@ -2069,7 +2069,7 @@ private:
    {
       for(;;) {
          BOOST_ASSERT(pb->mask == 0);
-         T* p = boost::movelib::to_raw_pointer(pb->data());
+         T* const p = boost::movelib::to_raw_pointer(pb->data());
          int i = 0;
          BOOST_CONTAINER_TRY {
             for(;;) {

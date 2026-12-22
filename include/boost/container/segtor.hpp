@@ -907,7 +907,7 @@ segtor(InputIterator, InputIterator, Allocator const&) ->
 template <class T, class A, class O, class U>
 inline typename segtor<T, A, O>::size_type erase(segtor<T, A, O>& c, const U& v)
 {
-   typename segtor<T, A, O>::size_type old_size = c.size();
+   const typename segtor<T, A, O>::size_type old_size = c.size();
    c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
@@ -918,7 +918,7 @@ inline typename segtor<T, A, O>::size_type erase(segtor<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename segtor<T, A, O>::size_type erase_if(segtor<T, A, O>& c, Pred pred)
 {
-   typename segtor<T, A, O>::size_type old_size = c.size();
+   const typename segtor<T, A, O>::size_type old_size = c.size();
    c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

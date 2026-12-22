@@ -793,9 +793,9 @@ inline typename small_vector_allocator<T, VoidAlloc, Options>::const_pointer
 {
    const vector_type& v = *static_cast<const vector_type*>(static_cast<const void *>(this));
    BOOST_ASSERT((std::size_t(this) % dtl::alignment_of< small_vector_storage_offset<T, allocator_type, Options> >::value) == 0);
-   const char *addr = reinterpret_cast<const char*>(&v);
+   const char *const addr = reinterpret_cast<const char*>(&v);
    typedef typename boost::intrusive::pointer_traits<pointer>::template rebind_pointer<const char>::type const_char_pointer;
-   const_void_pointer vptr = boost::intrusive::pointer_traits<const_char_pointer>::pointer_to(*addr)
+   const const_void_pointer vptr = boost::intrusive::pointer_traits<const_char_pointer>::pointer_to(*addr)
       + get_small_vector_storage_offset<T, allocator_type, Options>();
    return boost::intrusive::pointer_traits<const_pointer>::static_cast_from(vptr);
 }
@@ -806,9 +806,9 @@ inline typename small_vector_allocator<T, VoidAlloc, Options>::pointer
 {
    vector_type& v = *static_cast<vector_type*>(static_cast<void*>(this));
    BOOST_ASSERT((std::size_t(this) % dtl::alignment_of< small_vector_storage_offset<T, allocator_type, Options> >::value) == 0);
-   char* addr = reinterpret_cast<char*>(&v);
+   char* const addr = reinterpret_cast<char*>(&v);
    typedef typename boost::intrusive::pointer_traits<pointer>::template rebind_pointer<char>::type char_pointer;
-   void_pointer vptr = boost::intrusive::pointer_traits<char_pointer>::pointer_to(*addr)
+   const void_pointer vptr = boost::intrusive::pointer_traits<char_pointer>::pointer_to(*addr)
                      + get_small_vector_storage_offset<T, allocator_type, Options>();
    return boost::intrusive::pointer_traits<pointer>::static_cast_from(vptr);
 }
@@ -1389,7 +1389,7 @@ class small_vector
 template <class T, std::size_t N, class A, class O, class U>
 inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, O>& c, const U& v)
 {
-   typename small_vector<T, N, A, O>::size_type old_size = c.size();
+   const typename small_vector<T, N, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
@@ -1400,7 +1400,7 @@ inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, 
 template <class T, std::size_t N, class A, class O, class Pred>
 inline typename small_vector<T, N, A, O>::size_type erase_if(small_vector<T, N, A, O>& c, Pred pred)
 {
-   typename small_vector<T, N, A, O>::size_type old_size = c.size();
+   const typename small_vector<T, N, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

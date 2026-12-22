@@ -732,7 +732,7 @@ class tree
          Icont other_tree(::boost::move(this->icont()));
          //Destroys the nodes that are not reused, also if the comparator
          //assignment or a node assignment throws
-         remaining_nodes_destroyer<AllocHolder> rest_destroyer(*this, other_tree);
+         const remaining_nodes_destroyer<AllocHolder> rest_destroyer(*this, other_tree);
 
          //Now recreate the source tree reusing nodes stored by other_tree
          this->icont().clone_from
@@ -756,7 +756,7 @@ class tree
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -907,7 +907,7 @@ class tree
    std::pair<iterator,bool> insert_unique_check
       (const Comparable& key, insert_commit_data &data)
    {
-      std::pair<iiterator, bool> ret =
+      const std::pair<iiterator, bool> ret =
          this->icont().insert_unique_check(key, KeyNodeCompare(key_comp()), data);
       return std::pair<iterator, bool>(iterator(ret.first), ret.second);
    }
@@ -917,7 +917,7 @@ class tree
       (const_iterator hint, const Comparable& key, insert_commit_data &data)
    {
       BOOST_ASSERT((priv_is_linked)(hint));
-      std::pair<iiterator, bool> ret =
+      const std::pair<iiterator, bool> ret =
          this->icont().insert_unique_check(hint.get(), key, KeyNodeCompare(key_comp()), data);
       return std::pair<iterator, bool>(iterator(ret.first), ret.second);
    }
@@ -942,7 +942,7 @@ class tree
       BOOST_ASSERT((priv_is_linked)(hint));
       insert_commit_data data;
       const typename remove_cvref<K>::type & k = v;  //Support emulated rvalue references
-      std::pair<iterator,bool> ret = this->insert_unique_check(hint, key_of_value_t()(k), data);
+      const std::pair<iterator,bool> ret = this->insert_unique_check(hint, key_of_value_t()(k), data);
       if(!ret.second)
          return ret.first;
       return this->priv_insert_unique_commit_node(AllocHolder::create_node(boost::forward<K>(v)), data);
@@ -977,7 +977,7 @@ class tree
       BOOST_ASSERT((priv_is_linked)(hint));
       insert_commit_data data;
       const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
-      std::pair<iterator,bool> ret = this->insert_unique_check(hint, k0, data);
+      const std::pair<iterator,bool> ret = this->insert_unique_check(hint, k0, data);
       if(!ret.second)
          return ret.first;
       return this->priv_insert_unique_commit_node
@@ -1017,7 +1017,7 @@ class tree
             Icont other_tree(::boost::move(this->icont()));
             //Destroys the nodes that are not reused, also if the comparator
             //assignment or a node assignment throws
-            remaining_nodes_destroyer<AllocHolder> rest_destroyer(*this, other_tree);
+            const remaining_nodes_destroyer<AllocHolder> rest_destroyer(*this, other_tree);
 
             //Now recreate the source tree reusing nodes stored by other_tree
             this->icont().clone_from
@@ -1048,14 +1048,14 @@ class tree
    template<class MovableConvertible>
    void push_back_impl(BOOST_FWD_REF(MovableConvertible) v)
    {
-      NodePtr tmp(AllocHolder::create_node(boost::forward<MovableConvertible>(v)));
+      const NodePtr tmp(AllocHolder::create_node(boost::forward<MovableConvertible>(v)));
       //push_back has no-throw guarantee so avoid any deallocator/destroyer
       this->icont().push_back(*tmp);
    }
 
    std::pair<iterator, bool> emplace_unique_node(NodePtr p)
    {
-      value_type &v = p->get_data();
+      const value_type &v = p->get_data();
       insert_commit_data data;
       scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(p, this->node_alloc());
       std::pair<iterator,bool> ret =
@@ -1073,11 +1073,11 @@ class tree
    iterator emplace_hint_unique_node(const_iterator hint, NodePtr p)
    {
       BOOST_ASSERT((priv_is_linked)(hint));
-      value_type &v = p->get_data();
+      const value_type &v = p->get_data();
       insert_commit_data data;
       //Destroys and deallocates the node if the comparator throws or key is already there
       scoped_node_destroy_deallocator<NodeAlloc> destroy_deallocator(p, this->node_alloc());
-      std::pair<iterator,bool> ret =
+      const std::pair<iterator,bool> ret =
          this->insert_unique_check(hint, key_of_value_t()(v), data);
       if(!ret.second){
          return ret.first;
@@ -1299,8 +1299,8 @@ class tree
 
    size_type erase_unique(const key_type& k)
    {
-      iterator i = this->find(k);
-      size_type ret = static_cast<size_type>(i != this->end());
+      const iterator i = this->find(k);
+      const size_type ret = static_cast<size_type>(i != this->end());
       if (ret)
          this->erase(i);
       return ret;
@@ -1522,14 +1522,14 @@ class tree
    BOOST_CONTAINER_NODISCARD inline
       std::pair<iterator,iterator> equal_range(const key_type& k)
    {
-      std::pair<iiterator, iiterator> ret = this->icont().equal_range(k);
+      const std::pair<iiterator, iiterator> ret = this->icont().equal_range(k);
       return std::pair<iterator,iterator>(iterator(ret.first), iterator(ret.second));
    }
 
    BOOST_CONTAINER_NODISCARD inline
       std::pair<const_iterator, const_iterator> equal_range(const key_type& k) const
    {
-      std::pair<iiterator, iiterator> ret =
+      const std::pair<iiterator, iiterator> ret =
          this->non_const_icont().equal_range(k);
       return std::pair<const_iterator,const_iterator>
          (const_iterator(ret.first), const_iterator(ret.second));
@@ -1540,7 +1540,7 @@ class tree
       typename dtl::enable_if_transparent<key_compare, K, std::pair<iterator,iterator> >::type
          equal_range(const K& k)
    {
-      std::pair<iiterator, iiterator> ret =
+      const std::pair<iiterator, iiterator> ret =
          this->icont().equal_range(k, KeyNodeCompare(key_comp()));
       return std::pair<iterator,iterator>(iterator(ret.first), iterator(ret.second));
    }
@@ -1550,7 +1550,7 @@ class tree
       typename dtl::enable_if_transparent<key_compare, K, std::pair<const_iterator, const_iterator> >::type
          equal_range(const K& k) const
    {
-      std::pair<iiterator, iiterator> ret =
+      const std::pair<iiterator, iiterator> ret =
          this->non_const_icont().equal_range(k, KeyNodeCompare(key_comp()));
       return std::pair<const_iterator,const_iterator>
          (const_iterator(ret.first), const_iterator(ret.second));
@@ -1561,7 +1561,7 @@ class tree
    BOOST_CONTAINER_NODISCARD inline
       std::pair<iterator,iterator> lower_bound_range(const key_type& k)
    {
-      std::pair<iiterator, iiterator> ret =
+      const std::pair<iiterator, iiterator> ret =
          this->icont().lower_bound_range(k);
       return std::pair<iterator,iterator>(iterator(ret.first), iterator(ret.second));
    }
@@ -1569,7 +1569,7 @@ class tree
    BOOST_CONTAINER_NODISCARD inline
       std::pair<const_iterator, const_iterator> lower_bound_range(const key_type& k) const
    {
-      std::pair<iiterator, iiterator> ret =
+      const std::pair<iiterator, iiterator> ret =
          this->non_const_icont().lower_bound_range(k);
       return std::pair<const_iterator,const_iterator>
          (const_iterator(ret.first), const_iterator(ret.second));

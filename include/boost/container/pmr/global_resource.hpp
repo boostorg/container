@@ -186,7 +186,7 @@ BOOST_CONTAINER_NODISCARD inline memory_resource* get_default_resource() BOOST_N
 {
    //Acquire load, pairing with the release side of the exchange in
    //set_default_resource()
-   pmr_globals_dtl::pmr_globals_t &g = pmr_globals_dtl::pmr_globals();
+   const pmr_globals_dtl::pmr_globals_t &g = pmr_globals_dtl::pmr_globals();
    //Never null: seeded at construction, and set_default_resource() puts &ndr
    //in the slot for a null argument. Stated so callers need not re-check, and
    //so a broken invariant is caught in a debug build instead of miscompiled.

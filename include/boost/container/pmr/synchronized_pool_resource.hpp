@@ -163,7 +163,7 @@ inline synchronized_pool_resource::~synchronized_pool_resource() //virtual
 
 inline void synchronized_pool_resource::release() BOOST_NOEXCEPT
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    m_pool_resource.release();
 }
 
@@ -175,13 +175,13 @@ inline pool_options synchronized_pool_resource::options() const BOOST_NOEXCEPT
 
 inline void* synchronized_pool_resource::do_allocate(std::size_t bytes, std::size_t alignment) //virtual
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.do_allocate(bytes, alignment);
 }
 
 inline void synchronized_pool_resource::do_deallocate(void* p, std::size_t bytes, std::size_t alignment) //virtual
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.do_deallocate(p, bytes, alignment);
 }
 
@@ -190,19 +190,19 @@ inline bool synchronized_pool_resource::do_is_equal(const memory_resource& other
 
 inline std::size_t synchronized_pool_resource::pool_count() const
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_count();
 }
 
 inline std::size_t synchronized_pool_resource::pool_index(std::size_t bytes) const
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_index(bytes);
 }
 
 inline std::size_t synchronized_pool_resource::pool_next_blocks_per_chunk(std::size_t pool_idx) const
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_next_blocks_per_chunk(pool_idx);
 }
 
@@ -211,7 +211,7 @@ inline std::size_t synchronized_pool_resource::pool_block(std::size_t pool_idx) 
 
 inline std::size_t synchronized_pool_resource::pool_cached_blocks(std::size_t pool_idx) const
 {
-   dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
+   const dtl::scoped_lock<dtl::spin_mutex> guard(m_mut);
    return m_pool_resource.pool_cached_blocks(pool_idx);
 }
 

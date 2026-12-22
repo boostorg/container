@@ -147,7 +147,7 @@ class block_list_base
 
    void deallocate(void *p, memory_resource &mr) BOOST_NOEXCEPT
    {
-      DerivedFromBlockListHeader *pheader = static_cast<DerivedFromBlockListHeader*>
+      DerivedFromBlockListHeader *const pheader = static_cast<DerivedFromBlockListHeader*>
          (static_cast<void*>((char*)p - header_size));
       list_algo::unlink(pheader);
       priv_deallocate(*pheader, mr);

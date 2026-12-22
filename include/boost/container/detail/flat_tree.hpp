@@ -319,7 +319,7 @@ inline void flat_tree_merge_unique  //has_merge_unique == false
          iterator const first_new = dest.begin() + difference_type(old_sz);
          //We can't assert "is_sorted_and_unique" because the sequence can come from a multiset
          BOOST_ASSERT((is_sorted)(first_new, dest.end(), comp));
-         iterator e = boost::movelib::inplace_set_unique_difference(first_new, dest.end(), dest.begin(), first_new, comp);
+         const iterator e = boost::movelib::inplace_set_unique_difference(first_new, dest.end(), dest.begin(), first_new, comp);
          dest.erase(e, dest.end());
       }
       BOOST_CONTAINER_CATCH(...){
@@ -1153,7 +1153,7 @@ class flat_tree
    void insert_unique_range(InIt first, InIt last)
    {
       container_type &seq = this->m_data.m_seq;
-      value_compare &val_cmp = this->priv_value_comp();
+      const value_compare &val_cmp = this->priv_value_comp();
       const size_type old_sz = seq.size();
       BOOST_CONTAINER_TRY{
          //Step 1: put new elements in the back
@@ -1182,7 +1182,7 @@ class flat_tree
    void insert_equal_range(InIt first, InIt last)
    {
       if (first != last) {
-         dtl::bool_<is_contiguous_container<container_type>::value> contiguous_tag;
+         const dtl::bool_<is_contiguous_container<container_type>::value> contiguous_tag;
          container_type &seq = this->m_data.m_seq;
          const size_type old_sz = seq.size();
          BOOST_CONTAINER_TRY{
@@ -1507,8 +1507,8 @@ class flat_tree
 
    size_type erase_unique(const key_type& k)
    {
-      const_iterator i = static_cast<const flat_tree &>(*this).find(k);
-      size_type ret = static_cast<size_type>(i != this->cend());
+      const const_iterator i = static_cast<const flat_tree &>(*this).find(k);
+      const size_type ret = static_cast<size_type>(i != this->cend());
       if (ret)
          this->erase(i);
       return ret;
@@ -1604,8 +1604,8 @@ class flat_tree
    BOOST_CONTAINER_NODISCARD
       size_type count(const key_type& k) const
    {
-      std::pair<const_iterator, const_iterator> p = this->equal_range(k);
-      size_type n = size_type(p.second - p.first);
+      const std::pair<const_iterator, const_iterator> p = this->equal_range(k);
+      const size_type n = size_type(p.second - p.first);
       return n;
    }
 
@@ -1614,8 +1614,8 @@ class flat_tree
       typename dtl::enable_if_transparent<key_compare, K, size_type>::type
       count(const K& k) const
    {
-      std::pair<const_iterator, const_iterator> p = this->equal_range(k);
-      size_type n = size_type(p.second - p.first);
+      const std::pair<const_iterator, const_iterator> p = this->equal_range(k);
+      const size_type n = size_type(p.second - p.first);
       return n;
    }
 
@@ -2021,7 +2021,7 @@ class flat_tree
       RanIt middle;
 
       while (len) {
-         size_type step = len >> 1;
+         const size_type step = len >> 1;
          middle = first;
          middle += difference_type(step);
 
@@ -2046,7 +2046,7 @@ class flat_tree
       RanIt middle;
 
       while (len) {
-         size_type step = len >> 1;
+         const size_type step = len >> 1;
          middle = first;
          middle += difference_type(step);
 
@@ -2071,7 +2071,7 @@ class flat_tree
       RanIt middle;
 
       while (len) {
-         size_type step = len >> 1;
+         const size_type step = len >> 1;
          middle = first;
          middle += difference_type(step);
 

@@ -655,7 +655,7 @@ struct vector_alloc_holder
       vec_on_type_overflow<size_type, stored_size_type>::throw_length(limit_size, "get_next_capacity, allocator's max size reached");
       prefer_in_recvd_out_size = stored_size_limit_t::clamp(prefer_in_recvd_out_size);
       //Allocate memory 
-      pointer p = this->alloc().allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
+      const pointer p = this->alloc().allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
       //If after allocation prefer_in_recvd_out_size is not representable by stored_size_type, truncate it.
       prefer_in_recvd_out_size = stored_size_limit_t::clamp(prefer_in_recvd_out_size);
       return p;
@@ -2236,7 +2236,7 @@ private:
    {
       BOOST_ASSERT(this->priv_in_range_or_end(p));
       BOOST_ASSERT(!(this->priv_insertion_moves_elements(p, n) && this->priv_is_element_address(dtl::addressof(x))));
-      dtl::insert_n_copies_proxy<allocator_type> proxy(x);
+      const dtl::insert_n_copies_proxy<allocator_type> proxy(x);
       return this->priv_insert_forward_range(vector_iterator_get_ptr(p), n, proxy);
    }
 
@@ -2287,7 +2287,7 @@ private:
       typedef typename iter_size<FwdIt>::type it_size_type;
       const it_size_type sz = boost::container::iterator_udistance(first, last);
       vec_on_type_overflow<it_size_type, size_type>::throw_length(sz, "vector::insert, FwdIt's max length reached");
-      dtl::insert_range_proxy<allocator_type, FwdIt> proxy(first);
+      const dtl::insert_range_proxy<allocator_type, FwdIt> proxy(first);
       return this->priv_insert_forward_range(vector_iterator_get_ptr(pos), static_cast<size_type>(sz), proxy);
    }
    #endif
@@ -2594,7 +2594,7 @@ private:
    {
       size_type const old_size = this->size();
       BOOST_CONTAINER_TRY{
-         iterator pos = this->insert(this->end(), first, last);
+         const iterator pos = this->insert(this->end(), first, last);
          const iterator e = boost::movelib::inplace_set_unique_difference(pos, this->end(), this->begin(), pos, comp);
          this->erase(e, this->end());
       }
@@ -2779,7 +2779,7 @@ private:
       size_type const old_size = this->size();
       T* const pend = pbeg + old_size;
       T* d_first = boost::movelib::to_raw_pointer(new_storage);
-      size_type added = n;
+      const size_type added = n;
       //Merge in new buffer loop
       BOOST_CONTAINER_TRY{
          while(1){
@@ -2965,7 +2965,7 @@ private:
    {
       allocator_type &this_alloc     = this->m_holder.alloc();
       const allocator_type &x_alloc  = x.m_holder.alloc();
-      dtl::bool_<allocator_traits_type::
+      const dtl::bool_<allocator_traits_type::
          propagate_on_container_copy_assignment::value> flag;
       this->priv_prepare_storage_for_assign(flag, x_alloc, default_storage, default_capacity);
       dtl::assign_alloc(this_alloc, x_alloc, flag);
@@ -2990,7 +2990,7 @@ private:
       //Just swap internals
       this->m_holder.swap_resources(x.m_holder);
       //And now swap the allocator
-      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->m_holder.alloc(), x.m_holder.alloc(), flag);
    }
 
@@ -3022,8 +3022,8 @@ private:
          return;
       }
 
-      allocator_type &th_al = this->get_stored_allocator();
-      allocator_type &ot_al = x.get_stored_allocator();
+      const allocator_type &th_al = this->get_stored_allocator();
+      const allocator_type &ot_al = x.get_stored_allocator();
 
       const bool is_this_data_propagable = alloc_holder_t::template is_propagable_from<propagate_alloc>(th_al, this->data(), ot_al);
       const bool is_that_data_propagable = alloc_holder_t::template is_propagable_from<propagate_alloc>(ot_al, x.data(), th_al);
@@ -3692,7 +3692,7 @@ vector(InputIterator, InputIterator, Allocator const&) ->
 template <class T, class A, class O, class U>
 inline typename vector<T, A, O>::size_type erase(vector<T, A, O>& c, const U& v)
 {
-  typename vector<T, A, O>::size_type old_size = c.size();
+  const typename vector<T, A, O>::size_type old_size = c.size();
   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
   return old_size - c.size();
 }
@@ -3703,7 +3703,7 @@ inline typename vector<T, A, O>::size_type erase(vector<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename vector<T, A, O>::size_type erase_if(vector<T, A, O>& c, Pred pred)
 {
-   typename vector<T, A, O>::size_type old_size = c.size();
+   const typename vector<T, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

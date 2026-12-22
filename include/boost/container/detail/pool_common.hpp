@@ -148,49 +148,49 @@ class locked_pool
    //!Allocates a node. Can throw bad_alloc
    void *allocate_node()
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       return Pool::allocate_node();
    }
 
    //!Deallocates the node pointed by ptr. Never throws
    void deallocate_node(void *ptr)
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       Pool::deallocate_node(ptr);
    }
 
    //!Allocates n nodes and adds them to chain. Can throw bad_alloc
    void allocate_nodes(const std::size_t n, multiallocation_chain &chain)
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       Pool::allocate_nodes(n, chain);
    }
 
    //!Deallocates the nodes of chain. Never throws
    void deallocate_nodes(multiallocation_chain &chain)
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       Pool::deallocate_nodes(chain);
    }
 
    //!Deallocates all the free blocks of memory. Never throws
    void deallocate_free_blocks()
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       Pool::deallocate_free_blocks();
    }
 
    //!Deallocates all blocks. Only if Pool has purge_blocks. Never throws
    void purge_blocks()
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       Pool::purge_blocks();
    }
 
    //!Returns the number of free nodes. Never throws
    std::size_t num_free_nodes()
    {
-      scoped_lock<default_mutex> guard(mutex_);
+      const scoped_lock<default_mutex> guard(mutex_);
       return Pool::num_free_nodes();
    }
 

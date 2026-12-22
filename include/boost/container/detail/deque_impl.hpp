@@ -801,7 +801,7 @@ class deque_base
    {
       BOOST_CONSTEXPR_OR_CONST size_type block_size = get_block_size();
       //Even a zero element initialized map+nodes needs at least 1 node (for sentinel finish position)
-      size_type num_nodes = size_type(num_elements / block_size + 1u);
+      const size_type num_nodes = size_type(num_elements / block_size + 1u);
 
       //Allocate at least one extra slot on each used end to avoid inmediate map reallocation on push/front insertions for non-reservable
       const size_type map_size = this->prot_clamp_map_size(dtl::max_value( size_type(InitialMapSize)
@@ -921,7 +921,7 @@ class deque_base
       const ptr_alloc_ptr old_map  = this->members_.m_map;
 
       const size_type additional_nodes = size_type((new_elems - 1u)/get_block_size() + 1u);
-      size_type unused_slots = add_at_front ? size_type(start_node - old_map)
+      const size_type unused_slots = add_at_front ? size_type(start_node - old_map)
                                             : size_type(old_map_size - size_type(next_finish_node - old_map));
 
       const size_type new_active_nodes = additional_nodes + unused_slots + old_active_nodes;
@@ -984,7 +984,7 @@ class deque_base
       const size_type old_map_size = this->members_.m_map_size;
       const ptr_alloc_ptr old_map  = this->members_.m_map;
 
-      size_type unused_slots = add_at_front ? size_type(start_node - old_map)
+      const size_type unused_slots = add_at_front ? size_type(start_node - old_map)
                                             : size_type(old_map_size - 1u - size_type(finish_node - old_map));
       if (additional_nodes > unused_slots){
          const ptr_alloc_ptr next_finish_node = finish_node + 1u;
@@ -1548,9 +1548,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    deque_impl& operator= (BOOST_COPY_ASSIGN_REF(deque_impl) x)
    {
       if (BOOST_LIKELY(&x != this)){
-         allocator_type &this_alloc     = this->alloc();
+         const allocator_type &this_alloc     = this->alloc();
          const allocator_type &x_alloc  = x.alloc();
-         dtl::bool_<allocator_traits_type::
+         const dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
          if(flag && this_alloc != x_alloc){
             this->clear();
@@ -1573,7 +1573,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -1589,7 +1589,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
 
    inline void assign(size_type n, const T& val)
    {
-      dtl::insert_n_copies_proxy<ValAllocator> proxy(val);
+      const dtl::insert_n_copies_proxy<ValAllocator> proxy(val);
       this->priv_assign(n, proxy);
    }
 
@@ -1631,7 +1631,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          boost::container::throw_length_error("deque::assign, FwdIt's max length reached");
       }
       const size_type n = static_cast<size_type>(sz);
-      dtl::insert_range_proxy<ValAllocator, FwdIt> proxy(first);
+      const dtl::insert_range_proxy<ValAllocator, FwdIt> proxy(first);
       this->priv_assign(n, proxy);
    }
    #endif
@@ -2028,7 +2028,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    inline iterator insert(const_iterator pos, size_type n, const value_type& x)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(pos));
-      dtl::insert_n_copies_proxy<ValAllocator> proxy(x);
+      const dtl::insert_n_copies_proxy<ValAllocator> proxy(x);
       return this->priv_insert_aux_impl(pos, n, proxy);
    }
 
@@ -2117,7 +2117,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       }
       const size_type n = static_cast<size_type>(sz);
 
-      dtl::insert_range_proxy<ValAllocator, FwdIt> proxy(first);
+      const dtl::insert_range_proxy<ValAllocator, FwdIt> proxy(first);
       return this->priv_insert_aux_impl(p, n, proxy);
    }
    #endif
@@ -2191,7 +2191,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          BOOST_IF_CONSTEXPR(!is_single_ended)
          if (elems_before < elems_after) {
             const iterator old_start = this->begin();
-            iterator new_start = (segmented_move_backward_n)(first.unconst(), elems_before, last.unconst());
+            const iterator new_start = (segmented_move_backward_n)(first.unconst(), elems_before, last.unconst());
             this->prot_destroy_range(old_start, new_start);
             this->prot_deallocate_nodes_if_not_reservable(old_start.get_node(), new_start.m_node);
             this->members_.inc_start(n);
@@ -2210,7 +2210,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
                    allocator_traits_type::is_always_equal::value ||
                    this->alloc() == x.alloc());
       this->swap_members(x);
-      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->alloc(), x.alloc(), flag);
    }
 
@@ -2285,7 +2285,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       this->clear();
       this->prot_clear_map();
       //Move allocator if needed
-      dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(this->alloc(), x.alloc(), flag);
       //Nothrow swap
       this->swap_members(x);

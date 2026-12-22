@@ -396,7 +396,7 @@ class stable_vector_iterator
    }
 
    inline stable_vector_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  stable_vector_iterator tmp(*this);  ++*this; return stable_vector_iterator(tmp); }
+   {  const stable_vector_iterator tmp(*this);  ++*this; return stable_vector_iterator(tmp); }
 
    inline stable_vector_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -406,7 +406,7 @@ class stable_vector_iterator
    }
 
    inline stable_vector_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  stable_vector_iterator tmp(*this);  --*this; return stable_vector_iterator(tmp);  }
+   {  const stable_vector_iterator tmp(*this);  --*this; return stable_vector_iterator(tmp);  }
 
    BOOST_CONTAINER_NODISCARD inline
       reference operator[](difference_type off) const BOOST_NOEXCEPT_OR_NOTHROW
@@ -883,9 +883,9 @@ class stable_vector
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if (BOOST_LIKELY(this != &x)) {
-         node_allocator_type &this_alloc     = this->priv_node_alloc();
+         const node_allocator_type &this_alloc     = this->priv_node_alloc();
          const node_allocator_type &x_alloc  = x.priv_node_alloc();
-         dtl::bool_<allocator_traits_type::
+         const dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
          if(flag && this_alloc != x_alloc){
             this->clear();
@@ -922,7 +922,7 @@ class stable_vector
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -966,7 +966,7 @@ class stable_vector
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       iterator first1   = this->begin();
-      iterator last1    = this->end();
+      const iterator last1    = this->end();
       for ( ; first1 != last1 && first != last; ++first1, ++first)
          *first1 = *first;
       if (first == last){
@@ -1259,13 +1259,13 @@ class stable_vector
          throw_length_error("stable_vector::reserve max_size() exceeded");
       }
 
-      size_type sz         = this->size();
-      size_type old_capacity = this->capacity();
+      const size_type sz         = this->size();
+      const size_type old_capacity = this->capacity();
       if(n > old_capacity){
          index_traits_type::initialize_end_node(this->index, this->internal_data.end_node, n);
-         const void * old_ptr = &index[0];
+         const void * const old_ptr = &index[0];
          this->index.reserve(n + ExtraPointers);
-         bool realloced = &index[0] != old_ptr;
+         const bool realloced = &index[0] != old_ptr;
          //Fix the pointers for the newly allocated buffer
          if(realloced){
             index_traits_type::fix_up_pointers_from(this->index, this->index.begin());
@@ -1298,9 +1298,9 @@ class stable_vector
          }
          //Otherwise, try to shrink-to-fit the index and readjust pointers if necessary
          else{
-            const void* old_ptr = &index[0];
+            const void* const old_ptr = &index[0];
             this->index.shrink_to_fit();
-            bool realloced = &index[0] != old_ptr;
+            const bool realloced = &index[0] != old_ptr;
             //Fix the pointers for the newly allocated buffer
             if(realloced){
                index_traits_type::fix_up_pointers_from(this->index, this->index.begin());
@@ -1547,7 +1547,7 @@ class stable_vector
    iterator emplace(const_iterator p, Args && ...args)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(p));
-      difference_type pos_n = p - cbegin();
+      const difference_type pos_n = p - cbegin();
       typedef emplace_functor<Args...>         EmplaceFunctor;
       typedef emplace_iterator<value_type, EmplaceFunctor> EmplaceIterator;
       EmplaceFunctor &&ef = EmplaceFunctor(boost::forward<Args>(args)...);
@@ -1833,7 +1833,7 @@ class stable_vector
       const const_iterator cbeg(this->cbegin());
       const size_type d1 = static_cast<size_type>(first - cbeg),
                       d2 = static_cast<size_type>(last  - cbeg);
-      size_type d_dif = d2 - d1;
+      const size_type d_dif = d2 - d1;
       if(d_dif){
          multiallocation_chain holder;
          const index_iterator it1(this->index.begin() + difference_type(d1));
@@ -2108,7 +2108,7 @@ class stable_vector
          return;
       const index_iterator ib = this->index.begin();
       //The node pointers are fixed when the sort ends, also if comp throws
-      fix_up_guard guard(ib, ib + difference_type(n));
+      const fix_up_guard guard(ib, ib + difference_type(n));
       const index_value_compare<Compare> c(comp);
       //Bottom-up merge sort. The merges only compare before they move pointers,
       //so the index is a permutation of the elements when comp throws.
@@ -2162,7 +2162,7 @@ class stable_vector
                    allocator_traits_type::is_always_equal::value ||
                    this->get_stored_allocator() == x.get_stored_allocator());
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
+      const dtl::bool_<allocator_traits_type::propagate_on_container_swap::value> flag;
       dtl::swap_alloc(this->priv_node_alloc(), x.priv_node_alloc(), flag);
       //vector's allocator is swapped here
       this->index.swap(x.index);
@@ -2246,7 +2246,7 @@ class stable_vector
       {
          index_iterator out(in);
          multiallocation_chain erased;
-         erase_if_guard guard(*this, out, in, erased);
+         const erase_if_guard guard(*this, out, in, erased);
          do{
             node_type &n = *node_ptr_traits::static_cast_from(*in);
             this->priv_destroy_node(n);
@@ -2337,7 +2337,7 @@ class stable_vector
       this->clear();
       this->priv_clear_pool();
       //Move allocator if needed
-      dtl::bool_<allocator_traits_type::
+      const dtl::bool_<allocator_traits_type::
                  propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(this->priv_node_alloc(), x.priv_node_alloc(), flag);
 
@@ -2504,7 +2504,7 @@ class stable_vector
       this->index.insert(this->index.end() - difference_type(ExtraPointers), nj, node_base_ptr());
       const index_iterator ib(this->index.begin());
       const index_iterator xb(x.index.begin());
-      merge_guard guard(*this, x, ni, nj, this->index.data() != old_buffer);
+      const merge_guard guard(*this, x, ni, nj, this->index.data() != old_buffer);
       const index_value_compare<Compare> c(comp);
       //Merge from the back: a slot is written only after its element was read
       while(ni && nj){
@@ -2659,7 +2659,7 @@ class stable_vector
             rollback.release();
          }
          //This can't throw as there is room for a new elements in the index
-         index_iterator new_index = this->index.insert(this->index.end() - ExtraPointers, p);
+         const index_iterator new_index = this->index.insert(this->index.end() - ExtraPointers, p);
          index_traits_type::fix_up_pointers_from(this->index, new_index);
       }
       else{
@@ -2745,7 +2745,7 @@ class stable_vector
       this->allocate_individual(n, m);
       holder.splice_after(holder.before_begin(), m, m.before_begin(), m.last(), n);
       this->internal_data.pool_size += n;
-      typename multiallocation_chain::pointer_pair data(holder.extract_data());
+      const typename multiallocation_chain::pointer_pair data(holder.extract_data());
       pool_first_ref = data.first;
       pool_last_ref = data.second;
    }
@@ -2761,7 +2761,7 @@ class stable_vector
                               , internal_data.pool_size);
       holder.push_front(p);
       ++this->internal_data.pool_size;
-      typename multiallocation_chain::pointer_pair ret(holder.extract_data());
+      const typename multiallocation_chain::pointer_pair ret(holder.extract_data());
       pool_first_ref = ret.first;
       pool_last_ref  = ret.second;
    }
@@ -2791,7 +2791,7 @@ class stable_vector
                               , node_ptr_traits::static_cast_from(pool_first_ref)
                               , node_ptr_traits::static_cast_from(pool_last_ref)
                               , internal_data.pool_size);
-      node_ptr ret = holder.pop_front();
+      const node_ptr ret = holder.pop_front();
       --this->internal_data.pool_size;
       if(!internal_data.pool_size){
          pool_first_ref = pool_last_ref = node_ptr();
@@ -2837,7 +2837,7 @@ class stable_vector
    template<class ValueConvertible>
    void priv_build_node_from_convertible(const node_ptr &p, BOOST_FWD_REF(ValueConvertible) value_convertible)
    {
-      node_type *praw = ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t()) node_type;
+      node_type *const praw = ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t()) node_type;
       //On exception the caller's rollback returns the node to the pool
       stable_vector_detail::node_header_guard<node_type> guard(praw);
       //This can throw
@@ -2881,9 +2881,9 @@ class stable_vector
          return false;
       }
 
-      size_type n = this->capacity() - this->size();
-      node_base_ptr &pool_first_ref = *(index_ref.end() - (ExtraPointers-1));
-      node_base_ptr &pool_last_ref  = index_ref.back();
+      const size_type n = this->capacity() - this->size();
+      const node_base_ptr &pool_first_ref = *(index_ref.end() - (ExtraPointers-1));
+      const node_base_ptr &pool_last_ref  = index_ref.back();
       multiallocation_chain holder;
       holder.incorporate_after( holder.before_begin()
                               , node_ptr_traits::static_cast_from(pool_first_ref)

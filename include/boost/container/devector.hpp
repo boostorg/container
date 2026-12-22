@@ -971,7 +971,7 @@ class devector
          const bool can_steal_resources_alloc
             = allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       BOOST_ASSERT(invariants_ok());
@@ -1096,8 +1096,8 @@ class devector
    inline void assign(size_type n, const T& u)
    {
       BOOST_ASSERT(!this->priv_is_element_address(dtl::addressof(u)));
-      cvalue_iterator first(u, n);
-      cvalue_iterator last;
+      const cvalue_iterator first(u, n);
+      const cvalue_iterator last;
       this->assign(first, last);
    }
 
@@ -2286,8 +2286,8 @@ class devector
    iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<T>::value)
    {
-      iterator nc_first = unconst_iterator(first);
-      iterator nc_last  = unconst_iterator(last);
+      const iterator nc_first = unconst_iterator(first);
+      const iterator nc_last  = unconst_iterator(last);
       return erase(nc_first, nc_last);
    }
 
@@ -2314,9 +2314,9 @@ class devector
    {
       if (BOOST_UNLIKELY(first == last))  //An empty range is a no-op
          return first;
-      size_type front_distance = pos_to_index(last);
-      size_type back_distance  = size_type(end() - first);
-      size_type n = boost::container::iterator_udistance(first, last);
+      const size_type front_distance = pos_to_index(last);
+      const size_type back_distance  = size_type(end() - first);
+      const size_type n = boost::container::iterator_udistance(first, last);
 
       if (front_distance < back_distance) {
             // move n to the right
@@ -2451,7 +2451,7 @@ class devector
       this->deallocate_buffer();
 
       //Move allocator if needed
-      dtl::bool_<allocator_traits_type::
+      const dtl::bool_<allocator_traits_type::
          propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
       this->priv_steal(x);
@@ -2790,7 +2790,7 @@ class devector
          // reallocate
          const size_type new_capacity = dtl::next_capacity<growth_factor_type>
             (size_type(this->m_capacity), n, this->max_size());
-         pointer new_buffer = allocate(new_capacity);
+         const pointer new_buffer = allocate(new_capacity);
 
          // guard allocation
          allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
@@ -2855,9 +2855,9 @@ class devector
    template <typename ForwardIterator>
    void allocate_and_copy_range(ForwardIterator first, ForwardIterator last)
    {
-      size_type n = boost::container::iterator_udistance(first, last);
+      const size_type n = boost::container::iterator_udistance(first, last);
 
-      pointer new_buffer = n ? allocate(n) : pointer();
+      const pointer new_buffer = n ? allocate(n) : pointer();
       allocator_type &al = static_cast<allocator_type&>(*this);
       allocation_guard new_buffer_guard(new_buffer, al, n);
       boost::container::uninitialized_copy_alloc(al, first, last, new_buffer);
@@ -2909,13 +2909,13 @@ class devector
 
       dtl::scoped_destructor_n<allocator_type> back_guard(pos, al, 0u);
 
-      iterator capacity_end = this->m_buffer + this->m_capacity;
+      const iterator capacity_end = this->m_buffer + this->m_capacity;
       while (first != last && pos != capacity_end) {
          this->alloc_construct(pos++, *first++);
          back_guard.increment_size(1u);
       }
 
-      pointer destroy_after = dtl::min_value(dtl::max_value(begin(), pos), end());
+      const pointer destroy_after = dtl::min_value(dtl::max_value(begin(), pos), end());
       destroy_elements(destroy_after, end());
 
       front_guard.release();
@@ -2950,7 +2950,7 @@ class devector
 template <class T, class A, class O, class U>
 inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U& v)
 {
-   typename devector<T, A, O>::size_type old_size = c.size();
+   const typename devector<T, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
@@ -2961,7 +2961,7 @@ inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U
 template <class T, class A, class O, class Pred>
 inline typename devector<T, A, O>::size_type erase_if(devector<T, A, O>& c, Pred pred)
 {
-   typename devector<T, A, O>::size_type old_size = c.size();
+   const typename devector<T, A, O>::size_type old_size = c.size();
    c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }

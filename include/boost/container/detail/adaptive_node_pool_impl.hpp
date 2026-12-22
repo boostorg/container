@@ -507,7 +507,7 @@ class private_adaptive_node_pool_impl_common
       {
          BOOST_ASSERT(to_deallocate->free_nodes.size() == m_real_num_node);
          BOOST_ASSERT(0 == to_deallocate->hdr_offset);
-         hdr_offset_holder *hdr_off_holder =
+         hdr_offset_holder *const hdr_off_holder =
             mp_impl->priv_first_subblock_from_block(boost::movelib::to_raw_pointer(to_deallocate), m_num_subblocks, m_real_block_alignment);
          m_chain.push_back(hdr_off_holder);
       }
@@ -616,7 +616,7 @@ class private_adaptive_node_pool_impl_common
 
             for( ; totally_free_blocks > max_free_blocks; --totally_free_blocks){
                BOOST_ASSERT(it->free_nodes.size() == real_num_node);
-               void *addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
+               void *const addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
                --it;
                block_container_traits_t::erase_last(m_block_container);
                chain.push_front(void_pointer(addr));
@@ -629,7 +629,7 @@ class private_adaptive_node_pool_impl_common
             while(totally_free_blocks > max_free_blocks){
                --it;
                if(it->free_nodes.size() == real_num_node){
-                  void *addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
+                  void *const addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
                   it = m_block_container.erase(it);
                   chain.push_front(void_pointer(addr));
                   --totally_free_blocks;
@@ -653,7 +653,7 @@ class private_adaptive_node_pool_impl_common
       //First add all possible nodes to the chain
       const size_type left = target_elem_in_chain - chain.size();
       const size_type add_to_chain = (max_node_in_mem < left) ? max_node_in_mem : left;
-      char *free_mem_address = static_cast<char *>(boost::movelib::to_raw_pointer
+      char *const free_mem_address = static_cast<char *>(boost::movelib::to_raw_pointer
          (chain.incorporate_after(chain.last(), void_pointer(mem_address), real_node_size, add_to_chain)));
       //Now store remaining nodes in the free list
       if(const size_type free = max_node_in_mem - add_to_chain){
@@ -730,7 +730,7 @@ class private_adaptive_node_pool_impl_common
             throw_bad_alloc();
          }
          //First initialize header information on the last subblock
-         char *hdr_addr = mem_address + real_block_alignment*(num_subblocks-1);
+         char *const hdr_addr = mem_address + real_block_alignment*(num_subblocks-1);
          block_info_t &c_info = *new(hdr_addr, boost_container_new_t()) block_info_t();
          //Some structural checks
          BOOST_ASSERT(static_cast<void*>(&static_cast<hdr_offset_holder&>(c_info).hdr_offset) ==
@@ -763,7 +763,7 @@ class private_adaptive_node_pool_impl_common
          free_nodes_t &free_nodes = m_block_container.begin()->free_nodes;
          BOOST_ASSERT(!free_nodes.empty());
          const size_type free_nodes_count = free_nodes.size();
-         void *first_node = boost::movelib::to_raw_pointer(free_nodes.pop_front());
+         void *const first_node = boost::movelib::to_raw_pointer(free_nodes.pop_front());
          if(free_nodes.empty()){
             block_container_traits_t::erase_first(m_block_container);
          }
@@ -775,7 +775,7 @@ class private_adaptive_node_pool_impl_common
          multiallocation_chain chain;
          this->priv_append_from_new_blocks
             (1, chain, max_free_blocks, real_block_alignment, real_node_size, real_num_node, num_subblocks, real_node_align, IsAlignOnly());
-         void *node = boost::movelib::to_raw_pointer(chain.pop_front());
+         void *const node = boost::movelib::to_raw_pointer(chain.pop_front());
          this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
          return node;
       }
@@ -1001,11 +1001,11 @@ class private_adaptive_node_pool_impl_common
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment, AlignOnlyFalse) const
    {
-      hdr_offset_holder *hdr_off_holder =
+      hdr_offset_holder *const hdr_off_holder =
          reinterpret_cast<hdr_offset_holder*>((std::size_t)node & size_type(~(real_block_alignment - 1)));
       BOOST_ASSERT(0 == ((std::size_t)hdr_off_holder & (real_block_alignment - 1)));
       BOOST_ASSERT(0 == (hdr_off_holder->hdr_offset & (real_block_alignment - 1)));
-      block_info_t *block = move_detail::force_ptr<block_info_t *>
+      block_info_t *const block = move_detail::force_ptr<block_info_t *>
          (reinterpret_cast<char*>(hdr_off_holder) + hdr_off_holder->hdr_offset);
       BOOST_ASSERT(block->hdr_offset == 0);
       return block;
@@ -1024,7 +1024,7 @@ class private_adaptive_node_pool_impl_common
    {
       #ifndef NDEBUG
       block_iterator it    = m_block_container.begin();
-      block_iterator itend = m_block_container.end();
+      const block_iterator itend = m_block_container.end();
       size_type n_free_nodes = 0;
       for(; it != itend; ++it){
          //Check for memory leak

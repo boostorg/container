@@ -84,7 +84,7 @@ struct dlmalloc_segment_manager
 
    static void *allocate_aligned(std::size_t nbytes, std::size_t alignment)
    {
-      void *ret = dlmalloc_heap().allocate_aligned(alignment, nbytes);
+      void *const ret = dlmalloc_heap().allocate_aligned(alignment, nbytes);
       if(!ret)
          boost::container::throw_bad_alloc();
       return ret;

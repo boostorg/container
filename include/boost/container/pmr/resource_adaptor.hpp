@@ -183,7 +183,7 @@ class resource_adaptor_imp
    //! <b>Returns</b>: false if p is null, otherwise the value of m_alloc == p->m_alloc.
    virtual bool do_is_equal(const memory_resource& other) const BOOST_NOEXCEPT BOOST_OVERRIDE
    {
-      const resource_adaptor_imp* p = dynamic_cast<const resource_adaptor_imp*>(&other);
+      const resource_adaptor_imp* const p = dynamic_cast<const resource_adaptor_imp*>(&other);
       return p && p->ebo_alloc_t::get() == this->ebo_alloc_t::get();
    }
 

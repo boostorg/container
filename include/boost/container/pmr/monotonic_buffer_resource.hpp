@@ -305,7 +305,7 @@ inline std::size_t monotonic_buffer_resource::next_buffer_size() const BOOST_NOE
 
 inline void *monotonic_buffer_resource::priv_allocate_from_current(std::size_t aligner, std::size_t bytes)
 {
-   char * p = (char*)m_current_buffer + aligner;
+   char * const p = (char*)m_current_buffer + aligner;
    m_current_buffer = p + bytes;
    m_current_buffer_size -= aligner + bytes;
    return p;

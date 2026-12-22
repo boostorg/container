@@ -355,7 +355,7 @@ class list
          const bool can_steal_resources_alloc
             =  allocator_traits_type::propagate_on_container_move_assignment::value
             || allocator_traits_type::is_always_equal::value;
-         dtl::bool_<can_steal_resources_alloc> flag;
+         const dtl::bool_<can_steal_resources_alloc> flag;
          this->priv_move_assign(boost::move(x), flag);
       }
       return *this;
@@ -750,7 +750,7 @@ class list
    iterator emplace(const_iterator position, BOOST_FWD_REF(Args)... args)
    {
       BOOST_ASSERT((priv_is_linked)(position));
-      NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
+      const NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
       return iterator(this->icont().insert(position.get(), *pnode));
    }
 
@@ -920,7 +920,7 @@ class list
    {
       BOOST_ASSERT((priv_is_linked)(position));
       //Optimized allocation and construction
-      insertion_functor func(this->icont(), position.get());
+      const insertion_functor func(this->icont(), position.get());
       typename Icont::iterator ret;
       BOOST_CONTAINER_TRY{
          ret = this->allocate_many_and_construct(first, boost::container::iterator_udistance(first, last), func);
@@ -1479,14 +1479,14 @@ class list
    iterator priv_insert(const_iterator p, const T &x)
    {
       BOOST_ASSERT((priv_is_linked)(p));
-      NodePtr tmp = AllocHolder::create_node(x);
+      const NodePtr tmp = AllocHolder::create_node(x);
       return iterator(this->icont().insert(p.get(), *tmp));
    }
 
    iterator priv_insert(const_iterator p, BOOST_RV_REF(T) x)
    {
       BOOST_ASSERT((priv_is_linked)(p));
-      NodePtr tmp = AllocHolder::create_node(boost::move(x));
+      const NodePtr tmp = AllocHolder::create_node(boost::move(x));
       return iterator(this->icont().insert(p.get(), *tmp));
    }
 

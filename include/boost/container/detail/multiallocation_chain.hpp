@@ -405,7 +405,7 @@ class transform_multiallocation_chain
 
    pointer_pair extract_data()
    {
-      typename MultiallocationChain::pointer_pair data(this->MultiallocationChain::extract_data());
+      const typename MultiallocationChain::pointer_pair data(this->MultiallocationChain::extract_data());
       return pointer_pair(cast(data.first), cast(data.second));
    }
 };

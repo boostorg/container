@@ -317,13 +317,13 @@ class private_node_pool_impl
 
    inline size_type get_real_num_node() const
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       return packer.high1_unpacked();
    }
 
    inline size_type get_real_node_size() const
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       return packer.low_unpacked();
    }
 
@@ -342,10 +342,10 @@ class private_node_pool_impl
    {
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
 
       //Preallocate all needed blocks to fulfill the request
-      size_type cur_nodes = m_freelist.size();
+      const size_type cur_nodes = m_freelist.size();
       if(cur_nodes < n){
          this->priv_alloc_block(((n - cur_nodes) - 1)/nodes_per_block + 1);
       }
@@ -358,8 +358,8 @@ class private_node_pool_impl
       }
 
       //Cache the first node of the allocated range before erasing
-      free_iterator first_node(m_freelist.begin());
-      free_iterator last_node (before_last_new_it);
+      const free_iterator first_node(m_freelist.begin());
+      const free_iterator last_node (before_last_new_it);
 
       //Erase the range. Since we already have the distance, this is O(1)
       m_freelist.erase_after( m_freelist.before_begin()
@@ -402,17 +402,17 @@ class private_node_pool_impl
       //The free node lists caches the last nodeso splicing O(1)
       free_nodes_t backup_list;
 
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
 
-      size_type blocksize = real_node_size*nodes_per_block;
+      const size_type blocksize = real_node_size*nodes_per_block;
 
       while(it != itend){
          //Collect all the nodes from the block pointed by it
          //and push them in the list
          free_nodes_t free_nodes;
-         const void *addr = get_block_from_hook(&*it, blocksize);
+         const void *const addr = get_block_from_hook(&*it, blocksize);
 
          m_freelist.remove_and_dispose_if
             (is_between(addr, blocksize), push_in_list(free_nodes));
@@ -447,10 +447,10 @@ class private_node_pool_impl
    //!already be deallocated. Otherwise, undefined behaviour. Never throws
    void purge_blocks()
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
-      size_type allocated        = packer.high2_unpacked();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type allocated        = packer.high2_unpacked();
 
       //check for memory leaks
       BOOST_ASSERT(allocated == 0); (void)allocated;
@@ -458,7 +458,7 @@ class private_node_pool_impl
 
       //We iterate though the NodeBlock list to free the memory
       while(!m_blocklist.empty()){
-         void *addr = get_block_from_hook(&m_blocklist.front(), blocksize);
+         void *const addr = get_block_from_hook(&m_blocklist.front(), blocksize);
          m_blocklist.pop_front();
          this->segment_manager_deallocate(const_cast<void*>(addr));
       }
@@ -525,7 +525,7 @@ class private_node_pool_impl
       if (m_freelist.empty())
          this->priv_alloc_block(1);
       //We take the first free node
-      list_node_t *n = (list_node_t*)&m_freelist.front();
+      list_node_t *const n = (list_node_t*)&m_freelist.front();
       m_freelist.pop_front();
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
@@ -540,7 +540,7 @@ class private_node_pool_impl
    void priv_dealloc_node(void *pElem)
    {
       //We put the node at the beginning of the free node list
-      list_node_t * to_deallocate = static_cast<list_node_t*>(pElem);
+      list_node_t * const to_deallocate = static_cast<list_node_t*>(pElem);
       m_freelist.push_front(*to_deallocate);
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
@@ -554,10 +554,10 @@ class private_node_pool_impl
    {
       BOOST_ASSERT(num_blocks > 0);
 
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
-      size_type mem_alignment    = list_node_align << packer.load();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type mem_alignment    = list_node_align << packer.load();
 
       const size_type blocksize = real_node_size * nodes_per_block;
 
@@ -566,7 +566,7 @@ class private_node_pool_impl
          //element in the free Node list
          char *pNode = reinterpret_cast<char*>
             (this->segment_manager_allocate_aligned(blocksize + sizeof(list_node_t), mem_alignment));
-         char *pBlock = pNode;
+         char *const pBlock = pNode;
          m_blocklist.push_front(get_block_hook(pBlock, blocksize));
 
          //We initialize all Nodes in Node Block to insert
