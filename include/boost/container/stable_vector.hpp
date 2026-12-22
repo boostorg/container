@@ -396,7 +396,7 @@ class stable_vector_iterator
    }
 
    inline stable_vector_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  const stable_vector_iterator tmp(*this);  ++*this; return stable_vector_iterator(tmp); }
+   {  stable_vector_iterator tmp(*this);  ++*this; return tmp;  }
 
    inline stable_vector_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -406,7 +406,7 @@ class stable_vector_iterator
    }
 
    inline stable_vector_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  const stable_vector_iterator tmp(*this);  --*this; return stable_vector_iterator(tmp);  }
+   {  stable_vector_iterator tmp(*this);  --*this; return tmp;  }
 
    BOOST_CONTAINER_NODISCARD inline
       reference operator[](difference_type off) const BOOST_NOEXCEPT_OR_NOTHROW
