@@ -134,6 +134,99 @@ BOOST_INTRUSIVE_INSTANTIATE_DEFAULT_TYPE_TMPLT(stored_allocator_type)
 
 ///////////////////////////////////////
 //
+//  flat_tree_clear_on_throw
+//
+///////////////////////////////////////
+
+//True if the moves of the elements can throw when the sequence erases or reallocates
+template<class SequenceContainer>
+struct flat_tree_element_moves_can_throw
+{
+   typedef typename SequenceContainer::value_type value_type;
+   BOOST_STATIC_CONSTEXPR bool value = !( dtl::is_nothrow_move_constructible<value_type>::value &&
+                                          dtl::is_nothrow_move_assignable<value_type>::value );
+};
+
+//The elements of stable_vector are in nodes and never move
+template<class T, class Allocator>
+struct flat_tree_element_moves_can_throw< stable_vector<T, Allocator> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+//Clears the sequence in the destructor, unless release() is called.
+template< class SequenceContainer
+        , bool Active = flat_tree_element_moves_can_throw<SequenceContainer>::value>
+class flat_tree_clear_on_throw
+{
+   flat_tree_clear_on_throw(const flat_tree_clear_on_throw &);
+   flat_tree_clear_on_throw &operator=(const flat_tree_clear_on_throw &);
+
+   SequenceContainer *m_seq;
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_clear_on_throw(SequenceContainer &seq) BOOST_NOEXCEPT_OR_NOTHROW
+      : m_seq(&seq)
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
+   {  m_seq = 0;  }
+
+   BOOST_CONTAINER_FORCEINLINE ~flat_tree_clear_on_throw()
+   {  if(m_seq) m_seq->clear();  }
+};
+
+template<class SequenceContainer>
+class flat_tree_clear_on_throw<SequenceContainer, false>
+{
+   flat_tree_clear_on_throw(const flat_tree_clear_on_throw &);
+   flat_tree_clear_on_throw &operator=(const flat_tree_clear_on_throw &);
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_clear_on_throw(SequenceContainer &) BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+};
+
+//Clears the source of a move construction in the destructor, also if there is no exception.
+template<class SequenceContainer, bool Active>
+class flat_tree_clear_on_exit
+{
+   flat_tree_clear_on_exit(const flat_tree_clear_on_exit &);
+   flat_tree_clear_on_exit &operator=(const flat_tree_clear_on_exit &);
+
+   SequenceContainer &m_seq;
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_clear_on_exit(SequenceContainer &seq) BOOST_NOEXCEPT_OR_NOTHROW
+      : m_seq(seq)
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE const flat_tree_clear_on_exit &ref() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *this;  }
+
+   BOOST_CONTAINER_FORCEINLINE ~flat_tree_clear_on_exit()
+   {  m_seq.clear();  }
+};
+
+template<class SequenceContainer>
+class flat_tree_clear_on_exit<SequenceContainer, false>
+{
+   flat_tree_clear_on_exit(const flat_tree_clear_on_exit &);
+   flat_tree_clear_on_exit &operator=(const flat_tree_clear_on_exit &);
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_clear_on_exit(SequenceContainer &) BOOST_NOEXCEPT_OR_NOTHROW
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE const flat_tree_clear_on_exit &ref() const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return *this;  }
+};
+
+///////////////////////////////////////
+//
 //  flat_tree_container_inplace_merge
 //
 ///////////////////////////////////////
@@ -218,13 +311,18 @@ typename SequenceContainer::size_type flat_tree_container_erase_if
 //  flat_tree_container_erase_ending
 //
 ///////////////////////////////////////
-//Erases the range [old_sz, size()): the new elements that are not merged yet
+//Called when an exception is thrown before the new elements, in the range [old_sz, size()), are
+//merged: erases them. If the moves can throw, a reallocation can leave moved-from elements in
+//[0, old_sz): then clears the sequence.
 template<class SequenceContainer>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_container_erase_ending
    (SequenceContainer& dest, typename SequenceContainer::size_type old_sz)
 {
    typedef typename SequenceContainer::difference_type difference_type;
-   dest.erase(dest.begin() + difference_type(old_sz), dest.end());
+   BOOST_IF_CONSTEXPR(flat_tree_element_moves_can_throw<SequenceContainer>::value)
+      dest.clear();
+   else
+      dest.erase(dest.begin() + difference_type(old_sz), dest.end());
 }
 
 ///////////////////////////////////////
@@ -267,7 +365,9 @@ template<class SequenceContainer, class Iterator, class Compare>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_equal
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
+   flat_tree_clear_on_throw<SequenceContainer> guard(dest);
    dest.merge(first, last, comp);
+   guard.release();
 }
 
 template<class SequenceContainer, class Iterator, class Compare>
@@ -301,7 +401,9 @@ template<class SequenceContainer, class Iterator, class Compare>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_unique  //has_merge_unique == true
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
+   flat_tree_clear_on_throw<SequenceContainer> guard(dest);
    dest.merge_unique(first, last, comp);
+   guard.release();
 }
 
 template<class SequenceContainer, class Iterator, class Compare>
@@ -460,6 +562,21 @@ BOOST_NORETURN const typename SequenceContainer::allocator_type &
 
 ///////////////////////////////////////
 //
+//    flat_tree_replace_sequence
+//
+///////////////////////////////////////
+//Replaces tseq with seq, which is sorted. The assignment can move the elements one by one: if it
+//throws, tseq can hold old and new elements, so clear it.
+template<class SequenceContainer>
+inline void flat_tree_replace_sequence(SequenceContainer &tseq, BOOST_RV_REF(SequenceContainer) seq)
+{
+   flat_tree_clear_on_throw<SequenceContainer, !dtl::is_nothrow_move_assignable<SequenceContainer>::value> guard(tseq);
+   tseq = boost::move(seq);
+   guard.release();
+}
+
+///////////////////////////////////////
+//
 //    flat_tree_adopt_sequence_equal
 //
 ///////////////////////////////////////
@@ -495,7 +612,7 @@ inline void flat_tree_adopt_sequence_equal // is_contiguous_container == true
    (SequenceContainer &tseq, BOOST_RV_REF(SequenceContainer) seq, Compare comp, dtl::true_)
 {
    flat_tree_sort_contiguous_to_adopt(tseq, boost::move(seq), comp);
-   tseq = boost::move(seq);
+   (flat_tree_replace_sequence)(tseq, boost::move(seq));
 }
 
 template<class SequenceContainer, class Compare>
@@ -503,7 +620,7 @@ inline void flat_tree_adopt_sequence_equal // is_contiguous_container == false
    (SequenceContainer &tseq, BOOST_RV_REF(SequenceContainer) seq, Compare comp, dtl::false_)
 {
    boost::movelib::adaptive_sort(seq.begin(), seq.end(), comp);
-   tseq = boost::move(seq);
+   (flat_tree_replace_sequence)(tseq, boost::move(seq));
 }
 
 ///////////////////////////////////////
@@ -523,7 +640,7 @@ void flat_tree_adopt_sequence_unique// is_contiguous_container == true
       , comp);
    seq.erase(boost::movelib::unique
       (seq.begin(), seq.end(), boost::movelib::negate<Compare>(comp)), seq.cend());
-   tseq = boost::move(seq);
+   (flat_tree_replace_sequence)(tseq, boost::move(seq));
 }
 
 template<class SequenceContainer, class Compare>
@@ -533,7 +650,7 @@ void flat_tree_adopt_sequence_unique// is_contiguous_container == false
    boost::movelib::pdqsort(seq.begin(), seq.end(), comp);
    seq.erase(boost::movelib::unique
       (seq.begin(), seq.end(), boost::movelib::negate<Compare>(comp)), seq.cend());
-   tseq = boost::move(seq);
+   (flat_tree_replace_sequence)(tseq, boost::move(seq));
 }
 
 ///////////////////////////////////////
@@ -662,7 +779,6 @@ class flat_tree
    typedef flat_tree_value_compare<Compare, Value, KeyOfValue> value_compare;
 
    private:
-   
    struct Data
       //Inherit from value_compare to do EBO
       : public value_compare
@@ -698,7 +814,13 @@ class flat_tree
          : value_compare(static_cast<const value_compare&>(d)), m_seq(d.m_seq, a)
       {}
 
-      BOOST_CONTAINER_FORCEINLINE Data(BOOST_RV_REF(Data) d, const allocator_t &a)
+      //The guard is a temporary of the caller that clears the sequence of d after the construction
+      template<bool Active>
+      BOOST_CONTAINER_FORCEINLINE Data(BOOST_RV_REF(Data) d, const flat_tree_clear_on_exit<container_type, Active> &)
+         : value_compare(static_cast<const value_compare&>(d)), m_seq(boost::move(d.m_seq))
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE Data(BOOST_RV_REF(Data) d, const allocator_t &a, const flat_tree_clear_on_exit<container_type, true> &)
          : value_compare(static_cast<const value_compare&>(d)), m_seq(boost::move(d.m_seq), a)
       {}
 
@@ -731,6 +853,9 @@ class flat_tree
             BOOST_CONTAINER_RETHROW
          }
          BOOST_CONTAINER_CATCH_END
+         //The sequence can also keep the moved-from elements if there is no exception
+         if(BOOST_LIKELY(this != &d))
+            d.m_seq.clear();
          return *this;
       }
 
@@ -831,7 +956,8 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE flat_tree(BOOST_RV_REF(flat_tree) x)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<Compare>::value &&
                         dtl::is_nothrow_move_constructible<container_type>::value)
-      :  m_data(boost::move(x.m_data))
+      :  m_data( boost::move(x.m_data)
+               , flat_tree_clear_on_exit<container_type, !dtl::is_nothrow_move_constructible<container_type>::value>(x.m_data.m_seq).ref())
    { }
 
    BOOST_CONTAINER_FORCEINLINE flat_tree(const flat_tree& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
@@ -839,7 +965,9 @@ class flat_tree
    { }
 
    BOOST_CONTAINER_FORCEINLINE flat_tree(BOOST_RV_REF(flat_tree) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
-      :  m_data(boost::move(x.m_data), a)
+      //With unequal allocators the elements are moved one by one, so the guard is always active
+      :  m_data( boost::move(x.m_data), a
+               , flat_tree_clear_on_exit<container_type, true>(x.m_data.m_seq).ref())
    { }
 
    template <class InputIterator>
@@ -1100,8 +1228,9 @@ class flat_tree
    iterator insert_equal(BOOST_FWD_REF(V) val)
    {
       const typename remove_cvref<V>::type & v = val;  //Support emulated rvalue references
-      iterator const i = this->upper_bound(KeyOfValue()(v));
-      return this->m_data.m_seq.insert(i, boost::forward<V>(val));
+      insert_commit_data data;
+      data.position = this->upper_bound(KeyOfValue()(v));
+      return this->priv_insert_commit(data, boost::forward<V>(val));
    }
 
    template<class V>
@@ -1127,7 +1256,7 @@ class flat_tree
       insert_commit_data data;
       const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
       ret.second = this->priv_insert_unique_prepare(k0, data);
-      ret.first = ret.second ? this->m_data.m_seq.emplace(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
+      ret.first = ret.second ? this->priv_emplace_at(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
                              : this->begin() + (data.position - this->cbegin());
       return ret;
    }
@@ -1143,7 +1272,7 @@ class flat_tree
       insert_commit_data data;
       const typename remove_cvref<A0>::type & k0 = a0;  //Support emulated rvalue references
       return this->priv_insert_unique_prepare(hint, k0, data)
-         ? this->m_data.m_seq.emplace(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
+         ? this->priv_emplace_at(data.position, boost::forward<A0>(a0), boost::forward<A1>(a1))
          : this->begin() + (data.position - this->cbegin());
    }
 
@@ -1326,8 +1455,11 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
-      return this->m_data.m_seq.emplace
+      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      const iterator r = this->m_data.m_seq.emplace
          (position, try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
+      guard.release();
+      return r;
    }
 
    template <class KeyType, class... Args>
@@ -1336,7 +1468,7 @@ class flat_tree
    {
       get_stored_allocator_noconst_return_t a = this->priv_get_stored_allocator();
       scoped_alloc_temporary<stored_allocator_type, value_type> v(a, try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
-      return this->m_data.m_seq.emplace(position, ::boost::move(v.get()));
+      return this->priv_emplace_at(position, ::boost::move(v.get()));
    }
 
    protected:
@@ -1439,8 +1571,11 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at\
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      return this->m_data.m_seq.emplace\
+      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);\
+      const iterator r = this->m_data.m_seq.emplace\
          (position, try_emplace_t(), ::boost::forward<KeyType>(key) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
+      guard.release();\
+      return r;\
    }\
    \
    template <class KeyType BOOST_MOVE_I##N BOOST_MOVE_CLASS##N>\
@@ -1454,7 +1589,7 @@ class flat_tree
          (a, (value_type *)(&v), try_emplace_t(), ::boost::forward<KeyType>(key) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       value_type *pval = move_detail::launder_cast<value_type *>(&v);\
       scoped_alloc_object_destructor<stored_allocator_type, value_type> d(a, pval);\
-      return this->m_data.m_seq.emplace(position, ::boost::move(*pval));\
+      return this->priv_emplace_at(position, ::boost::move(*pval));\
    }\
    \
    protected:\
@@ -1476,7 +1611,7 @@ class flat_tree
          ret.first->second = boost::forward<M>(obj);
       }
       else{
-         ret.first = this->m_data.m_seq.emplace(data.position, boost::forward<KeyType>(key), boost::forward<M>(obj));
+         ret.first = this->priv_emplace_at(data.position, boost::forward<KeyType>(key), boost::forward<M>(obj));
       }
       return ret;
    }
@@ -1493,7 +1628,7 @@ class flat_tree
          ret.first->second = boost::forward<M>(obj);
       }
       else{
-         ret.first = this->m_data.m_seq.emplace(data.position, boost::forward<KeyType>(key), boost::forward<M>(obj));
+         ret.first = this->priv_emplace_at(data.position, boost::forward<KeyType>(key), boost::forward<M>(obj));
       }
       return ret;
    }
@@ -1530,12 +1665,22 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator position)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>())))
-   {  return this->m_data.m_seq.erase(position);  }
+   {
+      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      const iterator r = this->m_data.m_seq.erase(position);
+      guard.release();
+      return r;
+   }
 
    BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
-   {  return this->m_data.m_seq.erase(first, last);  }
+   {
+      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      const iterator r = this->m_data.m_seq.erase(first, last);
+      guard.release();
+      return r;
+   }
 
    BOOST_CONTAINER_FORCEINLINE void clear() BOOST_NOEXCEPT_OR_NOTHROW
    {  this->m_data.m_seq.clear();  }
@@ -1547,7 +1692,11 @@ class flat_tree
    //!
    //! <b>Complexity</b>: Linear to size().
    BOOST_CONTAINER_FORCEINLINE void shrink_to_fit()
-   {  this->m_data.m_seq.shrink_to_fit();  }
+   {
+      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      this->m_data.m_seq.shrink_to_fit();
+      guard.release();
+   }
 
    inline iterator nth(size_type n) BOOST_NOEXCEPT_OR_NOTHROW
    {
@@ -1670,7 +1819,7 @@ class flat_tree
       BOOST_CONTAINER_CATCH(...){
          //source has moved-from elements and the end of *this is not merged
          sseq.clear();
-         dseq.erase(dseq.begin() + difference_type(old_sz), dseq.end());
+         (flat_tree_container_erase_ending)(dseq, old_sz);
          BOOST_CONTAINER_RETHROW
       }
       BOOST_CONTAINER_CATCH_END
@@ -1796,18 +1945,24 @@ class flat_tree
       return (flat_tree_capacity)(this->m_data.m_seq, dtl::bool_<value>());
    }
 
-   inline
-      void reserve(size_type cnt)
+   inline void reserve(size_type cnt)
    {
       const bool value = boost::container::dtl::
          has_member_function_callable_with_reserve<container_type, size_type>::value;
+      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
       (flat_tree_reserve)(this->m_data.m_seq, cnt, dtl::bool_<value>());
+      guard.release();
    }
 
    BOOST_CONTAINER_NODISCARD inline
       container_type extract_sequence()
          BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<container_type>::value)
-   {  return boost::move(m_data.m_seq);   }
+   {
+      const flat_tree_clear_on_exit
+         <container_type, !dtl::is_nothrow_move_constructible<container_type>::value> guard(m_data.m_seq);
+      (void)guard;
+      return boost::move(m_data.m_seq);
+   }
 
    BOOST_CONTAINER_NODISCARD inline
       container_type &get_sequence_ref()
@@ -1834,13 +1989,13 @@ class flat_tree
    void adopt_sequence_equal(ordered_range_t, BOOST_RV_REF(container_type) seq)
    {
       BOOST_ASSERT((is_sorted)(seq.cbegin(), seq.cend(), this->priv_value_comp()));
-      m_data.m_seq = boost::move(seq);
+      (flat_tree_replace_sequence)(m_data.m_seq, boost::move(seq));
    }
 
    void adopt_sequence_unique(ordered_unique_range_t, BOOST_RV_REF(container_type) seq)
    {
       BOOST_ASSERT((is_sorted_and_unique)(seq.cbegin(), seq.cend(), this->priv_value_comp()));
-      m_data.m_seq = boost::move(seq);
+      (flat_tree_replace_sequence)(m_data.m_seq, boost::move(seq));
    }
 
    public:
@@ -1988,9 +2143,27 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_insert_commit
       (insert_commit_data &commit_data, BOOST_FWD_REF(Convertible) convertible)
    {
-      return this->m_data.m_seq.emplace
-         ( commit_data.position
-         , boost::forward<Convertible>(convertible));
+      return this->priv_emplace_at(commit_data.position, boost::forward<Convertible>(convertible));
+   }
+
+   //The sequence can move the elements after "position" before it constructs the new element, so
+   //any exception clears the container to keep the invariants.
+   template<class A0>
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_at(const_iterator position, BOOST_FWD_REF(A0) a0)
+   {
+      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      const iterator r = this->m_data.m_seq.emplace(position, boost::forward<A0>(a0));
+      guard.release();
+      return r;
+   }
+
+   template<class A0, class A1>
+   BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_at(const_iterator position, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
+   {
+      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      const iterator r = this->m_data.m_seq.emplace(position, boost::forward<A0>(a0), boost::forward<A1>(a1));
+      guard.release();
+      return r;
    }
 
    template<class K>
@@ -1999,7 +2172,7 @@ class flat_tree
       const std::pair<iterator, iterator> itp = this->equal_range(k);
       const size_type ret = static_cast<size_type>(itp.second - itp.first);
       if (ret){
-         this->m_data.m_seq.erase(itp.first, itp.second);
+         this->erase(itp.first, itp.second);
       }
       return ret;
    }

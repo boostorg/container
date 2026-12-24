@@ -431,8 +431,13 @@ erasure times considerably. Flat associative containers have the following attri
 * Improved cache performance (data is stored in contiguous memory)
 * Non-stable iterators (iterators are invalidated when inserting and erasing elements)
 * Non-copyable and non-movable values types can't be stored
-* Weaker exception safety than standard associative containers
-(copy/move constructors can throw when shifting values in erasures and insertions)
+* Weaker exception safety than standard associative containers, because insertions, erasures and reallocations
+  move the elements. The container always keeps its invariants:
+  * If an exception is thrown while a new element is inserted in its position (for example, by the constructor of the
+    element or by the allocator), the container is [*emptied].
+  * If the move constructor or the move assignment of `value_type` can throw (they are not `noexcept`) and an
+    exception is thrown while the elements are erased or reallocated, the container can be [*emptied].
+  * If the comparator throws while two sorted ranges are merged, the container is emptied.
 * Slower insertion and erasure than standard associative containers (specially for non-movable types)
 
 [*Differences with the standard `std::flat_map`/`std::flat_set`]. C++23 added `std::flat_map`, `std::flat_set`,
@@ -3005,6 +3010,11 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
 
 * Fixed bugs/issues/enhancements:
    * [@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]].
+   * Flat associative containers keep their invariants (sorted elements, no moved-from elements) if the construction or a
+     move of an element throws: a failed insertion clears the container, and `erase`, `merge`, `reserve`, `shrink_to_fit`,
+     `adopt_sequence`, `extract_sequence` and the move constructors clear it if the exception can break them. Before, the
+     container could keep a moved-from element or lose an element. The source of a move construction, a move
+     assignment or `extract_sequence` is now always empty.
 
 [endsect]
 

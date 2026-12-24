@@ -418,7 +418,12 @@ class flat_map_tree_adaptor
 
    BOOST_CONTAINER_NODISCARD inline sequence_type extract_sequence()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value)
-   {  return boost::move(BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_ref()));  }
+   {
+      const flat_tree_clear_on_exit
+         <impl_sequence_type, !dtl::is_nothrow_move_constructible<impl_sequence_type>::value> guard(m_flat_tree.get_sequence_ref());
+      (void)guard;
+      return boost::move(BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.get_sequence_ref()));
+   }
 
    BOOST_CONTAINER_FORCEINLINE const sequence_type & sequence() const BOOST_NOEXCEPT
    {  return BOOST_CONTAINER_FORCE(sequence_type, m_flat_tree.sequence());  }
