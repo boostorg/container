@@ -1572,6 +1572,45 @@ void test_transform2_unreachable_range()
    }
 }
 
+//The output overlaps the input: the result must be the result of a simple loop
+template<class Cont>
+void test_transform_overlap_impl(std::size_t in, std::size_t out)
+{
+   const std::size_t n = 64u, count = 60u;
+   Cont c1, c2, c3;
+   for(std::size_t i = 0; i != n; ++i) {
+      const int v = int(i*i); //Not consecutive, so a wrong read is detected
+      c1.push_back(v);
+      c2.push_back(v);
+      c3.push_back(v);
+   }
+   const Cont other(c1);
+   typedef typename Cont::difference_type diff_t;
+   const diff_t din = diff_t(in), dout = diff_t(out), dcount = diff_t(count);
+
+   segmented_transform(c1.begin() + din, c1.begin() + din + dcount, c1.begin() + dout, negate_val());
+   segmented_transform(c2.begin() + din, c2.begin() + din + dcount, other.begin(), other.end(), c2.begin() + dout, minus_vals());
+   segmented_transform(other.begin(), other.end(), c3.begin() + din, c3.begin() + din + dcount, c3.begin() + dout, minus_vals());
+
+   Cont e1(other), e2(other), e3(other);
+   for(std::size_t i = 0; i != count; ++i) {
+      e1[out + i] = -e1[in + i];
+      e2[out + i] = e2[in + i] - other[i];
+      e3[out + i] = other[i] - e3[in + i];
+   }
+   BOOST_TEST(c1 == e1);
+   BOOST_TEST(c2 == e2);
+   BOOST_TEST(c3 == e3);
+}
+
+void test_transform_overlap()
+{
+   test_transform_overlap_impl< boost::container::vector<int> >(0u, 1u);
+   test_transform_overlap_impl< boost::container::vector<int> >(1u, 0u);
+   test_transform_overlap_impl< deque<int> >(0u, 1u);
+   test_transform_overlap_impl< deque<int> >(1u, 0u);
+}
+
 int main()
 {
    test_transform_full_range();
@@ -1614,5 +1653,6 @@ int main()
    test_transform2_bounded();
    test_transform2_contiguous_aliasing();
    test_transform2_unreachable_range();
+   test_transform_overlap();
    return boost::report_errors();
 }

@@ -41,14 +41,19 @@ BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
    (OutIt &d_first, It1 &first1, null_iterator &, Op &op)
 {  *d_first = op(*first1);  }
 
-//True when an input range and the output start at the same address
+//True when the input range [s, s + n) and the output range [d, d + n) share memory
 template <class S, class D>
-BOOST_CONTAINER_FORCEINLINE bool seg_transform_same_address(S *s, D *d)
-{  return static_cast<const volatile void *>(s) == static_cast<const volatile void *>(d);  }
+BOOST_CONTAINER_FORCEINLINE bool seg_transform_overlap(S *s, D *d, std::size_t n)
+{
+   //Integers, because the order of pointers to different arrays is unspecified
+   const std::size_t s_addr = reinterpret_cast<std::size_t>(s);
+   const std::size_t d_addr = reinterpret_cast<std::size_t>(d);
+   return s_addr < d_addr + n*sizeof(D) && d_addr < s_addr + n*sizeof(S);
+}
 
 //The pointer of null_iterator is never the output
 template <class D>
-BOOST_CONTAINER_FORCEINLINE bool seg_transform_same_address(void *, D *)
+BOOST_CONTAINER_FORCEINLINE bool seg_transform_overlap(void *, D *, std::size_t)
 {  return false;  }
 
 //Writes op(s1[i], s2[i]) to d[i] for i in [0, n). The output does not overlap
@@ -71,9 +76,10 @@ BOOST_CONTAINER_FORCEINLINE void seg_restrict_transform_n
       d[i] = op(s1[i]);
 }
 
-//In-place call (the output is an input range): a loop without restrict
+//The output overlaps an input range (e.g. an in-place call): a loop without
+//restrict, so each element is read after the previous results are written
 template <class S1, class S2, class D, class Op>
-BOOST_CONTAINER_FORCEINLINE void seg_inplace_transform_n
+BOOST_CONTAINER_FORCEINLINE void seg_overlapped_transform_n
    (S1 *s1, S2 *s2, D *d, std::size_t n, Op &op)
 {
    for(std::size_t i = 0; i != n; ++i)
@@ -82,7 +88,7 @@ BOOST_CONTAINER_FORCEINLINE void seg_inplace_transform_n
 
 //Unary transform (the pointer of null_iterator): writes op(s1[i]) to d[i]
 template <class S1, class D, class Op>
-BOOST_CONTAINER_FORCEINLINE void seg_inplace_transform_n
+BOOST_CONTAINER_FORCEINLINE void seg_overlapped_transform_n
    (S1 *s1, void *, D *d, std::size_t n, Op &op)
 {
    for(std::size_t i = 0; i != n; ++i)
@@ -133,10 +139,10 @@ segmented_transform_bounded
       const ptr2_t s2 = boost::movelib::iterator_to_raw_pointer(first2);
       const ptrd_t d  = boost::movelib::iterator_to_raw_pointer(d_first);
       const std::size_t sz = std::size_t(n);
-      //The algorithm allows an in-place call (the output is an input range),
-      //so restrict is used only when the output starts at another address
-      if((seg_transform_same_address)(s1, d) || (seg_transform_same_address)(s2, d))
-         (seg_inplace_transform_n)(s1, s2, d, sz, op);
+      //The output can be an input range or a part of it, so restrict is used
+      //only when the output does not overlap the input ranges
+      if((seg_transform_overlap)(s1, d, sz) || (seg_transform_overlap)(s2, d, sz))
+         (seg_overlapped_transform_n)(s1, s2, d, sz, op);
       else
          (seg_restrict_transform_n)(s1, s2, d, sz, op);
    }
