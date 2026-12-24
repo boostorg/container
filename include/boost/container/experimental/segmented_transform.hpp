@@ -32,13 +32,13 @@ namespace detail_algo {
 //Writes op(*first1, *first2) to *d_first
 template <class OutIt, class It1, class It2, class Op>
 BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
-   (const OutIt &d_first, const It1 &first1, const It2 &first2, Op &op)
+   (OutIt &d_first, It1 &first1, It2 &first2, Op &op)
 {  *d_first = op(*first1, *first2);  }
 
 //Unary transform: writes op(*first1) to *d_first
 template <class OutIt, class It1, class Op>
 BOOST_CONTAINER_FORCEINLINE void seg_transform_apply
-   (const OutIt &d_first, const It1 &first1, const null_iterator &, Op &op)
+   (OutIt &d_first, It1 &first1, null_iterator &, Op &op)
 {  *d_first = op(*first1);  }
 
 //True when an input range and the output start at the same address
