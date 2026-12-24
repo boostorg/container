@@ -596,7 +596,7 @@ struct allocator_traits
       //is default-initialized: T() would also zero the members that T's implicit
       //default constructor does not initialize.
       BOOST_STATIC_CONSTEXPR bool value = dtl::is_trivially_default_constructible<T>::value ||
-         !::boost::move_detail::and_
+         !dtl::and_
             < dtl::is_not_std_allocator<Allocator>
             , boost::container::dtl::has_member_function_callable_with_construct<Allocator, T*>
             >::value;
@@ -612,7 +612,7 @@ struct allocator_traits
       template <class T, class ...Args>
       inline static void construct(Allocator & a, T* p, BOOST_FWD_REF(Args)... args)
       {
-         BOOST_STATIC_CONSTEXPR bool value = ::boost::move_detail::and_
+         BOOST_STATIC_CONSTEXPR bool value = dtl::and_
             < dtl::is_not_std_allocator<Allocator>
             , boost::container::dtl::has_member_function_callable_with_construct
                   < Allocator, T*, Args... >
@@ -738,7 +738,7 @@ struct allocator_traits
       template<class T BOOST_MOVE_I##N BOOST_MOVE_CLASS##N >\
       inline static void construct(Allocator &a, T *p BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
       {\
-         BOOST_STATIC_CONSTEXPR bool value = ::boost::move_detail::and_ \
+         BOOST_STATIC_CONSTEXPR bool value = dtl::and_ \
             < dtl::is_not_std_allocator<Allocator> \
             , boost::container::dtl::has_member_function_callable_with_construct \
                   < Allocator, T* BOOST_MOVE_I##N BOOST_MOVE_FWD_T##N > \
