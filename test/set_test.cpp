@@ -476,12 +476,23 @@ bool test_node_type_hint_insert()
    #endif
 }
 
+//The common iterator tests use C::pointer and C::reference as the expected
+//iterator types. Set iterators access const keys even on a non-const container.
+template<class Set>
+struct set_for_iterator_tests : Set
+{
+   #if !defined(BOOST_CONTAINER_MUTABLE_SET_ITERATOR)
+   typedef typename Set::const_pointer   pointer;
+   typedef typename Set::const_reference reference;
+   #endif
+};
+
 //The operations of the iterators cannot throw
 #if !defined(BOOST_NO_CXX11_NOEXCEPT)
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
-   < boost::container::set<int> >::value));
+   < set_for_iterator_tests<boost::container::set<int> > >::value));
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
-   < boost::container::multiset<int> >::value));
+   < set_for_iterator_tests<boost::container::multiset<int> > >::value));
 
 //The accessors, clear, erase and extract cannot throw, also with a comparator
 //whose copy can throw
@@ -722,7 +733,7 @@ int main ()
    //    Iterator testing
    ////////////////////////////////////
    {
-      typedef boost::container::set<int> cont_int;
+      typedef set_for_iterator_tests<boost::container::set<int> > cont_int;
       cont_int a; a.insert(0); a.insert(1); a.insert(2);
       boost::intrusive::test::test_iterator_bidirectional< cont_int >(a);
       if(boost::report_errors() != 0) {
@@ -730,7 +741,7 @@ int main ()
       }
    }
    {
-      typedef boost::container::multiset<int> cont_int;
+      typedef set_for_iterator_tests<boost::container::multiset<int> > cont_int;
       cont_int a; a.insert(0); a.insert(1); a.insert(2);
       boost::intrusive::test::test_iterator_bidirectional< cont_int >(a);
       if(boost::report_errors() != 0) {
