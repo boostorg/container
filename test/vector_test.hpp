@@ -844,6 +844,31 @@ int vector_single_pass_test()
    return 0;
 }
 
+//A range of volatile elements is a valid source, but memmove can not be used
+template<class MyBoostVector>
+int vector_volatile_range_test(boost::container::dtl::false_type /*int values*/)
+{
+   return 0;
+}
+
+template<class MyBoostVector>
+int vector_volatile_range_test(boost::container::dtl::true_type /*int values*/)
+{
+   volatile int a[] = {1, 2, 3};
+   volatile int *const f = a;
+   const volatile int *const cf = a;
+   const int expected[] = {1, 2, 3, 1, 2, 3, 1, 2, 3};
+
+   MyBoostVector c(f, f + 3);
+   c.insert(c.end(), cf, cf + 3);
+   c.insert(c.begin(), boost::make_move_iterator(f), boost::make_move_iterator(f + 3));
+   if(!test::CheckEqualContainers(c, std::vector<int>(expected, expected + 9))) return 1;
+
+   c.assign(f, f + 3);
+   if(!test::CheckEqualContainers(c, std::vector<int>(expected, expected + 3))) return 1;
+   return 0;
+}
+
 template<class MyBoostVector>
 int vector_test()
 {
@@ -897,6 +922,9 @@ int vector_test()
       return 1;
 
    if (!sequence_zero_size_test<MyBoostVector, true, true>())
+      return 1;
+
+   if (0 != vector_volatile_range_test<MyBoostVector>(dtl::bool_<dtl::is_same<IntType, int>::value>()))
       return 1;
 
    std::cout << std::endl << "Test OK!" << std::endl;

@@ -34,7 +34,7 @@ namespace container {
 namespace detail_algo {
 
 //True when the leaf can search [first, last) with memchr: a contiguous range
-//of a one-byte integral type and an integral value
+//of a one-byte integral type that is not volatile and an integral value
 template <class It, class Sent, class Test>
 struct seg_use_memchr_find
 {
@@ -46,6 +46,7 @@ struct seg_use_memchr_find<It, It, seg_test_equal<T> >
 {
    typedef typename dtl::remove_const<typename iterator_traits<It>::value_type>::type elem_t;
    static const bool value = dtl::are_elements_contiguous<It>::value
+      && !dtl::has_volatile_elements<It>::value
       && dtl::is_integral<elem_t>::value && sizeof(elem_t) == 1u
       && dtl::is_integral<T>::value;
 };

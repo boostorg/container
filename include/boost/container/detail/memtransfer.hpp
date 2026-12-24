@@ -121,11 +121,42 @@ struct are_elements_contiguous< ::boost::interprocess::offset_ptr<PointedType, D
    BOOST_STATIC_CONSTEXPR bool value = true;
 };
 
+/////////////////////////
+//    volatile elements
+/////////////////////////
+
+template<class T>
+struct is_volatile_reference
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class T>
+struct is_volatile_reference<volatile T&>
+{
+   BOOST_STATIC_CONSTEXPR bool value = true;
+};
+
+//True if the elements are volatile (e.g. volatile int*). Each volatile element must
+//be accessed one time and in order, so memmove, memcmp and memchr can't be used.
+template<class I>
+struct has_volatile_elements
+   : is_volatile_reference<typename ::boost::container::iterator_traits<I>::reference>
+{};
+
+template<class It>
+struct has_volatile_elements< ::boost::move_iterator<It> >
+   : has_volatile_elements<It>
+{};
+
+//True if [I, I + n) and [O, O + n) can be accessed with memmove and memcmp:
+//contiguous elements of the same type that are not volatile
 template <typename I, typename O>
-struct are_contiguous_and_same
-   : boost::move_detail::and_
+struct are_contiguous_nonvolatile_and_same
+   : and_
       < are_elements_contiguous<I>
       , are_elements_contiguous<O>
+      , not_< or_< has_volatile_elements<I>, has_volatile_elements<O> > >
       , is_same< typename remove_const< typename ::boost::container::iter_value<I>::type >::type
                , typename ::boost::container::iterator_traits<O>::value_type
                >
@@ -150,16 +181,16 @@ struct is_move_iterator< ::boost::move_iterator<It> >
 //or move assignment.
 template <typename I, typename O>
 struct is_memtransfer_move_assignable
-   : boost::move_detail::and_
-      < are_contiguous_and_same<I, O>
+   : and_
+      < are_contiguous_nonvolatile_and_same<I, O>
       , dtl::is_trivially_move_assignable< typename ::boost::container::iter_value<I>::type >
       >
 {};
 
 template <typename I, typename O>
 struct is_memtransfer_move_constructible
-   : boost::move_detail::and_
-      < are_contiguous_and_same<I, O>
+   : and_
+      < are_contiguous_nonvolatile_and_same<I, O>
       , dtl::is_trivially_move_constructible< typename ::boost::container::iter_value<I>::type >
       >
 {};
@@ -167,7 +198,7 @@ struct is_memtransfer_move_constructible
 //A swap is done with a move construction and two move assignments
 template <typename I, typename O>
 struct is_memtransfer_swappable
-   : boost::move_detail::and_
+   : and_
       < is_memtransfer_move_assignable<I, O>
       , is_memtransfer_move_constructible<I, O>
       >
@@ -177,8 +208,8 @@ template <typename I, typename O>
 struct is_memtransfer_copy_assignable
    : if_c< is_move_iterator<I>::value
          , is_memtransfer_move_assignable<I, O>
-         , boost::move_detail::and_
-            < are_contiguous_and_same<I, O>
+         , and_
+            < are_contiguous_nonvolatile_and_same<I, O>
             , dtl::is_trivially_copy_assignable< typename ::boost::container::iter_value<I>::type >
             >
          >::type
@@ -188,8 +219,8 @@ template <typename I, typename O>
 struct is_memtransfer_copy_constructible
    : if_c< is_move_iterator<I>::value
          , is_memtransfer_move_constructible<I, O>
-         , boost::move_detail::and_
-            < are_contiguous_and_same<I, O>
+         , and_
+            < are_contiguous_nonvolatile_and_same<I, O>
             , dtl::is_trivially_copy_constructible< typename ::boost::container::iter_value<I>::type >
             >
          >::type
@@ -215,8 +246,8 @@ struct is_memcmp_ordered<T, true>
 //type is the same and it is ordered as its bytes.
 template <typename I, typename O>
 struct is_memcmp_lexicographically_comparable
-   : boost::move_detail::and_
-      < are_contiguous_and_same<I, O>
+   : and_
+      < are_contiguous_nonvolatile_and_same<I, O>
       , is_memcmp_ordered< typename remove_const< typename ::boost::container::iter_value<I>::type >::type >
       >
 {};
@@ -231,8 +262,8 @@ struct is_memcmp_equal
 //True when [I, I + n) and [O, O + n) can be compared for equality with memcmp
 template <typename I, typename O>
 struct is_memcmp_equality_comparable
-   : boost::move_detail::and_
-      < are_contiguous_and_same<I, O>
+   : and_
+      < are_contiguous_nonvolatile_and_same<I, O>
       , is_memcmp_equal< typename remove_const< typename ::boost::container::iter_value<I>::type >::type >
       >
 {};

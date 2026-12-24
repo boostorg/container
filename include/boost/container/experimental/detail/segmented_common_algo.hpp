@@ -338,7 +338,7 @@ template <class It1, class It2, class SwapTag>
 struct seg_is_restrict_swappable
 {
    typedef typename iterator_traits<It1>::value_type value_type;
-   static const bool value = dtl::are_contiguous_and_same<It1, It2>::value
+   static const bool value = dtl::are_contiguous_nonvolatile_and_same<It1, It2>::value
       && dtl::is_trivially_move_constructible<value_type>::value
       && dtl::is_trivially_move_assignable<value_type>::value
       && dtl::is_trivially_destructible<value_type>::value
