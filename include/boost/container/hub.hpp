@@ -2075,15 +2075,32 @@ private:
             construct_(boost::movelib::to_raw_pointer(pb->data() + n), first);
             ++size_;
             pb->mask |= pb->mask +1;
-            ++first;
+            //++first can throw: the block must be in a valid state before it
             if(pb->mask == full) {
                blist.unlink_available(pb);
+               ++first;
                break;
             }
-            else if(first == last) return;
+            ++first;
+            if(first == last) return;
             n = dtl::unchecked_countr_one(pb->mask);
          }
       }
+   }
+
+   //Adds to the main list a reserved block that has now elements in its first i
+   //slots, i > 0. A full block leaves the available list.
+   BOOST_CONTAINER_FORCEINLINE void link_filled_block(block_pointer pb, int i) noexcept
+   {
+      BOOST_ASSERT(pb->mask == 0 && 0 < i && i <= N);
+      blist.link_at_back(pb);
+      size_ += (size_type)i;
+      if(i == N) {
+         pb->mask = full;
+         blist.unlink_available(pb);
+      }
+      else
+         pb->mask = (mask_type(1) << i) - 1;
    }
 
    template<typename Incrementable, typename Sentinel, typename Construct>
@@ -2103,26 +2120,13 @@ private:
             }
          }
          BOOST_CONTAINER_CATCH(...) {
-            if(i != 0) {
-               blist.link_at_back(pb);
-               size_ += (size_type)i;
-               pb->mask = (mask_type(1) << i) - 1;
-            }
+            if(i != 0) link_filled_block(pb, i);
             BOOST_CONTAINER_RETHROW;
          }
          BOOST_CONTAINER_CATCH_END
 
-         blist.link_at_back(pb);
-         size_ += (size_type)i;
-         if(i == N) {
-            pb->mask = full;
-            blist.unlink_available(pb);
-         }
-         else {
-            pb->mask = (mask_type(1) << i) - 1;
-            return;
-         }
-         if(first == last) return;
+         link_filled_block(pb, i);
+         if(i != N || first == last) return;
          int n;
          pb = retrieve_available_block(n);
       }
