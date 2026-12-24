@@ -275,12 +275,26 @@ template<> struct atomic_gnu_order<mo_consume_t> { static const int value = __AT
 
 //The builtins see the object through a type aligned to its size. Some ABIs
 //(32-bit x86 System V) align a 64-bit integer to 4 bytes: without this, Clang
-//calls libatomic, because it can't know that the object is aligned to 8
+//calls libatomic, because it can't know that the object is aligned to 8.
+//
+//The attribute must not be applied to a type that depends on a template
+//parameter: if T is const, some GCC versions add the attribute to "const T"
+//itself, so all uses of that type in the translation unit get it
 template<class T>
 struct atomic_gnu_object
 {
-   typedef T type __attribute__((__aligned__(sizeof(T))));
+   typedef T type;
 };
+
+#if defined(BOOST_CONTAINER_HAS_ATOMIC64)
+typedef boost::uint64_t atomic_gnu_uint64_t __attribute__((__aligned__(8)));
+
+template<>
+struct atomic_gnu_object<boost::uint64_t>
+{
+   typedef atomic_gnu_uint64_t type;
+};
+#endif
 
 template<class T>
 BOOST_CONTAINER_FORCEINLINE volatile typename atomic_gnu_object<T>::type *atomic_gnu_ptr(volatile T *p)
