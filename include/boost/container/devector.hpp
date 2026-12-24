@@ -936,7 +936,8 @@ class devector
             //Leave a valid empty devector in case the copy below throws
             this->priv_reset();
          }
-         dtl::assign_alloc(this_alloc, other_alloc, dtl::bool_<true>());
+         //Before C++17 this branch is always instantiated: do not require an assignable allocator
+         dtl::assign_alloc(this_alloc, other_alloc, dtl::bool_<do_propagate>());
       }
 
       this->assign(x.begin(), x.end());

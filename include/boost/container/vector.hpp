@@ -3128,7 +3128,9 @@ private:
       extmem.m_holder.m_start = new_buf;
       extmem.m_holder.set_stored_size(int_size);
       extmem.m_holder.set_stored_capacity(int_size);
-      dtl::swap_alloc(extmem.m_holder.alloc(), intmem.m_holder.alloc(), dtl::true_());
+      //This function is always instantiated: do not require a swappable allocator if it is not propagated
+      const bool propagate_alloc = allocator_traits_type::propagate_on_container_swap::value;
+      dtl::swap_alloc(extmem.m_holder.alloc(), intmem.m_holder.alloc(), dtl::bool_<propagate_alloc>());
    }
 
    //No buffer can be given to the other vector (or the internal capacity is not known and the
