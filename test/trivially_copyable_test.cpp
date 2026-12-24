@@ -61,7 +61,7 @@ BOOST_CONTAINER_STATIC_ASSERT(bmd::is_trivially_copyable<bc::string::iterator>::
 BOOST_CONTAINER_STATIC_ASSERT((!bmd::is_trivially_copyable<bc::dtl::pair<int, bc::string> >::value));
 #if !defined(BOOST_NO_CXX11_DEFAULTED_MOVES)
 BOOST_CONTAINER_STATIC_ASSERT((bmd::is_trivially_copyable<bc::dtl::pair<int, int> >::value));
-#if defined(BOOST_MOVE_HAS_TRIVIAL_MOVE_CONSTRUCTOR)
+#if defined(BOOST_MOVE_PSEUDOBUILTIN_HAS_TRIVIAL_MOVE_CONSTRUCTOR)
 BOOST_CONTAINER_STATIC_ASSERT((::boost::move_detail::is_trivially_move_constructible<bc::dtl::pair<int, int> >::value));
 #endif
 #endif
