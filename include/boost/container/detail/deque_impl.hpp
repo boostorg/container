@@ -2064,11 +2064,14 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             }
             BOOST_CONTAINER_CATCH_END
             //The new elements are at the front, in reverse order. Rotate with
-            //additional reverses.
+            //additional reverses. With no new elements the reverses would only
+            //move the old elements, and a move can throw.
             const difference_type n = difference_type(this->size() - old_size);
-            const iterator new_pos_end = this->begin() + (n + difference_type(n_pos));
-            (segmented_reverse)(this->begin() + n, new_pos_end);
-            (segmented_reverse)(this->begin(), new_pos_end);
+            if (n) {
+               const iterator new_pos_end = this->begin() + (n + difference_type(n_pos));
+               (segmented_reverse)(this->begin() + n, new_pos_end);
+               (segmented_reverse)(this->begin(), new_pos_end);
+            }
             return this->begin() + difference_type(n_pos);
          }
       }
