@@ -2830,6 +2830,25 @@ user can `#define BOOST_CONTAINER_MEMZEROED_POINTER_IS_NOT_ZERO` before includin
 
 [endsect]
 
+[section:non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`]
+
+The C++ standard requires allocator-aware containers to construct each element with
+`allocator_traits<Allocator>::construct`, which calls `Allocator::construct` if the allocator defines it.
+
+As a performance optimization, `vector`, `small_vector`, `devector`, `deque`, `segtor`, `basic_string` and the
+flat associative containers can copy or move a range of trivially copyable elements with `std::memmove`, for
+example in a copy constructor, in a range insertion or in a reallocation. In that case [*`Allocator::construct`
+is not called] for those elements, even if the allocator defines it.
+
+This is only observable if `Allocator::construct` does something more than constructing the element, for example,
+if it counts or logs the constructions. The optimization is also used with allocators whose `construct`
+has no additional effects for these types, like
+[classref boost::container::pmr::polymorphic_allocator polymorphic_allocator].
+
+Elements that are not trivially copyable are always constructed with `allocator_traits<Allocator>::construct`.
+
+[endsect]
+
 [endsect]
 
 [section:some_comparisons Boost container attributes and comparison with standard library implementations]
@@ -3015,6 +3034,9 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
      `adopt_sequence`, `extract_sequence` and the move constructors clear it if the exception can break them. Before, the
      container could keep a moved-from element or lose an element. The source of a move construction, a move
      assignment or `extract_sequence` is now always empty.
+   * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
+     no longer calls a user-defined `Allocator::construct` for them. See
+     [link container.cpp_conformance.non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`].
 
 [endsect]
 
