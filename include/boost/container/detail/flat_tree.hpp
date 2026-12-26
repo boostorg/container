@@ -693,6 +693,98 @@ BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type
 
 ///////////////////////////////////////
 //
+//       flat_tree binary searches
+//
+///////////////////////////////////////
+
+//These searches are not members of flat_tree, so all the flat containers with the same value,
+//key and comparison types share them
+template <class KeyOfValue, class RanIt, class K, class Compare>
+RanIt flat_tree_lower_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   size_type len = static_cast<size_type>(last - first);
+   RanIt middle;
+
+   while (len) {
+      const size_type step = len >> 1;
+      middle = first;
+      middle += difference_type(step);
+
+      if (key_cmp(key_extract(*middle), key)) {
+         first = ++middle;
+         len -= step + 1;
+      }
+      else{
+         len = step;
+      }
+   }
+   return first;
+}
+
+template <class KeyOfValue, class RanIt, class K, class Compare>
+RanIt flat_tree_upper_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   size_type len = static_cast<size_type>(last - first);
+   RanIt middle;
+
+   while (len) {
+      const size_type step = len >> 1;
+      middle = first;
+      middle += difference_type(step);
+
+      if (key_cmp(key, key_extract(*middle))) {
+         len = step;
+      }
+      else{
+         first = ++middle;
+         len -= step + 1;
+      }
+   }
+   return first;
+}
+
+template <class KeyOfValue, class RanIt, class K, class Compare>
+std::pair<RanIt, RanIt>
+   flat_tree_equal_range(RanIt first, RanIt last, const K& key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   size_type len = static_cast<size_type>(last - first);
+   RanIt middle;
+
+   while (len) {
+      const size_type step = len >> 1;
+      middle = first;
+      middle += difference_type(step);
+
+      if (key_cmp(key_extract(*middle), key)){
+         first = ++middle;
+         len -= step + 1;
+      }
+      else if (key_cmp(key, key_extract(*middle))){
+         len = step;
+      }
+      else {
+         //Middle is equal to key
+         last = first;
+         last += difference_type(len);
+         RanIt const first_ret = dtl::flat_tree_lower_bound<KeyOfValue>(first, middle, key, key_cmp);
+         return std::pair<RanIt, RanIt>
+            ( first_ret, dtl::flat_tree_upper_bound<KeyOfValue>(++middle, last, key, key_cmp));
+      }
+   }
+   return std::pair<RanIt, RanIt>(first, first);
+}
+
+///////////////////////////////////////
+//
 //       flat_tree_value_compare
 //
 ///////////////////////////////////////
@@ -2184,87 +2276,46 @@ class flat_tree
       return (first != last && this->m_data.get_comp()(k, KeyOfValue()(*first))) ? last : first;
    }
 
+   //The searches run on const_iterator, or on a raw pointer if const_iterator is contiguous
+   typedef boost::movelib::unwrap_contiguous_iterator<const_iterator> unwrap_t;
+
    template <class RanIt, class K>
-   RanIt priv_lower_bound(RanIt first, const RanIt last,
-                          const K & key) const
+   RanIt priv_lower_bound(const RanIt first, const RanIt last, const K & key) const
    {
-      const Compare &key_cmp = this->m_data.get_comp();
-      KeyOfValue key_extract;
-      size_type len = static_cast<size_type>(last - first);
-      RanIt middle;
-
-      while (len) {
-         const size_type step = len >> 1;
-         middle = first;
-         middle += difference_type(step);
-
-         if (key_cmp(key_extract(*middle), key)) {
-            first = ++middle;
-            len -= step + 1;
-         }
-         else{
-            len = step;
-         }
-      }
-      return first;
+      //unwrap_t::first dereferences the iterator, so the range can not be empty
+      if(first == last)
+         return first;
+      typedef typename unwrap_t::type search_iterator;
+      const search_iterator f(unwrap_t::first(first));
+      return first + difference_type
+         (dtl::flat_tree_lower_bound<KeyOfValue>(f, f + (last - first), key, this->m_data.get_comp()) - f);
    }
 
    template <class RanIt, class K>
-   RanIt priv_upper_bound
-      (RanIt first, const RanIt last,const K & key) const
+   RanIt priv_upper_bound(const RanIt first, const RanIt last, const K & key) const
    {
-      const Compare &key_cmp = this->m_data.get_comp();
-      KeyOfValue key_extract;
-      size_type len = static_cast<size_type>(last - first);
-      RanIt middle;
-
-      while (len) {
-         const size_type step = len >> 1;
-         middle = first;
-         middle += difference_type(step);
-
-         if (key_cmp(key, key_extract(*middle))) {
-            len = step;
-         }
-         else{
-            first = ++middle;
-            len -= step + 1;
-         }
-      }
-      return first;
+      //unwrap_t::first dereferences the iterator, so the range can not be empty
+      if(first == last)
+         return first;
+      typedef typename unwrap_t::type search_iterator;
+      const search_iterator f(unwrap_t::first(first));
+      return first + difference_type
+         (dtl::flat_tree_upper_bound<KeyOfValue>(f, f + (last - first), key, this->m_data.get_comp()) - f);
    }
 
    template <class RanIt, class K>
    std::pair<RanIt, RanIt>
-      priv_equal_range(RanIt first, RanIt last, const K& key) const
+      priv_equal_range(const RanIt first, const RanIt last, const K& key) const
    {
-      const Compare &key_cmp = this->m_data.get_comp();
-      KeyOfValue key_extract;
-      size_type len = static_cast<size_type>(last - first);
-      RanIt middle;
-
-      while (len) {
-         const size_type step = len >> 1;
-         middle = first;
-         middle += difference_type(step);
-
-         if (key_cmp(key_extract(*middle), key)){
-            first = ++middle;
-            len -= step + 1;
-         }
-         else if (key_cmp(key, key_extract(*middle))){
-            len = step;
-         }
-         else {
-            //Middle is equal to key
-            last = first;
-            last += difference_type(len);
-            RanIt const first_ret = this->priv_lower_bound(first, middle, key);
-            return std::pair<RanIt, RanIt>
-               ( first_ret, this->priv_upper_bound(++middle, last, key));
-         }
-      }
-      return std::pair<RanIt, RanIt>(first, first);
+      //unwrap_t::first dereferences the iterator, so the range can not be empty
+      if(first == last)
+         return std::pair<RanIt, RanIt>(first, first);
+      typedef typename unwrap_t::type search_iterator;
+      const search_iterator f(unwrap_t::first(first));
+      const std::pair<search_iterator, search_iterator> r
+         (dtl::flat_tree_equal_range<KeyOfValue>(f, f + (last - first), key, this->m_data.get_comp()));
+      return std::pair<RanIt, RanIt>
+         (first + difference_type(r.first - f), first + difference_type(r.second - f));
    }
 
    template<class RanIt, class K>
