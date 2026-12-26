@@ -302,18 +302,6 @@ struct devector_base
       return boost::movelib::to_raw_pointer(this->m_buffer) + this->m_front_idx;
    }
 
-   BOOST_CONTAINER_NODISCARD BOOST_CONTAINER_FORCEINLINE
-   size_type pos_to_index(const_iterator i) const 
-   {
-      return static_cast<size_type>(i - cbegin());
-   }
-
-   BOOST_CONTAINER_NODISCARD BOOST_CONTAINER_FORCEINLINE
-   bool should_move_back(const_iterator i) const 
-   {
-      return static_cast<size_type>(this->pos_to_index(i)) >= this->size()/2u;
-   }
-
    inline static iterator unconst_iterator(const_iterator i)
    {
       return boost::intrusive::pointer_traits<pointer>::const_cast_from(i);
@@ -752,7 +740,7 @@ class devector
          BOOST_ASSERT(invariants_ok());
       }
       BOOST_CONTAINER_CATCH(...){
-         this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
+         this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
          this->deallocate_buffer();
          BOOST_CONTAINER_RETHROW
       }
@@ -892,7 +880,7 @@ class devector
    */
 ~devector() BOOST_NOEXCEPT
 {
-   this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
+   this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
    this->deallocate_buffer();
 }
 
@@ -1811,7 +1799,7 @@ class devector
    {
       if (BOOST_LIKELY(front_free_capacity() != 0)) // fast path
       {
-         pointer const p = this->m_buffer + (this->m_front_idx - 1u);
+         T *const p = this->priv_raw_begin() - 1;
          this->alloc_construct(p, boost::forward<Args>(args)...);
          --this->m_front_idx;
          BOOST_ASSERT(invariants_ok());
@@ -1832,7 +1820,7 @@ class devector
    {\
       if (front_free_capacity())\
       {\
-         pointer const p = this->m_buffer + (this->m_front_idx - 1u);\
+         T *const p = this->priv_raw_begin() - 1;\
          this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
          --this->m_front_idx;\
          return *p;\
@@ -1908,7 +1896,7 @@ class devector
    void pop_front() BOOST_NOEXCEPT
    {
       BOOST_ASSERT(!empty());
-      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(this->m_buffer + this->m_front_idx));
+      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), this->priv_raw_begin());
       ++this->m_front_idx;
       BOOST_ASSERT(invariants_ok());
    }
@@ -1941,7 +1929,7 @@ class devector
    inline reference emplace_back(Args&&... args)
    {
       if (BOOST_LIKELY(this->back_free_capacity() != 0)){
-         pointer const p = this->m_buffer + this->m_back_idx;
+         T *const p = this->priv_raw_end();
          this->alloc_construct(p, boost::forward<Args>(args)...);
          ++this->m_back_idx;
          BOOST_ASSERT(invariants_ok());
@@ -1960,7 +1948,7 @@ class devector
    inline reference emplace_back(BOOST_MOVE_UREF##N)\
    {\
       if (this->back_free_capacity()){\
-         pointer const p = this->m_buffer + this->m_back_idx;\
+         T *const p = this->priv_raw_end();\
          this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
          ++this->m_back_idx;\
          return *p;\
@@ -2037,7 +2025,7 @@ class devector
    {
       BOOST_ASSERT(! empty());
       --this->m_back_idx;
-      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(this->m_buffer + this->m_back_idx));
+      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), this->priv_raw_end());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -2315,17 +2303,16 @@ class devector
    {
       if (BOOST_UNLIKELY(first == last))  //An empty range is a no-op
          return first;
-      const size_type front_distance = pos_to_index(last);
-      const size_type back_distance  = size_type(end() - first);
-      const size_type n = boost::container::iterator_udistance(first, last);
+      T *const raw_beg   = this->priv_raw_begin();
+      T *const raw_end   = this->priv_raw_end();
+      T *const raw_first = boost::movelib::to_raw_pointer(first);
+      T *const raw_last  = boost::movelib::to_raw_pointer(last);
+      const size_type n  = static_cast<size_type>(raw_last - raw_first);
 
-      if (front_distance < back_distance) {
+      if ((raw_last - raw_beg) < (raw_end - raw_first)) {
             // move n to the right
-            boost::container::move_backward(begin(), first, last);
-
-            for (iterator i = begin(); i != begin() + n; ++i) {
-               allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(i));
-            }
+            (void)boost::container::move_backward(raw_beg, raw_first, raw_last);
+            this->destroy_elements(raw_beg, raw_beg + n);
             //n is always less than max stored_size_type
             this->set_front_idx(this->m_front_idx + n);
 
@@ -2334,12 +2321,8 @@ class devector
       }
       else {
             // move n to the left
-            boost::container::move(last, end(), first);
-
-            for (iterator i = end() - n; i != end(); ++i)
-            {
-               allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(i));
-            }
+            (void)boost::container::move(raw_last, raw_end, raw_first);
+            this->destroy_elements(raw_end - n, raw_end);
             //n is always less than max stored_size_type
             this->set_back_idx(this->m_back_idx - n);
 
@@ -2393,7 +2376,7 @@ class devector
    */
    void clear() BOOST_NOEXCEPT
    {
-      destroy_elements(begin(), end());
+      destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       this->m_back_idx = this->m_front_idx;
    }
 
@@ -2491,8 +2474,6 @@ class devector
       this->set_capacity(0u);
    }
 
-   using base_t::pos_to_index;
-   using base_t::should_move_back;
    using base_t::unconst_iterator;
    using base_t::priv_raw_begin;
    using base_t::priv_raw_end;
@@ -2574,10 +2555,10 @@ class devector
       return p;
    }
 
-   void destroy_elements(pointer b, pointer e)
+   void destroy_elements(T *b, T *const e)
    {
       for (; b != e; ++b) {
-         allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(b));
+         allocator_traits_type::destroy(static_cast<allocator_type&>(*this), b);
       }
    }
 
@@ -2590,11 +2571,11 @@ class devector
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
    template <typename... Args>
-   inline void alloc_construct(pointer dst, Args&&... args)
+   inline void alloc_construct(T *dst, Args&&... args)
    {
       allocator_traits_type::construct(
             static_cast<allocator_type&>(*this),
-            boost::movelib::to_raw_pointer(dst),
+            dst,
             boost::forward<Args>(args)...
       );
    }
@@ -2603,10 +2584,10 @@ class devector
 
    #define BOOST_CONTAINER_DEVECTOR_ALLOC_CONSTRUCT(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline void alloc_construct(pointer dst BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   inline void alloc_construct(T *dst BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       allocator_traits_type::construct(\
-            static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(dst) BOOST_MOVE_I##N BOOST_MOVE_FWD##N );\
+            static_cast<allocator_type&>(*this), dst BOOST_MOVE_I##N BOOST_MOVE_FWD##N );\
    }
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEVECTOR_ALLOC_CONSTRUCT)
@@ -2635,7 +2616,7 @@ class devector
       else {
          const size_type n = old_sz - sz;
          const size_type new_fidx = this->m_front_idx + n;
-         destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + new_fidx);
+         destroy_elements(this->priv_raw_begin(), this->priv_raw_begin() + n);
          this->set_front_idx(new_fidx);
       }
    }
@@ -2668,7 +2649,7 @@ class devector
       {
          const size_type n = old_sz - sz;
          const size_type new_bidx = this->m_back_idx - n;
-         destroy_elements(this->m_buffer + new_bidx, this->m_buffer + this->m_back_idx);
+         destroy_elements(this->priv_raw_end() - n, this->priv_raw_end());
          this->set_back_idx(new_bidx);
       }
    }
@@ -2701,55 +2682,50 @@ class devector
       bool prefer_move_back;
       allocator_type &al = static_cast<allocator_type&>(*this);
 
+      T *const raw_beg = this->priv_raw_begin();
+      T *const raw_end = this->priv_raw_end();
+      T *const raw_pos = const_cast<T*>(boost::movelib::to_raw_pointer(position));
+
       //End and begin fast paths
       if (BOOST_UNLIKELY(!n)) {
-         return begin() + size_type(position - cbegin());
+         return unconst_iterator(position);
       }
-      else if (position == end()) {
+      else if (raw_pos == raw_end) {
          if(back_free_capacity() >= n) // fast path
          {
-            pointer const p = this->m_buffer + this->m_back_idx;
-            proxy.uninitialized_copy_n_and_update(al, boost::movelib::to_raw_pointer(p), n);
+            proxy.uninitialized_copy_n_and_update(al, raw_end, n);
             this->set_back_idx(this->m_back_idx + n);
-            return iterator(p);
+            return unconst_iterator(position);
          }
          prefer_move_back = true;
       }
-      else if (position == begin()) {
+      else if (raw_pos == raw_beg) {
          if(front_free_capacity() >= n) {// secondary fast path
-            pointer const p = this->m_buffer + (this->m_front_idx - n);
-            proxy.uninitialized_copy_n_and_update(al, boost::movelib::to_raw_pointer(p), n);
+            proxy.uninitialized_copy_n_and_update(al, raw_beg - n, n);
             this->set_front_idx(this->m_front_idx - n);
-            return iterator(p);
+            return this->begin();
          }
          prefer_move_back = false;
       }
       else{
          //Elements in the middle are moved to the side that has free
          //capacity, preferring the side with fewer elements to move
-         iterator nonconst_pos = unconst_iterator(position);
-         prefer_move_back = should_move_back(position);
+         prefer_move_back = static_cast<size_type>(raw_pos - raw_beg) >= this->size()/2u;
 
          if(prefer_move_back){
             if(back_free_capacity() >= n){
                boost::container::expand_forward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , this->priv_raw_end()
-                  , n, proxy);
+                  (al, raw_pos, raw_end, n, proxy);
                this->set_back_idx(this->m_back_idx + n);
-               return nonconst_pos;
+               return unconst_iterator(position);
             }
          }
          else{
             if (front_free_capacity() >= n){
                boost::container::expand_backward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , this->priv_raw_begin()
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , n, proxy);
+                  (al, raw_beg, raw_pos, n, proxy);
                this->set_front_idx(this->m_front_idx - n);
-               return (nonconst_pos -= n);
+               return unconst_iterator(position) - difference_type(n);
             }
          }
       }
@@ -2831,7 +2807,7 @@ class devector
       new_buffer_guard.release();
 
       // cleanup
-      destroy_elements(begin(), end());
+      destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       deallocate_buffer();
 
       // rebind members
@@ -2849,7 +2825,8 @@ class devector
    {
       this->priv_reserve(n, 0u, n);
       allocation_guard buffer_guard(this->m_buffer, static_cast<allocator_type&>(*this), this->m_capacity);
-      boost::container::uninitialized_copy_alloc(static_cast<allocator_type&>(*this), b, e, this->m_buffer);
+      boost::container::uninitialized_copy_alloc
+         (static_cast<allocator_type&>(*this), b, e, boost::movelib::to_raw_pointer(this->m_buffer));
       buffer_guard.release();
    }
 
@@ -2861,8 +2838,8 @@ class devector
       const pointer new_buffer = n ? allocate(n) : pointer();
       allocator_type &al = static_cast<allocator_type&>(*this);
       allocation_guard new_buffer_guard(new_buffer, al, n);
-      boost::container::uninitialized_copy_alloc(al, first, last, new_buffer);
-      this->destroy_elements(begin(), end());
+      boost::container::uninitialized_copy_alloc(al, first, last, boost::movelib::to_raw_pointer(new_buffer));
+      this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       this->deallocate_buffer();
 
       this->set_capacity(n);
@@ -2895,35 +2872,38 @@ class devector
    template <typename InputIterator>
    InputIterator overwrite_buffer_impl(InputIterator first, InputIterator last, dtl::false_)
    {
-      pointer pos = this->m_buffer;
+      T *const raw_buf = boost::movelib::to_raw_pointer(this->m_buffer);
+      T *const raw_beg = this->priv_raw_begin();
+      T *const raw_end = this->priv_raw_end();
+      T *pos = raw_buf;
       allocator_type &al = static_cast<allocator_type&>(*this);
-      dtl::scoped_destructor_n<allocator_type> front_guard(pos, al, 0u);
+      dtl::scoped_destructor_n<allocator_type, T*> front_guard(pos, al, 0u);
 
-      while (first != last && pos != begin()) {
+      while (first != last && pos != raw_beg) {
          this->alloc_construct(pos++, *first++);
          front_guard.increment_size(1u);
       }
 
-      while (first != last && pos != end()) {
+      while (first != last && pos != raw_end) {
          *pos++ = *first++;
       }
 
-      dtl::scoped_destructor_n<allocator_type> back_guard(pos, al, 0u);
+      dtl::scoped_destructor_n<allocator_type, T*> back_guard(pos, al, 0u);
 
-      const iterator capacity_end = this->m_buffer + this->m_capacity;
+      T *const capacity_end = raw_buf + this->m_capacity;
       while (first != last && pos != capacity_end) {
          this->alloc_construct(pos++, *first++);
          back_guard.increment_size(1u);
       }
 
-      const pointer destroy_after = dtl::min_value(dtl::max_value(begin(), pos), end());
-      destroy_elements(destroy_after, end());
+      T *const destroy_after = dtl::min_value(dtl::max_value(raw_beg, pos), raw_end);
+      destroy_elements(destroy_after, raw_end);
 
       front_guard.release();
       back_guard.release();
 
       this->m_front_idx = 0;
-      this->set_back_idx(pos_to_index(pos));
+      this->set_back_idx(static_cast<size_type>(pos - raw_buf));
       return first;
    }
 
