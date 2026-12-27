@@ -1389,9 +1389,7 @@ class small_vector
 template <class T, std::size_t N, class A, class O, class U>
 inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, O>& c, const U& v)
 {
-   const typename small_vector<T, N, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1400,9 +1398,7 @@ inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, 
 template <class T, std::size_t N, class A, class O, class Pred>
 inline typename small_vector<T, N, A, O>::size_type erase_if(small_vector<T, N, A, O>& c, Pred pred)
 {
-   const typename small_vector<T, N, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }}

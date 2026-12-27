@@ -291,19 +291,75 @@ void flat_tree_container_merge_ending
 //If an exception is thrown, the sequence can hold moved-from elements and be
 //unsorted: clear it.
 template<class SequenceContainer, class Pred>
+BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type flat_tree_container_remove_if
+   (SequenceContainer& seq, Pred pred, dtl::true_)   //is_contiguous_container == true
+{
+   return (boost::container::contiguous_container_erase_if)(seq, pred);
+}
+
+template<class SequenceContainer, class Pred>
+inline typename SequenceContainer::size_type flat_tree_container_remove_if
+   (SequenceContainer& seq, Pred pred, dtl::false_)  //is_contiguous_container == false
+{
+   const typename SequenceContainer::size_type old_sz = seq.size();
+   seq.erase((boost::container::remove_if)(seq.begin(), seq.end(), pred), seq.end());
+   return static_cast<typename SequenceContainer::size_type>(old_sz - seq.size());
+}
+
+template<class SequenceContainer, class Pred>
 typename SequenceContainer::size_type flat_tree_container_erase_if
    (SequenceContainer& seq, Pred pred)
 {
-   const typename SequenceContainer::size_type old_sz = seq.size();
+   typename SequenceContainer::size_type erased = 0;
    BOOST_CONTAINER_TRY{
-      seq.erase((boost::container::remove_if)(seq.begin(), seq.end(), pred), seq.end());
+      erased = (flat_tree_container_remove_if)
+         (seq, pred, dtl::bool_<is_contiguous_container<SequenceContainer>::value>());
    }
    BOOST_CONTAINER_CATCH(...){
       seq.clear();
       BOOST_CONTAINER_RETHROW
    }
    BOOST_CONTAINER_CATCH_END
-   return static_cast<typename SequenceContainer::size_type>(old_sz - seq.size());
+   return erased;
+}
+
+///////////////////////////////////////
+//
+//  flat_tree_container_equal/less
+//
+///////////////////////////////////////
+template<class SequenceContainer>
+inline bool flat_tree_container_equal //is_contiguous_container == true
+   (const SequenceContainer& x, const SequenceContainer& y, dtl::true_)
+{
+   typedef typename SequenceContainer::value_type value_type;
+   const value_type *const xraw = boost::movelib::to_raw_pointer(x.data());
+   return x.size() == y.size() &&
+      ::boost::container::algo_equal(xraw, xraw + x.size(), boost::movelib::to_raw_pointer(y.data()));
+}
+
+template<class SequenceContainer>
+inline bool flat_tree_container_equal //is_contiguous_container == false
+   (const SequenceContainer& x, const SequenceContainer& y, dtl::false_)
+{
+   return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());
+}
+
+template<class SequenceContainer>
+inline bool flat_tree_container_less //is_contiguous_container == true
+   (const SequenceContainer& x, const SequenceContainer& y, dtl::true_)
+{
+   typedef typename SequenceContainer::value_type value_type;
+   const value_type *const xraw = boost::movelib::to_raw_pointer(x.data());
+   const value_type *const yraw = boost::movelib::to_raw_pointer(y.data());
+   return ::boost::container::algo_lexicographical_compare(xraw, xraw + x.size(), yraw, yraw + y.size());
+}
+
+template<class SequenceContainer>
+inline bool flat_tree_container_less //is_contiguous_container == false
+   (const SequenceContainer& x, const SequenceContainer& y, dtl::false_)
+{
+   return ::boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());
 }
 
 ///////////////////////////////////////
@@ -2095,13 +2151,15 @@ class flat_tree
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator==(const flat_tree& x, const flat_tree& y)
    {
-      return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());
+      return (flat_tree_container_equal)( x.m_data.m_seq, y.m_data.m_seq
+                                        , dtl::bool_<is_contiguous_container<container_type>::value>());
    }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator<(const flat_tree& x, const flat_tree& y)
    {
-      return ::boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());
+      return (flat_tree_container_less)( x.m_data.m_seq, y.m_data.m_seq
+                                       , dtl::bool_<is_contiguous_container<container_type>::value>());
    }
 
    BOOST_CONTAINER_NODISCARD inline

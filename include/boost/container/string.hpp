@@ -4090,9 +4090,7 @@ getline(std::basic_istream<CharT, Traits>& is, basic_string<CharT,Traits,Allocat
 template <class T, class Tr, class A, class O, class U>
 inline typename basic_string<T, Tr, A, O>::size_type erase(basic_string<T, Tr, A, O>& c, const U& v)
 {
-   const typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -4101,9 +4099,7 @@ inline typename basic_string<T, Tr, A, O>::size_type erase(basic_string<T, Tr, A
 template <class T, class Tr, class A, class O, class Pred>
 inline typename basic_string<T, Tr, A, O>::size_type erase_if(basic_string<T, Tr, A, O>& c, Pred pred)
 {
-   const typename basic_string<T, Tr, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }}

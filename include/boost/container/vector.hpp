@@ -2456,7 +2456,7 @@ private:
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
    BOOST_CONTAINER_NODISCARD inline friend bool operator==(const vector& x, const vector& y)
-   {  return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());  }
+   {  return x.size() == y.size() && ::boost::container::algo_equal(x.priv_raw_begin(), x.priv_raw_end(), y.priv_raw_begin());  }
 
    //! <b>Effects</b>: Returns true if x and y are unequal
    //!
@@ -2468,7 +2468,8 @@ private:
    //!
    //! <b>Complexity</b>: Linear to the number of elements in the container.
    BOOST_CONTAINER_NODISCARD friend bool operator<(const vector& x, const vector& y)
-   {  return boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());  }
+   {  return boost::container::algo_lexicographical_compare
+         (x.priv_raw_begin(), x.priv_raw_end(), y.priv_raw_begin(), y.priv_raw_end());  }
 
    //! <b>Effects</b>: Returns true if x is greater than y
    //!
@@ -3694,9 +3695,7 @@ vector(InputIterator, InputIterator, Allocator const&) ->
 template <class T, class A, class O, class U>
 inline typename vector<T, A, O>::size_type erase(vector<T, A, O>& c, const U& v)
 {
-  const typename vector<T, A, O>::size_type old_size = c.size();
-  c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-  return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -3705,9 +3704,7 @@ inline typename vector<T, A, O>::size_type erase(vector<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename vector<T, A, O>::size_type erase_if(vector<T, A, O>& c, Pred pred)
 {
-   const typename vector<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }} //namespace boost::container

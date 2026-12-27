@@ -23,6 +23,7 @@
 
 #include <boost/intrusive/detail/algorithm.hpp>
 #include <boost/move/utility_core.hpp>
+#include <boost/move/detail/to_raw_pointer.hpp>
 
 namespace boost {
 namespace container {
@@ -211,6 +212,35 @@ FwdIt remove_if(FwdIt first, FwdIt last, Pred p)
             if (!p(*i))
                 *first++ = boost::move(*i);
     return first;
+}
+
+//Erases the elements of a contiguous container that are equal to value. The elements
+//are moved with raw pointers.
+template<class Cont, class U>
+typename Cont::size_type contiguous_container_erase(Cont& c, const U& value)
+{
+   typedef typename Cont::size_type       size_type;
+   typedef typename Cont::difference_type difference_type;
+   typename Cont::value_type *const raw_first = boost::movelib::to_raw_pointer(c.data());
+   const size_type old_size = c.size();
+   const difference_type new_size = static_cast<difference_type>
+      ((boost::container::remove)(raw_first, raw_first + old_size, value) - raw_first);
+   c.erase(c.begin() + new_size, c.end());
+   return static_cast<size_type>(old_size - static_cast<size_type>(new_size));
+}
+
+//Same as contiguous_container_erase, for the elements that satisfy the predicate
+template<class Cont, class Pred>
+typename Cont::size_type contiguous_container_erase_if(Cont& c, Pred p)
+{
+   typedef typename Cont::size_type       size_type;
+   typedef typename Cont::difference_type difference_type;
+   typename Cont::value_type *const raw_first = boost::movelib::to_raw_pointer(c.data());
+   const size_type old_size = c.size();
+   const difference_type new_size = static_cast<difference_type>
+      ((boost::container::remove_if)(raw_first, raw_first + old_size, p) - raw_first);
+   c.erase(c.begin() + new_size, c.end());
+   return static_cast<size_type>(old_size - static_cast<size_type>(new_size));
 }
 
 template <class Cont, class Pred>

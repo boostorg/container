@@ -2382,7 +2382,7 @@ class devector
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator==(const devector& x, const devector& y)
-   {   return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());   }
+   {   return x.size() == y.size() && ::boost::container::algo_equal(x.data(), x.data() + x.size(), y.data());   }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator!=(const devector& x, const devector& y)
@@ -2390,7 +2390,8 @@ class devector
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator< (const devector& x, const devector& y)
-   {   return boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());   }
+   {   return boost::container::algo_lexicographical_compare
+         (x.data(), x.data() + x.size(), y.data(), y.data() + y.size());   }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator>(const devector& x, const devector& y)
@@ -2931,9 +2932,7 @@ class devector
 template <class T, class A, class O, class U>
 inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U& v)
 {
-   const typename devector<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -2942,9 +2941,7 @@ inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U
 template <class T, class A, class O, class Pred>
 inline typename devector<T, A, O>::size_type erase_if(devector<T, A, O>& c, Pred pred)
 {
-   const typename devector<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }} // namespace boost::container

@@ -1420,9 +1420,7 @@ inline void swap(static_vector<V, C1, O1> & x, static_vector<V, C2, O2> & y
 template <class T, std::size_t N, class O, class U>
 inline typename static_vector<T, N, O>::size_type erase(static_vector<T, N, O>& c, const U& v)
 {
-   typename static_vector<T, N, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1431,9 +1429,7 @@ inline typename static_vector<T, N, O>::size_type erase(static_vector<T, N, O>& 
 template <class T, std::size_t N, class O, class Pred>
 inline typename static_vector<T, N, O>::size_type erase_if(static_vector<T, N, O>& c, Pred pred)
 {
-   typename static_vector<T, N, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }} // namespace boost::container
