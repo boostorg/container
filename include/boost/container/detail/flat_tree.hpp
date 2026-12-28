@@ -755,8 +755,54 @@ BOOST_CONTAINER_FORCEINLINE typename SequenceContainer::size_type
 
 //These searches are not members of flat_tree, so all the flat containers with the same value,
 //key and comparison types share them
+
+//If true, the binary searches do a number of steps that depends only on the size of the range,
+//and the comparison only selects the next position, so there are no mispredicted branches.
+//Only for scalar keys in contiguous memory: with keys that need more memory accesses, like
+//strings, the speculative load of the next key after a predicted branch is faster in big ranges.
+//Only for processors with a conditional move, otherwise the selection is compiled as a branch.
+template<class KeyOfValue, class RanIt>
+struct flat_tree_is_branchless_search
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+#if defined(BOOST_CONTAINER_HAS_CONDITIONAL_MOVE)
+
+template<class KeyOfValue, class T>
+struct flat_tree_is_branchless_search<KeyOfValue, T*>
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      boost::move_detail::is_scalar<typename KeyOfValue::type>::value;
+};
+
+#endif   //#if defined(BOOST_CONTAINER_HAS_CONDITIONAL_MOVE)
+
 template <class KeyOfValue, class RanIt, class K, class Compare>
-RanIt flat_tree_lower_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+typename dtl::enable_if_c<flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, RanIt>::type
+   flat_tree_lower_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   size_type len = static_cast<size_type>(last - first);
+   if (!len)
+      return first;
+
+   while (len > 1u) {
+      const size_type half = len >> 1;
+      const RanIt middle = first + difference_type(half);
+      //Expected to be compiled as a conditional move, not as a branch
+      if (BOOST_CONTAINER_UNPREDICTABLE(key_cmp(key_extract(*middle), key)))
+         first = middle;
+      len -= half;
+   }
+   return key_cmp(key_extract(*first), key) ? first + 1 : first;
+}
+
+template <class KeyOfValue, class RanIt, class K, class Compare>
+typename dtl::disable_if_c<flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, RanIt>::type
+   flat_tree_lower_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
 {
    typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
    typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
@@ -781,7 +827,30 @@ RanIt flat_tree_lower_bound(RanIt first, const RanIt last, const K & key, const 
 }
 
 template <class KeyOfValue, class RanIt, class K, class Compare>
-RanIt flat_tree_upper_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+typename dtl::enable_if_c<flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, RanIt>::type
+   flat_tree_upper_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   size_type len = static_cast<size_type>(last - first);
+   if (!len)
+      return first;
+
+   while (len > 1u) {
+      const size_type half = len >> 1;
+      const RanIt middle = first + difference_type(half);
+      //Expected to be compiled as a conditional move, not as a branch
+      if (BOOST_CONTAINER_UNPREDICTABLE(!key_cmp(key, key_extract(*middle))))
+         first = middle;
+      len -= half;
+   }
+   return key_cmp(key, key_extract(*first)) ? first : first + 1;
+}
+
+template <class KeyOfValue, class RanIt, class K, class Compare>
+typename dtl::disable_if_c<flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, RanIt>::type
+   flat_tree_upper_bound(RanIt first, const RanIt last, const K & key, const Compare &key_cmp)
 {
    typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
    typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
@@ -806,7 +875,34 @@ RanIt flat_tree_upper_bound(RanIt first, const RanIt last, const K & key, const 
 }
 
 template <class KeyOfValue, class RanIt, class K, class Compare>
-std::pair<RanIt, RanIt>
+typename dtl::enable_if_c
+   <flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, std::pair<RanIt, RanIt> >::type
+   flat_tree_equal_range(RanIt first, const RanIt last, const K& key, const Compare &key_cmp)
+{
+   typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;
+   typedef typename boost::movelib::iterator_traits<RanIt>::difference_type difference_type;
+   KeyOfValue key_extract;
+   first = dtl::flat_tree_lower_bound<KeyOfValue>(first, last, key, key_cmp);
+   const RanIt first_ret = first;
+   size_type len = static_cast<size_type>(last - first);
+
+   //The number of equal elements is usually small, so skip them in blocks of 1, 2, 4...
+   //elements and search the end only in the first block that has a greater element
+   for (size_type step = 1u; step <= len; step <<= 1) {
+      if (key_cmp(key, key_extract(*(first + difference_type(step - 1u))))) {
+         len = step - 1u;
+         break;
+      }
+      first += difference_type(step);
+      len -= step;
+   }
+   return std::pair<RanIt, RanIt>
+      (first_ret, dtl::flat_tree_upper_bound<KeyOfValue>(first, first + difference_type(len), key, key_cmp));
+}
+
+template <class KeyOfValue, class RanIt, class K, class Compare>
+typename dtl::disable_if_c
+   <flat_tree_is_branchless_search<KeyOfValue, RanIt>::value, std::pair<RanIt, RanIt> >::type
    flat_tree_equal_range(RanIt first, RanIt last, const K& key, const Compare &key_cmp)
 {
    typedef typename boost::movelib::iter_size<RanIt>::type                  size_type;

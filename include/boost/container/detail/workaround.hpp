@@ -326,6 +326,35 @@ namespace boost {
   } while(0)
 #endif
 
+//Tells the compiler that the condition is not predictable, so that it uses a
+//conditional move instead of a branch. No-op on compilers lacking the builtin
+//(e.g. GCC and MSVC).
+#if BOOST_CONTAINER_HAS_BUILTIN(__builtin_unpredictable)
+#define BOOST_CONTAINER_UNPREDICTABLE(cond) __builtin_unpredictable(cond)
+#else
+#define BOOST_CONTAINER_UNPREDICTABLE(cond) (cond)
+#endif
+
+//Defined if the target processor has an instruction that selects one of two integer
+//registers without a branch. Only processors with verified code generation are listed.
+#if defined(__x86_64__) || defined(_M_X64)                           //cmov
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(__i686__) || defined(__SSE__)                          //cmov, since Pentium Pro
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(_M_IX86_FP)
+#if (_M_IX86_FP >= 1)                                                //cmov, /arch:SSE or higher
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#endif
+#elif defined(__aarch64__) || defined(_M_ARM64)                      //csel
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(_M_ARM) || (defined(__arm__) && (!defined(__thumb__) || defined(__thumb2__)))
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE                         //conditional mov, not in Thumb-1
+#elif defined(_ARCH_PWR8)                                            //isel
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(__riscv_zicond)                                        //czero.eqz, czero.nez
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#endif
+
 //Marks a pointer-returning function as never returning null, so callers can
 //elide the implicit null check (e.g. the one a new-expression performs on the
 //result of a custom placement operator new). No-op on compilers lacking the
