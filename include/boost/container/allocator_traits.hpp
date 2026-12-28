@@ -271,6 +271,94 @@ BOOST_INTRUSIVE_INSTANTIATE_DEFAULT_TYPE_TMPLT(is_partially_propagable)
 #pragma GCC diagnostic pop
 #endif
 
+/////////////////////////////////////////////////////////////////////////
+//
+//             is_nothrow_allocator_construct
+//
+/////////////////////////////////////////////////////////////////////////
+
+//True if allocator_traits<Allocator>::construct(a, p, args...) can not throw. If the allocator has
+//its own construct function, this is the noexcept of that function. It can be specialized for an
+//allocator if the compiler does not have noexcept.
+//Without variadic templates only one argument (copy and move construction) is supported.
+
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+template<bool IsPair, class T, class ...Args>
+struct is_nothrow_construct_type
+   : dtl::is_nothrow_constructible<T, Args...>
+{};
+
+//The standard does not declare these constructors of std::pair as noexcept, so the
+//construction of each member is checked.
+template<class T>
+struct is_nothrow_construct_type<true, T>
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      dtl::is_nothrow_constructible<typename T::first_type>::value &&
+      dtl::is_nothrow_constructible<typename T::second_type>::value;
+};
+
+template<class T, class U, class V>
+struct is_nothrow_construct_type<true, T, U, V>
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      dtl::is_nothrow_constructible<typename T::first_type, U>::value &&
+      dtl::is_nothrow_constructible<typename T::second_type, V>::value;
+};
+
+template<bool HasConstruct, class Allocator, class T, class ...Args>
+struct is_nothrow_allocator_construct_impl
+   : is_nothrow_construct_type<dtl::is_pair<T>::value, T, Args...>
+{};
+
+template<class Allocator, class T, class ...Args>
+struct is_nothrow_allocator_construct_impl<true, Allocator, T, Args...>
+{
+   BOOST_STATIC_CONSTEXPR bool value = BOOST_NOEXCEPT_EXPR
+      (::boost::move_detail::declval<Allocator&>().construct
+         (::boost::move_detail::declval<T*>(), ::boost::move_detail::declval<Args>()...));
+};
+
+template<class Allocator, class T, class ...Args>
+struct is_nothrow_allocator_construct
+   : is_nothrow_allocator_construct_impl
+      < dtl::and_
+         < dtl::is_not_std_allocator<Allocator>
+         , boost::container::dtl::has_member_function_callable_with_construct<Allocator, T*, Args...>
+         >::value
+      , Allocator, T, Args...>
+{};
+
+//allocator_traits constructs the members of the pair one by one
+template<class Allocator, class T1, class T2, class KeyType, class ...Args>
+struct is_nothrow_allocator_construct<Allocator, std::pair<T1, T2>, try_emplace_t, KeyType, Args...>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_allocator_construct<Allocator, T1, KeyType>::value &&
+                                       is_nothrow_allocator_construct<Allocator, T2, Args...>::value;
+};
+
+template<class Allocator, class T1, class T2, class KeyType, class ...Args>
+struct is_nothrow_allocator_construct<Allocator, dtl::pair<T1, T2>, try_emplace_t, KeyType, Args...>
+   : is_nothrow_allocator_construct<Allocator, std::pair<T1, T2>, try_emplace_t, KeyType, Args...>
+{};
+
+#else //!defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+template<class Allocator, class T, class Arg>
+struct is_nothrow_allocator_construct
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      !dtl::and_
+         < dtl::is_not_std_allocator<Allocator>
+         , boost::container::dtl::has_member_function_callable_with_construct
+               <Allocator, T*, typename ::boost::move_detail::forward_type<typename dtl::remove_reference<Arg>::type>::type>
+         >::value &&
+      dtl::is_nothrow_constructible<T, Arg>::value;
+};
+
+#endif   //!defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
 }  //namespace dtl {
 
 template <typename Allocator>
@@ -609,8 +697,12 @@ struct allocator_traits
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
       //! <b>Effects</b>: calls <code>a.construct(p, std::forward<Args>(args)...)</code> if that call is well-formed;
       //! otherwise, invokes <code>`placement new` (static_cast<void*>(p)) T(std::forward<Args>(args)...)</code>
+      //!
+      //! <b>Throws</b>: Nothing if the called function or constructor is `noexcept`. In this case
+      //!   this function is also `noexcept`.
       template <class T, class ...Args>
       inline static void construct(Allocator & a, T* p, BOOST_FWD_REF(Args)... args)
+         BOOST_NOEXCEPT_IF((dtl::is_nothrow_allocator_construct<Allocator, T, Args...>::value))
       {
          BOOST_STATIC_CONSTEXPR bool value = dtl::and_
             < dtl::is_not_std_allocator<Allocator>
@@ -627,6 +719,7 @@ struct allocator_traits
       template < class Pair, class KeyType, class ... Args>
       static typename dtl::enable_if< dtl::is_pair<Pair>, void >::type construct
          (Allocator & a, Pair* p, try_emplace_t, BOOST_FWD_REF(KeyType) k, BOOST_FWD_REF(Args) ...args)
+         BOOST_NOEXCEPT_IF((dtl::is_nothrow_allocator_construct<Allocator, Pair, try_emplace_t, KeyType, Args...>::value))
       {
          allocator_traits::construct(a, dtl::addressof(p->first), ::boost::forward<KeyType>(k));
          dtl::scoped_alloc_object_destructor<Allocator, typename Pair::first_type> guard_first(a, dtl::addressof(p->first));
