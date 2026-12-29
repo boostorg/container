@@ -479,6 +479,34 @@ void test_is_nothrow_uses_allocator_construct()
       <construct_allocator<nothrow_with_suffix, false>, test_alloc_arg&, nothrow_with_suffix>::value));
 }
 
+//The noexcept of the function
+template<class T, class ...Args>
+struct is_nothrow_uninitialized_construct
+{
+   static const bool value = noexcept(uninitialized_construct_using_allocator
+      ((T*)0, boost::move_detail::declval<test_alloc_arg&>(), boost::move_detail::declval<Args>()...));
+};
+
+void test_uninitialized_construct_noexcept()
+{
+   //No uses-allocator construction
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uninitialized_construct<int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uninitialized_construct<throwing_copy, throwing_copy>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uninitialized_construct<throwing_copy, const throwing_copy &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uninitialized_construct<throwing_default>::value));
+
+   //Allocator-extended constructors
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uninitialized_construct<nothrow_with_suffix, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uninitialized_construct<nothrow_with_suffix, nothrow_with_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uninitialized_construct<nothrow_with_prefix, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uninitialized_construct<nothrow_with_prefix, nothrow_with_prefix>::value));
+
+   //Pairs
+   typedef std::pair<int, nothrow_with_suffix> std_uses;
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uninitialized_construct<std_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uninitialized_construct<std_uses, std_uses>::value));
+}
+
 #endif
 
 int main()
@@ -489,6 +517,7 @@ int main()
    test_is_nothrow_uses_allocator_construct_one_arg();
    #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
    test_is_nothrow_uses_allocator_construct();
+   test_uninitialized_construct_noexcept();
    #endif
    return boost::report_errors();
 }
