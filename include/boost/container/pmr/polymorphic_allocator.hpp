@@ -131,6 +131,8 @@ class polymorphic_allocator
    //! <b>Throws</b>: Nothing unless the constructor for T throws.
    template < typename U, class ...Args>
    void construct(U* p, BOOST_FWD_REF(Args)...args)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_uses_allocator_construct
+                           <new_allocator<U>, polymorphic_allocator &, U, Args...>::value))
    {
       new_allocator<U> na;
       dtl::dispatch_uses_allocator

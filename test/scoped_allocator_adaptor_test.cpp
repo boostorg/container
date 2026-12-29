@@ -52,6 +52,7 @@ struct mark_on_destructor
 bool mark_on_destructor::destroyed = false;
 
 #include <boost/container/scoped_allocator.hpp>
+#include <boost/container/new_allocator.hpp>
 #include "throwing_utilities.hpp"
 #include <boost/container/vector.hpp>
 #include <boost/container/detail/pair.hpp>
@@ -229,6 +230,74 @@ void test_converting_move_constructor()
       BOOST_TEST(cpy.inner_allocator().outer_allocator().state == int_alloc_t::st_copied);
    }
 }
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//The outer allocator has a construct function with its own noexcept
+template<class T, bool Noexcept>
+class construct_allocator
+{
+   public:
+   typedef T value_type;
+   template<class U>
+   struct rebind
+   {  typedef construct_allocator<U, Noexcept> other;  };
+
+   construct_allocator() noexcept {}
+   template<class U>
+   construct_allocator(const construct_allocator<U, Noexcept> &) noexcept {}
+   T *allocate(std::size_t);
+   void deallocate(T *, std::size_t);
+   template<class U, class ...Args>
+   void construct(U *, Args &&...) noexcept(Noexcept);
+};
+
+template<class Allocator, class T, class ...Args>
+struct is_nothrow_scoped_construct
+{
+   static const bool value = noexcept(boost::move_detail::declval<Allocator&>().construct
+      ((T*)0, boost::move_detail::declval<Args>()...));
+};
+
+void test_construct_noexcept()
+{
+   using namespace boost::container;
+   typedef new_allocator<int>                            int_alloc;
+   typedef vector<int, int_alloc>                        int_vector;
+   typedef std::pair<int, int_vector>                    pair_t;
+
+   //The outer allocator does not have construct: the selected constructor is checked
+   typedef scoped_allocator_adaptor
+      <new_allocator<int_vector>, int_alloc>             scoped_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int_vector>::value));
+   //new_allocator objects are always equal, so the move of the vector does not allocate
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int_vector, int_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t, try_emplace_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t, pair_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_t, pair_t, const pair_t &>::value));
+
+   //The outer allocator has construct: its noexcept is used
+   typedef scoped_allocator_adaptor
+      <construct_allocator<int_vector, true>, int_alloc>   scoped_true_t;
+   typedef scoped_allocator_adaptor
+      <construct_allocator<int_vector, false>, int_alloc>  scoped_false_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_true_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_true_t, pair_t, const pair_t &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, int_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, pair_t>::value));
+
+   //Nested adaptors: the outermost allocator constructs
+   typedef scoped_allocator_adaptor<scoped_true_t, int_alloc>   nested_true_t;
+   typedef scoped_allocator_adaptor<scoped_false_t, int_alloc>  nested_false_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<nested_true_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<nested_false_t, int_vector>::value));
+}
+
+#endif
 
 int main()
 {
@@ -1551,6 +1620,10 @@ int main()
    test_scoped_allocator_noexcept_all();
 
    test_converting_move_constructor();
+
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+   test_construct_noexcept();
+   #endif
 
    return ::boost::report_errors();
 }

@@ -878,6 +878,8 @@ class scoped_allocator_adaptor
    //! failure to pass an inner allocator to a contained element. -end note]
    template < typename T, class ...Args>
    inline void construct(T* p, BOOST_FWD_REF(Args)...args)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_uses_allocator_construct
+                           <typename outermost_allocator<OuterAlloc>::type, inner_allocator_type &, T, Args...>::value))
    {
       dtl::dispatch_uses_allocator
          ( (get_outermost_allocator)(this->outer_allocator())

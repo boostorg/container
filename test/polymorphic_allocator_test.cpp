@@ -9,6 +9,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <boost/container/pmr/polymorphic_allocator.hpp>
 #include <boost/container/pmr/global_resource.hpp>
+#include <boost/container/vector.hpp>
 #include "lightweight_test.hpp"
 #include "allocator_test.hpp"
 
@@ -203,6 +204,105 @@ void test_resource()
    BOOST_TEST(&d == p.resource());
 }
 
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+struct throwing_copy
+{
+   throwing_copy() {}
+   throwing_copy(const throwing_copy &) {}
+   throwing_copy(throwing_copy &&) noexcept {}
+};
+
+//The constructors with an allocator and the constructors without it have different noexcept,
+//to check that the selected constructor is used.
+struct uses_suffix
+{
+   typedef polymorphic_allocator<char> allocator_type;
+   uses_suffix() {}
+   explicit uses_suffix(const allocator_type &) noexcept {}
+   uses_suffix(uses_suffix &&) noexcept {}
+   uses_suffix(uses_suffix &&, const allocator_type &) {}
+   uses_suffix(int, int) {}
+   uses_suffix(int, int, const allocator_type &) noexcept {}
+};
+
+struct uses_prefix
+{
+   typedef polymorphic_allocator<char> allocator_type;
+   uses_prefix() {}
+   uses_prefix(allocator_arg_t, const allocator_type &) noexcept {}
+   uses_prefix(uses_prefix &&) noexcept {}
+   uses_prefix(allocator_arg_t, const allocator_type &, uses_prefix &&) {}
+   uses_prefix(int) {}
+   uses_prefix(allocator_arg_t, const allocator_type &, int) noexcept {}
+};
+
+struct throwing_default
+{
+   throwing_default() {}
+   throwing_default(int, int) noexcept {}
+   throwing_default(int, int, int) {}
+};
+
+template<class T, class ...Args>
+struct is_nothrow_construct
+{
+   static const bool value = noexcept
+      (boost::move_detail::declval<polymorphic_allocator<T>&>().construct((T*)0, boost::move_detail::declval<Args>()...));
+};
+
+void test_construct_noexcept()
+{
+   //No uses-allocator construction
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<int, const int &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<throwing_copy, throwing_copy>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<throwing_copy, const throwing_copy &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<throwing_default, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<throwing_default, int, int, int>::value));
+
+   //Allocator-extended constructors
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<uses_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<uses_suffix, uses_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<uses_suffix, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<uses_prefix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<uses_prefix, uses_prefix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<uses_prefix, int>::value));
+
+   //A container: only the default construction does not throw
+   typedef vector<int, polymorphic_allocator<int> > pmr_vector;
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<pmr_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<pmr_vector, pmr_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<pmr_vector, const pmr_vector &>::value));
+
+   //Pairs
+   typedef std::pair<int, int>           std_ints;
+   typedef std::pair<int, uses_suffix>   std_uses;
+   typedef dtl::pair<int, int>           dtl_ints;
+   typedef dtl::pair<int, uses_suffix>   dtl_uses;
+   typedef std::pair<int, std_uses>      nested;
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints, std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints, std_ints &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints, const std_ints &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints, dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_ints, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<std_uses, std_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<std_uses, int, uses_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_uses, try_emplace_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<std_uses, try_emplace_t, int, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<std_uses, try_emplace_t, int, uses_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<dtl_ints, dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<dtl_uses, dtl_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_construct<nested>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_construct<nested, nested>::value));
+}
+
+#endif
+
 int main()
 {
    test_default_constructor();
@@ -218,5 +318,8 @@ int main()
    test_resource();
    BOOST_TEST((test::test_rebound_comparison< polymorphic_allocator<int>, polymorphic_allocator<long> >()));
    BOOST_TEST((test::test_rebound_comparison< polymorphic_allocator<int>, polymorphic_allocator<void> >()));
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+   test_construct_noexcept();
+   #endif
    return ::boost::report_errors();
 }
