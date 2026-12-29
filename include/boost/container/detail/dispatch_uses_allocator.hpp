@@ -24,6 +24,7 @@
 #include <boost/container/detail/addressof.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/is_pair.hpp>
+#include <boost/container/detail/pair.hpp>   //is_nothrow_uses_allocator_construct for pairs
 #include <boost/container/detail/type_traits.hpp>
 
 #if defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -80,6 +81,58 @@ namespace dtl {
       //
    BOOST_MOVE_ITERATE_0TO8(BOOST_INTRUSIVE_IS_CONSTRUCTIBLE_WITH_ALLOCATOR)
    #undef BOOST_INTRUSIVE_IS_CONSTRUCTIBLE_WITH_ALLOCATOR
+
+#endif   //if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+/////////////////////////////////////////////////////////////////////////
+//
+//          is_nothrow_uses_allocator_construct
+//
+/////////////////////////////////////////////////////////////////////////
+
+//True if dispatch_uses_allocator can not throw when it constructs a T. It selects the same arguments
+//as dispatch_uses_allocator and checks allocator_traits<ConstructAlloc>::construct with them.
+//AllocArg and Args are the types deduced for the forwarding references of dispatch_uses_allocator.
+//The specializations for pairs, which construct the members one by one, are in pair.hpp.
+
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+template<bool UsesAllocator, class ConstructAlloc, class AllocArg, class T, class ...Args>
+struct is_nothrow_uses_allocator_construct_impl
+   : is_nothrow_allocator_construct<ConstructAlloc, T, Args...>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T, class ...Args>
+struct is_nothrow_uses_allocator_construct_impl<true, ConstructAlloc, AllocArg, T, Args...>
+   : dtl::if_c
+      < is_constructible_with_allocator_prefix<T, AllocArg, Args...>::value
+      , is_nothrow_allocator_construct<ConstructAlloc, T, allocator_arg_t, AllocArg, Args...>
+      , typename dtl::if_c
+         < is_constructible_with_allocator_suffix<T, AllocArg, Args...>::value
+         , is_nothrow_allocator_construct<ConstructAlloc, T, Args..., AllocArg>
+         , is_nothrow_allocator_construct<ConstructAlloc, T, Args...>
+         >::type
+      >::type
+{};
+
+template<class ConstructAlloc, class AllocArg, class T, class ...Args>
+struct is_nothrow_uses_allocator_construct
+   : is_nothrow_uses_allocator_construct_impl
+      < uses_allocator<T, typename remove_cvref<AllocArg>::type>::value
+      , ConstructAlloc, AllocArg, T, Args...>
+{};
+
+#else    // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//Only for one argument (copy and move construction). It is false if T uses the allocator, because
+//without noexcept it is not known if that constructor can throw.
+template<class ConstructAlloc, class AllocArg, class T, class Arg>
+struct is_nothrow_uses_allocator_construct
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      !uses_allocator<T, typename remove_cvref<AllocArg>::type>::value &&
+      is_nothrow_allocator_construct<ConstructAlloc, T, Arg>::value;
+};
 
 #endif   //if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
@@ -470,7 +523,7 @@ inline T construct_dispatch_uses_allocator
    typename dtl::aligned_storage<sizeof(T), alignment_of<T>::value>::type storage; 
    T * const addr = reinterpret_cast<T*>(&storage);
 
-   boost::container::dtl::allocator_traits_dummy<T> atd;
+   allocator_traits_dummy<T> atd;
    (dispatch_uses_allocator)
       (atd, boost::forward<AllocArg>(arg_alloc), addr, boost::forward<Args>(args)...);
    uses_allocator_destroy<T> d(*addr);
@@ -505,7 +558,7 @@ BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DISPATCH_USES_ALLOCATOR_PAIR_TRY_EMPLACE
    {\
       typename dtl::aligned_storage<sizeof(T), alignment_of<T>::value>::type storage;\
       T * const addr = reinterpret_cast<T*>(&storage);\
-      boost::container::dtl::allocator_traits_dummy<T> atd;\
+      allocator_traits_dummy<T> atd;\
       (dispatch_uses_allocator)\
          (atd, boost::forward<AllocArg>(arg_alloc), addr BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       uses_allocator_destroy<T> d(*addr);\

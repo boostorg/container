@@ -333,10 +333,162 @@ void test_make_obj_no_copy()
    BOOST_TEST(!cd.copied);
 }
 
+//Allocator argument for the noexcept tests
+struct test_alloc_arg
+{};
+
+struct throwing_copy
+{
+   throwing_copy() {}
+   throwing_copy(const throwing_copy &) {}
+   #if !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+   throwing_copy(throwing_copy &&) BOOST_NOEXCEPT {}
+   #endif
+};
+
+struct uses_allocator_one_arg
+{
+   typedef test_alloc_arg allocator_type;
+   uses_allocator_one_arg() {}
+   uses_allocator_one_arg(const uses_allocator_one_arg &) {}
+   uses_allocator_one_arg(const uses_allocator_one_arg &, const allocator_type &) {}
+};
+
+//The trait with the allocator that uses the placement new
+template<class T, class Arg>
+struct is_nothrow_one_arg
+{
+   BOOST_STATIC_CONSTEXPR bool value = dtl::is_nothrow_uses_allocator_construct
+      <dtl::allocator_traits_dummy<T>, test_alloc_arg&, T, Arg>::value;
+};
+
+//Copy and move construction, also available without noexcept and variadic templates
+void test_is_nothrow_uses_allocator_construct_one_arg()
+{
+   typedef std::pair<int, int>            std_ints;
+   typedef dtl::pair<int, int>            dtl_ints;
+   typedef std::pair<int, throwing_copy>  std_throw;
+
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<int, const int &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<std_ints, std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<dtl_ints, dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_one_arg<throwing_copy, const throwing_copy &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_one_arg<uses_allocator_one_arg, const uses_allocator_one_arg &>::value));
+   #if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<dtl_ints, boost::rv<dtl_ints> >::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_one_arg<std_throw, std_throw>::value));
+   #else
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_one_arg<std_ints, const std_ints &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_one_arg<std_throw, const std_throw &>::value));
+   #endif
+}
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//In these types, the constructors with an allocator and the constructors without it have
+//different noexcept, to check that the selected constructor is used.
+struct nothrow_with_suffix
+{
+   typedef test_alloc_arg allocator_type;
+   nothrow_with_suffix() {}
+   explicit nothrow_with_suffix(const allocator_type &) noexcept {}
+   nothrow_with_suffix(nothrow_with_suffix &&) noexcept {}
+   nothrow_with_suffix(nothrow_with_suffix &&, const allocator_type &) {}
+   nothrow_with_suffix(int, int) {}
+   nothrow_with_suffix(int, int, const allocator_type &) noexcept {}
+};
+
+struct nothrow_with_prefix
+{
+   typedef test_alloc_arg allocator_type;
+   nothrow_with_prefix() {}
+   nothrow_with_prefix(allocator_arg_t, const allocator_type &) noexcept {}
+   nothrow_with_prefix(nothrow_with_prefix &&) noexcept {}
+   nothrow_with_prefix(allocator_arg_t, const allocator_type &, nothrow_with_prefix &&) {}
+   nothrow_with_prefix(int) {}
+   nothrow_with_prefix(allocator_arg_t, const allocator_type &, int) noexcept {}
+};
+
+struct throwing_default
+{
+   throwing_default() {}
+   throwing_default(int, int) noexcept {}
+   throwing_default(int, int, int) {}
+};
+
+//Allocators with a construct function that does not depend on the constructor of the object
+template<class T, bool Nothrow>
+struct construct_allocator
+{
+   typedef T value_type;
+   T *allocate(std::size_t);
+   void deallocate(T *, std::size_t);
+   template<class U, class ...Args>
+   void construct(U *, Args&&...) noexcept(Nothrow);
+};
+
+//The trait with the allocator that uses the placement new
+template<class T, class ...Args>
+struct is_nothrow_uses_allocator
+{
+   static const bool value = dtl::is_nothrow_uses_allocator_construct
+      <dtl::allocator_traits_dummy<T>, test_alloc_arg&, T, Args...>::value;
+};
+
+void test_is_nothrow_uses_allocator_construct()
+{
+   //No uses-allocator construction
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<int, const int &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<throwing_copy, throwing_copy>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<throwing_copy, const throwing_copy &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<throwing_default, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<throwing_default, int, int, int>::value));
+
+   //Allocator-extended constructors
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nothrow_with_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<nothrow_with_suffix, nothrow_with_suffix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nothrow_with_suffix, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nothrow_with_prefix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<nothrow_with_prefix, nothrow_with_prefix>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nothrow_with_prefix, int>::value));
+
+   //Pairs: each member is checked
+   typedef std::pair<int, int>                  std_ints;
+   typedef std::pair<int, nothrow_with_suffix>  std_uses;
+   typedef dtl::pair<int, nothrow_with_suffix>  dtl_uses;
+   typedef std::pair<int, std_uses>             nested;
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_ints, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<std_uses, std_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_uses, try_emplace_t, int, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<dtl_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<dtl_uses, dtl_uses>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nested>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<nested, nested>::value));
+
+   //The construct function of the allocator that constructs the object is used
+   BOOST_CONTAINER_STATIC_ASSERT((dtl::is_nothrow_uses_allocator_construct
+      <construct_allocator<throwing_default, true>, test_alloc_arg&, throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!dtl::is_nothrow_uses_allocator_construct
+      <construct_allocator<int, false>, test_alloc_arg&, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!dtl::is_nothrow_uses_allocator_construct
+      <construct_allocator<nothrow_with_suffix, false>, test_alloc_arg&, nothrow_with_suffix>::value));
+}
+
+#endif
+
 int main()
 {
    //test_uninitialized_construct();
    test_make_obj();
    test_make_obj_no_copy();
+   test_is_nothrow_uses_allocator_construct_one_arg();
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+   test_is_nothrow_uses_allocator_construct();
+   #endif
    return boost::report_errors();
 }

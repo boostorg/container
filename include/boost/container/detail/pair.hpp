@@ -550,6 +550,156 @@ inline void swap(pair<T1, T2>& x, pair<T1, T2>& y)
    BOOST_NOEXCEPT_IF(dtl::is_nothrow_swappable<T1>::value && dtl::is_nothrow_swappable<T2>::value)
 {  x.swap(y);  }
 
+//////////////////////////////////////////////////////////
+//    is_nothrow_uses_allocator_construct for pairs
+//////////////////////////////////////////////////////////
+
+//The primary template is defined in dispatch_uses_allocator.hpp
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+template<class ConstructAlloc, class AllocArg, class T, class ...Args>
+struct is_nothrow_uses_allocator_construct;
+#else
+template<class ConstructAlloc, class AllocArg, class T, class Arg>
+struct is_nothrow_uses_allocator_construct;
+#endif
+
+//Types of the arguments that construct each member, if a pair is constructed from the pair Arg
+#if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+template<class Arg>
+struct pair_construct_args
+{
+   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Arg>::value;
+   typedef Arg pair_type;
+   template<class T> struct member {  typedef T type;  };
+};
+
+template<class Pair>
+struct pair_construct_args< ::boost::rv<Pair> >
+{
+   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
+   typedef Pair pair_type;
+   //boost::move returns an lvalue if the type does not have move emulation
+   template<class T> struct member
+      : if_c< ::boost::has_move_emulation_enabled<T>::value, ::boost::rv<T>, T>
+   {};
+};
+
+#else
+
+template<class Arg>
+struct pair_construct_args
+{
+   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Arg>::value;
+   typedef Arg pair_type;
+   template<class T> struct member {  typedef T type;  };
+};
+
+template<class Pair>
+struct pair_construct_args<Pair &>
+{
+   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
+   typedef Pair pair_type;
+   template<class T> struct member {  typedef T &type;  };
+};
+
+template<class Pair>
+struct pair_construct_args<const Pair &>
+{
+   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
+   typedef Pair pair_type;
+   template<class T> struct member {  typedef const T &type;  };
+};
+
+#endif
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg, bool = pair_construct_args<Arg>::is_valid>
+struct is_nothrow_uses_allocator_construct_from_pair
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg, T1, T2, Arg, true>
+{
+   typedef pair_construct_args<Arg>                                              args_t;
+   typedef typename remove_reference<typename args_t::pair_type::first_type>::type  arg1_t;
+   typedef typename remove_reference<typename args_t::pair_type::second_type>::type arg2_t;
+   BOOST_STATIC_CONSTEXPR bool value =
+      is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T1, typename args_t::template member<arg1_t>::type>::value &&
+      is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T2, typename args_t::template member<arg2_t>::type>::value;
+};
+
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//T1 and T2 are the types of the members. dispatch_uses_allocator passes the allocator argument
+//as an lvalue to construct them. The piecewise construction is not checked: the value is false.
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct_pair
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, Arg>
+   : is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg &, T1, T2, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class U, class V>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, U, V>
+{
+   BOOST_STATIC_CONSTEXPR bool value = !is_same<typename remove_cvref<U>::type, try_emplace_t>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, U>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2, V>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class KeyType>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, try_emplace_t, KeyType>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, KeyType>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class KeyType, class ...Args>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, try_emplace_t, KeyType, Args...>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, KeyType>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2, Args...>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Args...>
+   : is_nothrow_uses_allocator_construct_pair
+      <ConstructAlloc, AllocArg, typename remove_reference<T1>::type, typename remove_reference<T2>::type, Args...>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, pair<T1, T2>, Args...>
+   : is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Args...>
+{};
+
+#else
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Arg>
+   : is_nothrow_uses_allocator_construct_from_pair
+      <ConstructAlloc, AllocArg, typename remove_reference<T1>::type, typename remove_reference<T2>::type, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, pair<T1, T2>, Arg>
+   : is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Arg>
+{};
+
+#endif   //#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
 }  //namespace dtl {
 }  //namespace container {
 
