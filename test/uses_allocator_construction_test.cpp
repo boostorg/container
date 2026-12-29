@@ -470,6 +470,16 @@ void test_is_nothrow_uses_allocator_construct()
    BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<nested>::value));
    BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<nested, nested>::value));
 
+   //Pairs from a pair: the members have the reference and const of the source
+   typedef std::pair<int, throwing_copy>        std_throw;
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_throw, std_throw>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<std_throw, std_throw &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<std_throw, const std_throw &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<std_throw, const std_throw>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_uses_allocator<std_ints, const std_ints>::value));
+   //An argument that is not a pair is not checked
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_uses_allocator<std_ints, int>::value));
+
    //The construct function of the allocator that constructs the object is used
    BOOST_CONTAINER_STATIC_ASSERT((dtl::is_nothrow_uses_allocator_construct
       <construct_allocator<throwing_default, true>, test_alloc_arg&, throwing_default>::value));

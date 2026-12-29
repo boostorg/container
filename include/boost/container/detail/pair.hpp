@@ -569,19 +569,9 @@ struct is_nothrow_uses_allocator_construct;
 template<class Arg>
 struct pair_construct_args
 {
-   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Arg>::value;
-   typedef Arg pair_type;
-   template<class T> struct member {  typedef T type;  };
-};
-
-template<class Pair>
-struct pair_construct_args< ::boost::rv<Pair> >
-{
-   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
-   typedef Pair pair_type;
-   //boost::move returns an lvalue if the type does not have move emulation
+   typedef typename move_detail::remove_rvalue_reference<Arg>::type pair_type;
    template<class T> struct member
-      : if_c< ::boost::has_move_emulation_enabled<T>::value, ::boost::rv<T>, T>
+      : if_c<move_detail::is_rv<Arg>::value, typename move_detail::move_deduced_type<T>::type, T>
    {};
 };
 
@@ -590,30 +580,17 @@ struct pair_construct_args< ::boost::rv<Pair> >
 template<class Arg>
 struct pair_construct_args
 {
-   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Arg>::value;
-   typedef Arg pair_type;
-   template<class T> struct member {  typedef T type;  };
-};
-
-template<class Pair>
-struct pair_construct_args<Pair &>
-{
-   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
-   typedef Pair pair_type;
-   template<class T> struct member {  typedef T &type;  };
-};
-
-template<class Pair>
-struct pair_construct_args<const Pair &>
-{
-   BOOST_STATIC_CONSTEXPR bool is_valid = is_pair<Pair>::value;
-   typedef Pair pair_type;
-   template<class T> struct member {  typedef const T &type;  };
+   typedef typename remove_cvref<Arg>::type pair_type;
+   //The member has the reference and const of the pair. For an rvalue it is T, not T&&
+   template<class T> struct member
+      : move_detail::remove_rvalue_reference<typename move_detail::forward_like_type<Arg, T>::type>
+   {};
 };
 
 #endif
 
-template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg, bool = pair_construct_args<Arg>::is_valid>
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg
+        , bool = is_pair<typename pair_construct_args<Arg>::pair_type>::value>
 struct is_nothrow_uses_allocator_construct_from_pair
 {
    BOOST_STATIC_CONSTEXPR bool value = false;
