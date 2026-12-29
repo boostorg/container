@@ -159,6 +159,69 @@ BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<throwing_ref_pair_t&>() = decl
 #endif
 #endif
 
+//An element that can throw when it is copied but not when it is moved
+class nothrow_move_member
+{
+   BOOST_COPYABLE_AND_MOVABLE(nothrow_move_member)
+
+   public:
+   nothrow_move_member() {}
+   nothrow_move_member(const nothrow_move_member &) {}
+   nothrow_move_member(BOOST_RV_REF(nothrow_move_member)) BOOST_NOEXCEPT {}
+   nothrow_move_member &operator=(BOOST_COPY_ASSIGN_REF(nothrow_move_member)) {  return *this;  }
+   nothrow_move_member &operator=(BOOST_RV_REF(nothrow_move_member)) BOOST_NOEXCEPT {  return *this;  }
+};
+
+#if defined(BOOST_NO_CXX11_NOEXCEPT) || defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+namespace boost {
+namespace move_detail {
+
+template<>
+struct is_nothrow_move_constructible< ::nothrow_move_member>
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_assignable< ::nothrow_move_member>
+{  static const bool value = true;  };
+
+}  //namespace move_detail
+}  //namespace boost
+
+#endif
+
+//The nothrow traits of the pair depend on the traits of the members
+void test_nothrow_traits()
+{
+   using namespace boost::move_detail;
+   typedef dtl::pair<int, int>                  ints_t;
+   typedef dtl::pair<int, throwing_copy_member> throwing_t;
+   typedef dtl::pair<int, nothrow_move_member>  nothrow_move_t;
+   typedef dtl::pair<const int, int>            const_t;
+
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_copy_constructible<ints_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_copy_assignable<ints_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_move_constructible<ints_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_move_assignable<ints_t>::value));
+
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_copy_constructible<throwing_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_copy_assignable<throwing_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_move_constructible<throwing_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_move_assignable<throwing_t>::value));
+
+   //The members are also moved with move emulation
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_copy_constructible<nothrow_move_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_copy_assignable<nothrow_move_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_move_constructible<nothrow_move_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_move_assignable<nothrow_move_t>::value));
+
+   //A const member can be constructed but not assigned
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_copy_constructible<const_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_move_constructible<const_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_copy_assignable<const_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_move_assignable<const_t>::value));
+}
+
 int main ()
 {
    {
@@ -278,5 +341,6 @@ int main ()
    #endif   //#!defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) && !defined(BOOST_NO_CXX11_HDR_TUPLE)
    test_heterogeneous_assignment();
    test_reference_member_assignment();
+   test_nothrow_traits();
    return ::boost::report_errors();
 }

@@ -776,6 +776,50 @@ struct is_trivially_destructible<boost::container::dtl::pair<A,B> >
    : boost::move_detail::is_trivially_destructible<std::pair<A,B> >
 {};
 
+//Nothrow operations of dtl::pair. The copy operations use the std::pair specializations defined
+//in Boost.Move. dtl::pair moves its members also with move emulation, but std::pair does not.
+
+template<class A, class B>
+struct is_nothrow_copy_constructible<container::dtl::pair<A,B> >
+   : is_nothrow_copy_constructible<std::pair<A,B> >
+{};
+
+template<class A, class B>
+struct is_nothrow_copy_assignable<container::dtl::pair<A,B> >
+   : is_nothrow_copy_assignable<std::pair<A,B> >
+{};
+
+#if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+template<class A, class B>
+struct is_nothrow_move_constructible<container::dtl::pair<A,B> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = pair_member_trait<move_detail::is_nothrow_move_constructible, A, true>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_constructible, B, true>::value;
+};
+
+template<class A, class B>
+struct is_nothrow_move_assignable<container::dtl::pair<A,B> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = !is_const<A>::value && !is_const<B>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_assignable, A, false>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_assignable, B, false>::value;
+};
+
+#else
+
+template<class A, class B>
+struct is_nothrow_move_constructible<container::dtl::pair<A,B> >
+   : is_nothrow_move_constructible<std::pair<A,B> >
+{};
+
+template<class A, class B>
+struct is_nothrow_move_assignable<container::dtl::pair<A,B> >
+   : is_nothrow_move_assignable<std::pair<A,B> >
+{};
+
+#endif
+
 }  //namespace move_detail{
 
 template<class T>
