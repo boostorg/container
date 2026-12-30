@@ -661,6 +661,7 @@ BOOST_CONTAINER_FORCEINLINE typename Tree::size_type flat_map_erase_if(Tree &t, 
 //!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
 //!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
 //!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
+//!     <code>size()</code> and <code>max_size()</code> must not throw.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator< std::pair< Key, T> > >
 #else
@@ -2291,6 +2292,7 @@ namespace container {
 //!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
 //!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
 //!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
+//!     <code>size()</code> and <code>max_size()</code> must not throw.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator< std::pair< Key, T> > >
 #else

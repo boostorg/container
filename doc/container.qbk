@@ -445,6 +445,7 @@ requirements:
 
 * It is a vector-like sequence container with random-access iterators that meets the standard requirements of an
   allocator-aware container.
+* `size()` and `max_size()` do not throw.
 * If the insertion of one element throws, it has no effects. This requirement is weaker than the guarantees of the
   standard `vector` and `deque`, because the sequence must only stay valid (its elements can change) if the exception
   is thrown by:
