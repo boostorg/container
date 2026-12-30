@@ -138,31 +138,109 @@ BOOST_INTRUSIVE_INSTANTIATE_DEFAULT_TYPE_TMPLT(stored_allocator_type)
 //
 ///////////////////////////////////////
 
-//True if the moves of the elements can throw when the sequence erases or reallocates. The
-//sequence moves the elements to a new buffer with the construct function of the allocator,
-//which can throw even if the move constructor does not.
+//The following traits are true if the container must be cleared when an operation of the sequence
+//throws, because an existing element can be moved-from. Each trait checks only the operations of
+//the existing elements that the sequence uses. If they cannot throw, only other operations can
+//throw (e.g. the memory allocation), which are done before any element is moved.
+
+//True if the sequence never moves its elements
 template<class SequenceContainer>
-struct flat_tree_element_moves_can_throw
+struct flat_tree_has_stable_elements
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+//stable_vector is node-based, so other elements never move
+template<class T, class Allocator>
+struct flat_tree_has_stable_elements< stable_vector<T, Allocator> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = true;
+};
+
+//erase: the elements after the erased ones are move assigned
+template<class SequenceContainer>
+struct flat_tree_erase_can_break
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      !flat_tree_has_stable_elements<SequenceContainer>::value &&
+      !is_nothrow_move_assignable<typename SequenceContainer::value_type>::value;
+};
+
+//reserve and shrink_to_fit: the elements are move constructed in the new buffer, with the allocator
+template<class SequenceContainer>
+struct flat_tree_reallocation_can_break
 {
    typedef typename SequenceContainer::allocator_type allocator_type;
    typedef typename SequenceContainer::value_type value_type;
    typedef typename move_detail::move_deduced_type<value_type>::type move_arg_type;
    BOOST_STATIC_CONSTEXPR bool value =
-      !( is_nothrow_move_constructible<value_type>::value &&
-         is_nothrow_move_assignable<value_type>::value &&
-         is_nothrow_allocator_construct<allocator_type, value_type, move_arg_type>::value );
+      !flat_tree_has_stable_elements<SequenceContainer>::value &&
+      !is_nothrow_allocator_construct<allocator_type, value_type, move_arg_type>::value;
 };
 
-//The elements of stable_vector are in nodes and never move
-template<class T, class Allocator>
-struct flat_tree_element_moves_can_throw< stable_vector<T, Allocator> >
+//Any insertion, also at the end: the elements can be moved in the same buffer or to a new one.
+template<class SequenceContainer>
+struct flat_tree_insertion_can_break
 {
-   BOOST_STATIC_CONSTEXPR bool value = false;
+   typedef typename SequenceContainer::allocator_type allocator_type;
+   typedef typename SequenceContainer::value_type value_type;
+   typedef typename move_detail::move_deduced_type<value_type>::type move_arg_type;
+   BOOST_STATIC_CONSTEXPR bool value =
+      !flat_tree_has_stable_elements<SequenceContainer>::value &&
+      //Moves in the same buffer
+      ( !is_nothrow_move_assignable<value_type>::value ||
+      //Moves to uninitialized memory: after the last element or in a new buffer
+        !is_nothrow_allocator_construct<allocator_type, value_type, move_arg_type>::value );
+};
+
+//Insertion of an element constructed from Args: the existing elements can be moved before the new
+//element is constructed.
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+template<class SequenceContainer, class ...Args>
+struct flat_tree_emplace_can_break
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      !flat_tree_has_stable_elements<SequenceContainer>::value &&
+      ( flat_tree_insertion_can_break<SequenceContainer>::value ||
+        !is_nothrow_allocator_construct
+            < typename SequenceContainer::allocator_type
+            , typename SequenceContainer::value_type, Args...>::value );
+};
+
+template<class SequenceContainer, class Arg>
+struct flat_tree_emplace_can_break<SequenceContainer, Arg>
+
+#else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//The construction from several arguments is not checked
+template<class SequenceContainer, class A0, class A1 = void>
+struct flat_tree_emplace_can_break
+{
+   BOOST_STATIC_CONSTEXPR bool value = !flat_tree_has_stable_elements<SequenceContainer>::value;
+};
+
+template<class SequenceContainer, class Arg>
+struct flat_tree_emplace_can_break<SequenceContainer, Arg, void>
+
+#endif   // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+{
+   typedef typename SequenceContainer::allocator_type allocator_type;
+   typedef typename SequenceContainer::value_type value_type;
+   //An argument that is not moved can be copy assigned to a moved-from element. The move
+   //assignment is already checked by flat_tree_insertion_can_break.
+   typedef typename move_detail::move_deduced_type<value_type>::type move_arg_type;
+   BOOST_STATIC_CONSTEXPR bool is_copy = !is_same<Arg, move_arg_type>::value &&
+      is_same<typename remove_cvref<Arg>::type, value_type>::value;
+   BOOST_STATIC_CONSTEXPR bool value =
+      !flat_tree_has_stable_elements<SequenceContainer>::value &&
+      ( flat_tree_insertion_can_break<SequenceContainer>::value ||
+        !is_nothrow_allocator_construct<allocator_type, value_type, Arg>::value ||
+        (is_copy && !is_nothrow_copy_assignable<value_type>::value) );
 };
 
 //Clears the sequence in the destructor, unless release() is called.
-template< class SequenceContainer
-        , bool Active = flat_tree_element_moves_can_throw<SequenceContainer>::value>
+template<class SequenceContainer, bool Active>
 class flat_tree_clear_on_throw
 {
    flat_tree_clear_on_throw(const flat_tree_clear_on_throw &);
@@ -195,6 +273,38 @@ class flat_tree_clear_on_throw<SequenceContainer, false>
    BOOST_CONTAINER_FORCEINLINE void release() BOOST_NOEXCEPT_OR_NOTHROW
    {}
 };
+
+//Clears the sequence in the destructor, unless release() is called, if a failed insertion of an
+//element constructed from Args can break it.
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+template<class SequenceContainer, class ...Args>
+class flat_tree_emplace_guard
+   : public flat_tree_clear_on_throw
+      <SequenceContainer, flat_tree_emplace_can_break<SequenceContainer, Args...>::value>
+{
+   typedef flat_tree_clear_on_throw
+      <SequenceContainer, flat_tree_emplace_can_break<SequenceContainer, Args...>::value> base_t;
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_emplace_guard(SequenceContainer &seq) BOOST_NOEXCEPT_OR_NOTHROW
+      : base_t(seq)
+   {}
+};
+#else
+template<class SequenceContainer, class A0, class A1 = void>
+class flat_tree_emplace_guard
+   : public flat_tree_clear_on_throw
+      <SequenceContainer, flat_tree_emplace_can_break<SequenceContainer, A0, A1>::value>
+{
+   typedef flat_tree_clear_on_throw
+      <SequenceContainer, flat_tree_emplace_can_break<SequenceContainer, A0, A1>::value> base_t;
+
+   public:
+   BOOST_CONTAINER_FORCEINLINE explicit flat_tree_emplace_guard(SequenceContainer &seq) BOOST_NOEXCEPT_OR_NOTHROW
+      : base_t(seq)
+   {}
+};
+#endif
 
 //Clears the source of a move construction in the destructor, also if there is no exception.
 template<class SequenceContainer, bool Active>
@@ -374,7 +484,7 @@ inline bool flat_tree_container_less //is_contiguous_container == false
 //
 ///////////////////////////////////////
 //Called when an exception is thrown before the new elements, in the range [old_sz, size()), are
-//merged: erases them. If the moves can throw, a reallocation can leave moved-from elements in
+//merged: erases them. If the moves can throw, the insertion can leave moved-from elements in
 //[0, old_sz): then clears the sequence. The sequence can also be shorter than old_sz, because
 //it can clear itself if an insertion throws (e.g. devector).
 template<class SequenceContainer>
@@ -382,7 +492,7 @@ BOOST_CONTAINER_FORCEINLINE void flat_tree_container_erase_ending
    (SequenceContainer& dest, typename SequenceContainer::size_type old_sz)
 {
    typedef typename SequenceContainer::difference_type difference_type;
-   if(flat_tree_element_moves_can_throw<SequenceContainer>::value || dest.size() < old_sz)
+   if(flat_tree_insertion_can_break<SequenceContainer>::value || dest.size() < old_sz)
       dest.clear();
    else
       dest.erase(dest.begin() + difference_type(old_sz), dest.end());
@@ -428,7 +538,9 @@ template<class SequenceContainer, class Iterator, class Compare>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_equal
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
-   flat_tree_clear_on_throw<SequenceContainer> guard(dest);
+   flat_tree_clear_on_throw< SequenceContainer
+                           , flat_tree_insertion_can_break<SequenceContainer>::value
+                           > guard(dest);
    dest.merge(first, last, comp);
    guard.release();
 }
@@ -464,7 +576,9 @@ template<class SequenceContainer, class Iterator, class Compare>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_merge_unique  //has_merge_unique == true
    (SequenceContainer& dest, Iterator first, Iterator last, Compare comp, dtl::true_)
 {
-   flat_tree_clear_on_throw<SequenceContainer> guard(dest);
+   flat_tree_clear_on_throw< SequenceContainer
+                           , flat_tree_insertion_can_break<SequenceContainer>::value
+                           > guard(dest);
    dest.merge_unique(first, last, comp);
    guard.release();
 }
@@ -1706,7 +1820,7 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key, BOOST_FWD_REF(Args)... args)
    {
-      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      flat_tree_emplace_guard<container_type, try_emplace_t, KeyType, Args...> guard(this->m_data.m_seq);
       const iterator r = this->m_data.m_seq.emplace
          (position, try_emplace_t(), ::boost::forward<KeyType>(key), ::boost::forward<Args>(args)...);
       guard.release();
@@ -1822,7 +1936,7 @@ class flat_tree
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_key_at\
       (dtl::true_, const_iterator position, BOOST_FWD_REF(KeyType) key BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);\
+      flat_tree_emplace_guard<container_type, try_emplace_t, KeyType> guard(this->m_data.m_seq);\
       const iterator r = this->m_data.m_seq.emplace\
          (position, try_emplace_t(), ::boost::forward<KeyType>(key) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       guard.release();\
@@ -1917,7 +2031,9 @@ class flat_tree
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>())))
    {
-      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      flat_tree_clear_on_throw< container_type
+                              , flat_tree_erase_can_break<container_type>::value
+                              > guard(this->m_data.m_seq);
       const iterator r = this->m_data.m_seq.erase(position);
       guard.release();
       return r;
@@ -1927,7 +2043,9 @@ class flat_tree
       BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
          (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())))
    {
-      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      flat_tree_clear_on_throw< container_type
+                              , flat_tree_erase_can_break<container_type>::value
+                              > guard(this->m_data.m_seq);
       const iterator r = this->m_data.m_seq.erase(first, last);
       guard.release();
       return r;
@@ -1944,7 +2062,9 @@ class flat_tree
    //! <b>Complexity</b>: Linear to size().
    BOOST_CONTAINER_FORCEINLINE void shrink_to_fit()
    {
-      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      flat_tree_clear_on_throw< container_type
+                              , flat_tree_reallocation_can_break<container_type>::value
+                              > guard(this->m_data.m_seq);
       this->m_data.m_seq.shrink_to_fit();
       guard.release();
    }
@@ -2200,7 +2320,9 @@ class flat_tree
    {
       const bool value = boost::container::dtl::
          has_member_function_callable_with_reserve<container_type, size_type>::value;
-      flat_tree_clear_on_throw<container_type> guard(this->m_data.m_seq);
+      flat_tree_clear_on_throw< container_type
+                              , flat_tree_reallocation_can_break<container_type>::value
+                              > guard(this->m_data.m_seq);
       (flat_tree_reserve)(this->m_data.m_seq, cnt, dtl::bool_<value>());
       guard.release();
    }
@@ -2399,12 +2521,10 @@ class flat_tree
       return this->priv_emplace_at(commit_data.position, boost::forward<Convertible>(convertible));
    }
 
-   //The sequence can move the elements after "position" before it constructs the new element, so
-   //any exception clears the container to keep the invariants.
    template<class A0>
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_at(const_iterator position, BOOST_FWD_REF(A0) a0)
    {
-      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      flat_tree_emplace_guard<container_type, A0> guard(this->m_data.m_seq);
       const iterator r = this->m_data.m_seq.emplace(position, boost::forward<A0>(a0));
       guard.release();
       return r;
@@ -2413,7 +2533,7 @@ class flat_tree
    template<class A0, class A1>
    BOOST_CONTAINER_FORCEINLINE iterator priv_emplace_at(const_iterator position, BOOST_FWD_REF(A0) a0, BOOST_FWD_REF(A1) a1)
    {
-      flat_tree_clear_on_throw<container_type, true> guard(this->m_data.m_seq);
+      flat_tree_emplace_guard<container_type, A0, A1> guard(this->m_data.m_seq);
       const iterator r = this->m_data.m_seq.emplace(position, boost::forward<A0>(a0), boost::forward<A1>(a1));
       guard.release();
       return r;

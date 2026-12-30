@@ -593,7 +593,12 @@ class flat_set
    //!   If the request is successful, then capacity() is greater than or equal to
    //!   n; otherwise, capacity() is unchanged. In either case, size() is unchanged.
    //!
-   //! <b>Throws</b>: If memory allocation allocation throws or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
@@ -602,7 +607,12 @@ class flat_set
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
    //!
-   //! <b>Throws</b>: If memory allocation throws, or Key's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Linear to size().
    void shrink_to_fit();
@@ -625,6 +635,12 @@ class flat_set
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -640,6 +656,12 @@ class flat_set
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -673,6 +695,12 @@ class flat_set
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -686,6 +714,12 @@ class flat_set
    //! <b>Returns</b>: The bool component of the returned pair is true if and only
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -703,6 +737,12 @@ class flat_set
    //! <b>Returns</b>: The bool component of the returned pair is true if and only
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -722,6 +762,12 @@ class flat_set
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
@@ -734,6 +780,12 @@ class flat_set
    //!   p is a hint pointing to where the insert should start to search.
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -751,6 +803,12 @@ class flat_set
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -776,6 +834,12 @@ class flat_set
    //! <b>Effects</b>: inserts each element from the range [first,last) if and only
    //!   if there is no element with key equivalent to the key of that element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
@@ -790,6 +854,12 @@ class flat_set
    //! <b>Effects</b>: inserts each element from the range [first,last) .This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Non-standard extension. Can invalidate all iterators and references, also when no element is inserted.
@@ -800,6 +870,12 @@ class flat_set
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
    //!   if there is no element with key equivalent to the key of that element.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: N log(N).
    //!
@@ -812,6 +888,12 @@ class flat_set
    //!
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) .This function
    //! is more efficient than the normal range creation for ordered ranges.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: Linear.
    //!
@@ -844,6 +926,9 @@ class flat_set
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
    BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
@@ -859,6 +944,9 @@ class flat_set
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Linear to the elements after p
    //!
    //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
@@ -873,6 +961,9 @@ class flat_set
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
    //!   of elements after last.
    iterator erase(const_iterator first, const_iterator last)
@@ -885,6 +976,9 @@ class flat_set
    //! <b>Effects</b>: If present, erases the element in the container with key equivalent to x.
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
+   //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
    template<class K>
    size_type erase(K && k);
 
@@ -1681,6 +1775,12 @@ class flat_multiset
    //!   std::forward<Args>(args)... and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1695,6 +1795,12 @@ class flat_multiset
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -1724,6 +1830,12 @@ class flat_multiset
    //! <b>Effects</b>: Inserts x and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1732,6 +1844,12 @@ class flat_multiset
 
    //! <b>Effects</b>: Inserts a new value_type move constructed from x
    //!   and returns the iterator pointing to the newly inserted element.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -1749,6 +1867,12 @@ class flat_multiset
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
@@ -1760,6 +1884,12 @@ class flat_multiset
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -1774,6 +1904,12 @@ class flat_multiset
    //!
    //! <b>Effects</b>: inserts each element from the range [first,last) .
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
@@ -1787,6 +1923,12 @@ class flat_multiset
    //! <b>Effects</b>: inserts each element from the range [first,last) .This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Non-standard extension. If an element is inserted it might invalidate elements.
@@ -1796,6 +1938,12 @@ class flat_multiset
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()).
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: N log(N).
    //!
@@ -1807,6 +1955,12 @@ class flat_multiset
    //!
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()). This function
    //! is more efficient than the normal range creation for ordered ranges.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: Linear.
    //!

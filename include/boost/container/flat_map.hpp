@@ -1172,7 +1172,12 @@ class flat_map
    //!   If the request is successful, then capacity() is greater than or equal to
    //!   n; otherwise, capacity() is unchanged. In either case, size() is unchanged.
    //!
-   //! <b>Throws</b>: If memory allocation allocation throws or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
@@ -1181,7 +1186,12 @@ class flat_map
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
    //!
-   //! <b>Throws</b>: If memory allocation throws, or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Linear to size().
    void shrink_to_fit();
@@ -1200,6 +1210,12 @@ class flat_map
    //!
    //! Returns: A reference to the mapped_type corresponding to k in *this.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! Complexity: Logarithmic search time plus linear insertion time in case no equivalent key is present.
    mapped_type &operator[](const key_type& k)
    {  return this->priv_subscript(k); }
@@ -1208,6 +1224,12 @@ class flat_map
    //! value_type(move(k), T()) into the flat_map (the key is move-constructed)
    //!
    //! Returns: A reference to the mapped_type corresponding to k in *this.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! Complexity: Logarithmic search time plus linear insertion time in case no equivalent key is present.
    mapped_type &operator[](key_type &&k)
@@ -1242,6 +1264,12 @@ class flat_map
    //! Returns: The bool component is true if the insertion took place and false if the assignment
    //!   took place. The iterator component is pointing at the element that was inserted or updated.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! Complexity: Logarithmic search time plus linear insertion time in case no equivalent key is present.
    template <class M>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> insert_or_assign(const key_type& k, BOOST_FWD_REF(M) obj)
@@ -1253,6 +1281,12 @@ class flat_map
    //! 
    //! Returns: The bool component is true if the insertion took place and false if the assignment
    //!   took place. The iterator component is pointing at the element that was inserted or updated.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! Complexity: Logarithmic in the size of the container.
    template <class M>
@@ -1267,6 +1301,12 @@ class flat_map
    //! 
    //! <b>Returns</b>: The bool component is true if the insertion took place and false if the assignment
    //!   took place. The iterator component is pointing at the element that was inserted or updated.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic in the size of the container.
    template <class K, class M>
@@ -1283,6 +1323,12 @@ class flat_map
    //! 
    //! <b>Returns</b>: The returned iterator points to the map element whose key is equivalent to k.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! Complexity: Logarithmic in the size of the container in general, but amortized constant if
    //! the new element is inserted just before hint.
    template <class M>
@@ -1295,6 +1341,12 @@ class flat_map
    //! to the container as close as possible to the position just before hint.
    //! 
    //! <b>Returns</b>: The returned iterator points to the map element whose key is equivalent to k.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! Complexity: Logarithmic in the size of the container in general, but amortized constant if
    //! the new element is inserted just before hint.
@@ -1407,6 +1459,12 @@ class flat_map
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1422,6 +1480,12 @@ class flat_map
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -1441,6 +1505,12 @@ class flat_map
    //! <b>Returns</b>: The bool component of the returned pair is true if and only if the
    //! insertion took place. The returned iterator points to the map element whose key is equivalent to k.
    //! 
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(const key_type& k, BOOST_FWD_REF(Args)... args)
@@ -1455,6 +1525,12 @@ class flat_map
    //! 
    //! <b>Returns</b>: The returned iterator points to the map element whose key is equivalent to k.
    //! 
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic in general, but amortized constant if value
    //!   is inserted right before p.
    template <class... Args>
@@ -1471,6 +1547,12 @@ class flat_map
    //! <b>Returns</b>: The bool component of the returned pair is true if and only if the
    //! insertion took place. The returned iterator points to the map element whose key is equivalent to k.
    //! 
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion time in case the key is not present.
    template <class... Args>
    BOOST_CONTAINER_FORCEINLINE std::pair<iterator, bool> try_emplace(BOOST_RV_REF(key_type) k, BOOST_FWD_REF(Args)... args)
@@ -1485,6 +1567,12 @@ class flat_map
    //! 
    //! <b>Returns</b>: The returned iterator points to the map element whose key is equivalent to k.
    //! 
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic in general, but amortized constant if value
    //!   is inserted right before p. Linear insertion time in case no equivalent key is present.
    template <class... Args>
@@ -1503,6 +1591,12 @@ class flat_map
    //! <b>Returns</b>: The bool component of the returned pair is true if and only if the
    //! insertion took place. The returned iterator points to the map element whose key is equivalent to k.
    //! 
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But (in C++11 and later) there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion time in case the key is not present.
    template <class K, class... Args>
    BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
@@ -1589,6 +1683,12 @@ class flat_map
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1603,6 +1703,12 @@ class flat_map
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1616,6 +1722,12 @@ class flat_map
    //! <b>Returns</b>: The bool component of the returned pair is true if and only
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -1636,6 +1748,12 @@ class flat_map
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
@@ -1648,6 +1766,12 @@ class flat_map
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
@@ -1659,6 +1783,12 @@ class flat_map
    //!   p is a hint pointing to where the insert should start to search.
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -1677,6 +1807,12 @@ class flat_map
    //! <b>Effects</b>: inserts each element from the range [first,last) if and only
    //!   if there is no element with key equivalent to the key of that element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(size()+N).
    //!
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
@@ -1693,6 +1829,12 @@ class flat_map
    //!   if there is no element with key equivalent to the key of that element. This
    //!   function is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
@@ -1706,6 +1848,12 @@ class flat_map
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
    //!   if there is no element with key equivalent to the key of that element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
@@ -1718,6 +1866,12 @@ class flat_map
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
    //!   if there is no element with key equivalent to the key of that element. This
    //!   function is more efficient than the normal range creation for ordered ranges.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: Linear.
    //!
@@ -1742,8 +1896,13 @@ class flat_map
    //!   again with the comparison object of source: N*log(N), where N is source.size(), plus the linear merge.
    //!
    //! <b>Throws</b>: If memory allocation, or the move or the comparison of elements throws.
-   //!   Then source is left empty and its elements are lost. If memory allocation throws, *this
-   //!   keeps its elements. If the move or the comparison of elements throws, *this can be left empty.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, source is left empty and its elements are lost.
+   //!   If it is thrown while the elements of source are merged with the elements of *this, *this is
+   //!   also left empty. If it is thrown before (for example, by the memory allocation), *this keeps
+   //!   its elements if the move construction (with the allocator) and the move assignment of
+   //!   value_type are noexcept or if sequence_type is stable_vector, unless sequence_type empties
+   //!   itself. Otherwise *this is left empty.
    //!
    //! <b>Note</b>: Invalidates all iterators and references.
    //!
@@ -1779,6 +1938,9 @@ class flat_map
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Linear to the elements after p
    //!
    //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
@@ -1797,6 +1959,9 @@ class flat_map
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
    BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
@@ -1810,6 +1975,9 @@ class flat_map
    //! <b>Effects</b>: If present, erases the elements in the container with key equivalent to x.
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
+   //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
    template <class K>
    BOOST_CONTAINER_DOC1ST
       (size_type
@@ -1821,6 +1989,9 @@ class flat_map
    //! <b>Returns</b>: An iterator to the element that last pointed to before the erasure.
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
+   //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
    //!   of elements after last.
@@ -2818,7 +2989,12 @@ class flat_multimap
    //!   If the request is successful, then capacity() is greater than or equal to
    //!   n; otherwise, capacity() is unchanged. In either case, size() is unchanged.
    //!
-   //! <b>Throws</b>: If memory allocation allocation throws or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
@@ -2827,7 +3003,12 @@ class flat_multimap
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
    //!
-   //! <b>Throws</b>: If memory allocation throws, or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, the container is left empty. But there are no
+   //!   effects if the move construction of value_type (with the allocator) is noexcept, or if
+   //!   sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Linear to size().
    void shrink_to_fit();
@@ -2852,6 +3033,12 @@ class flat_multimap
    //!   std::forward<Args>(args)... and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -2867,6 +3054,12 @@ class flat_multimap
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant time if the value
    //!   is to be inserted before p) plus linear insertion
@@ -2897,6 +3090,12 @@ class flat_multimap
    //! <b>Effects</b>: Inserts x and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -2906,6 +3105,12 @@ class flat_multimap
 
    //! <b>Effects</b>: Inserts a new value constructed from x and returns
    //!   the iterator pointing to the newly inserted element.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -2925,6 +3130,12 @@ class flat_multimap
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   copy and the move construction of value_type (both with the allocator), and the copy and
+   //!   the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant time if the value
    //!   is to be inserted before p) plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -2938,6 +3149,12 @@ class flat_multimap
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the element is inserted, the container
+   //!   is left empty. But there are no effects if these operations are noexcept: the
+   //!   construction of the new element and the move construction of value_type (both with the
+   //!   allocator), and the move assignment of value_type.
+   //!   There are also no effects if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant time if the value
    //!   is to be inserted before p) plus linear insertion
@@ -2956,6 +3173,12 @@ class flat_multimap
    //!
    //! <b>Effects</b>: inserts each element from the range [first,last) .
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
@@ -2971,6 +3194,12 @@ class flat_multimap
    //!   if there is no element with key equivalent to the key of that element. This
    //!   function is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
@@ -2983,6 +3212,12 @@ class flat_multimap
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) .
    //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
@@ -2994,6 +3229,12 @@ class flat_multimap
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
    //!   if there is no element with key equivalent to the key of that element. This
    //!   function is more efficient than the normal range creation for ordered ranges.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown while the new elements are merged with the
+   //!   existing elements, the container is left empty. If it is thrown before, the container keeps its
+   //!   elements if the move construction (with the allocator) and the move assignment of value_type
+   //!   are noexcept or if sequence_type is stable_vector, unless sequence_type empties itself (for
+   //!   example, devector can do it). Otherwise the container is left empty.
    //!
    //! <b>Complexity</b>: Linear.
    //!
@@ -3016,8 +3257,13 @@ class flat_multimap
    //!   sorted first: N*log(N), where N is source.size(), plus the linear merge.
    //!
    //! <b>Throws</b>: If memory allocation, or the move or the comparison of elements throws.
-   //!   Then source is left empty, and some of its elements can be lost. If memory allocation throws,
-   //!   *this keeps its elements. If the move or the comparison of elements throws, *this can be left empty.
+   //!
+   //! <b>Exception safety</b>: If an exception is thrown, source is left empty and its elements are lost.
+   //!   If it is thrown while the elements of source are merged with the elements of *this, *this is
+   //!   also left empty. If it is thrown before (for example, by the memory allocation), *this keeps
+   //!   its elements if the move construction (with the allocator) and the move assignment of
+   //!   value_type are noexcept or if sequence_type is stable_vector, unless sequence_type empties
+   //!   itself. Otherwise *this is left empty.
    //!
    //! <b>Note</b>: Invalidates all iterators and references.
    //!
@@ -3053,6 +3299,9 @@ class flat_multimap
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Linear to the elements after p
    //!
    //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
@@ -3065,6 +3314,9 @@ class flat_multimap
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
    size_type erase(const key_type& x);
@@ -3075,6 +3327,9 @@ class flat_multimap
    //! <b>Effects</b>: Erases all elements in the container with key equivalent to x.
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
+   //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
    template <class K>
    BOOST_CONTAINER_DOC1ST
    (size_type
@@ -3086,6 +3341,9 @@ class flat_multimap
    //! <b>Returns</b>: An iterator to the element that last pointed to before the erasure.
    //!
    //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
+   //!
+   //! <b>Exception safety</b>: If the move assignment of value_type throws, the container is left empty.
+   //!   Elements are not moved if sequence_type is stable_vector.
    //!
    //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
    //!   of elements after last.
