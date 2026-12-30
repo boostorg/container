@@ -138,13 +138,19 @@ BOOST_INTRUSIVE_INSTANTIATE_DEFAULT_TYPE_TMPLT(stored_allocator_type)
 //
 ///////////////////////////////////////
 
-//True if the moves of the elements can throw when the sequence erases or reallocates
+//True if the moves of the elements can throw when the sequence erases or reallocates. The
+//sequence moves the elements to a new buffer with the construct function of the allocator,
+//which can throw even if the move constructor does not.
 template<class SequenceContainer>
 struct flat_tree_element_moves_can_throw
 {
+   typedef typename SequenceContainer::allocator_type allocator_type;
    typedef typename SequenceContainer::value_type value_type;
-   BOOST_STATIC_CONSTEXPR bool value = !( dtl::is_nothrow_move_constructible<value_type>::value &&
-                                          dtl::is_nothrow_move_assignable<value_type>::value );
+   typedef typename move_detail::move_deduced_type<value_type>::type move_arg_type;
+   BOOST_STATIC_CONSTEXPR bool value =
+      !( is_nothrow_move_constructible<value_type>::value &&
+         is_nothrow_move_assignable<value_type>::value &&
+         is_nothrow_allocator_construct<allocator_type, value_type, move_arg_type>::value );
 };
 
 //The elements of stable_vector are in nodes and never move
