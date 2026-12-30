@@ -3053,6 +3053,8 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * `vector` no longer loses all its elements if the allocator expands the memory backwards and the construction of a new
      element throws. The memory is only expanded backwards if the move construction and the move assignment of the elements
      are `noexcept`.
+   * If a new element throws in an insertion in the middle of `vector`, `small_vector` or `static_vector`, the
+     insertion has no effects if the move construction and the move assignment of the elements are `noexcept`.
    * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
      no longer calls a user-defined `Allocator::construct` for them. See
      [link container.cpp_conformance.non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`].

@@ -192,6 +192,65 @@ struct insert_move_proxy
    value_type &v_;
 };
 
+//True if the proxy inserts one element that is constructed from arguments that are not a value_type
+template<class Allocator, class InsertionProxy>
+struct is_emplace_proxy
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_single_value_proxy<InsertionProxy>::value &&
+      !is_convertible<InsertionProxy*, insert_move_proxy<Allocator>*>::value &&
+      !is_convertible<InsertionProxy*, insert_copy_proxy<Allocator>*>::value;
+};
+
+//Constructs the value of an emplace proxy in a temporary. It is used before the elements are moved,
+//so the insertion has no effects if the construction throws. Then proxy() moves the value.
+//It is not necessary if the moves can not throw, because then a failed insertion has no effects.
+template<class Allocator, class InsertionProxy, bool = is_emplace_proxy<Allocator, InsertionProxy>::value
+                                                   && !is_nothrow_relocatable_in_buffer<Allocator>::value>
+class emplace_constructed_first
+{
+   typedef typename allocator_traits<Allocator>::value_type value_type;
+
+   emplace_constructed_first(const emplace_constructed_first &);
+   emplace_constructed_first &operator=(const emplace_constructed_first &);
+
+   typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type m_storage;
+   Allocator &m_a;
+
+   inline value_type *priv_ptr()
+   {  return move_detail::launder_cast<value_type *>(&m_storage);  }
+
+   public:
+   typedef insert_move_proxy<Allocator> proxy_type;
+
+   inline emplace_constructed_first(Allocator &a, InsertionProxy p)
+      : m_a(a)
+   {  p.uninitialized_copy_n_and_update(a, (value_type *)(&m_storage), 1u);  }
+
+   //Not called if the construction throws
+   inline ~emplace_constructed_first()
+   {  allocator_traits<Allocator>::destroy(m_a, this->priv_ptr());  }
+
+   inline proxy_type proxy()
+   {  return proxy_type(*this->priv_ptr());  }
+};
+
+//Other proxies are used without changes
+template<class Allocator, class InsertionProxy>
+class emplace_constructed_first<Allocator, InsertionProxy, false>
+{
+   InsertionProxy m_proxy;
+
+   public:
+   typedef InsertionProxy proxy_type;
+
+   inline emplace_constructed_first(Allocator &, const InsertionProxy &p)
+      : m_proxy(p)
+   {}
+
+   inline const proxy_type &proxy() const
+   {  return m_proxy;  }
+};
+
 template<class It, class Allocator>
 inline insert_move_proxy<Allocator> get_insert_value_proxy(BOOST_RV_REF(typename boost::container::iterator_traits<It>::value_type) v)
 {

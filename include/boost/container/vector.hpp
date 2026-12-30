@@ -2036,7 +2036,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2119,10 +2119,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if these operations are noexcept: new element construction, move
-   //!      construction and move assignment of T.</li>
-   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2205,7 +2202,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2220,7 +2217,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2265,10 +2262,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if these operations are noexcept: new element construction, move
-   //!      construction and move assignment of T.</li>
-   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2284,10 +2278,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if these operations are noexcept: new element construction, move
-   //!      construction and move assignment of T.</li>
-   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -2308,8 +2299,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T throws.</li>
    //! </ul>
@@ -2334,10 +2324,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
-   //!      or a new buffer is allocated.</li>
-   //!   <li>No effects if the move construction and the move assignment of T are noexcept and InIt is an
-   //!      input iterator.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T or the iterator throws.</li>
    //! </ul>
@@ -2397,8 +2384,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T or the iterator throws.</li>
    //! </ul>
@@ -2430,8 +2416,7 @@ private:
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
-   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T throws.</li>
    //! </ul>
@@ -3333,16 +3318,12 @@ private:
                (raw_pos, n, insert_range_proxy, dtl::bool_<dtl::is_single_value_proxy<InsertionProxy>::value>());
          }
          //Backwards (and possibly forward) expansion
-         else BOOST_IF_CONSTEXPR(can_expand_bwd){
+         else{
             #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
             ++this->num_expand_bwd;
             #endif
             this->priv_insert_forward_range_expand_backwards
-               (boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
-         }
-         //The allocator has expanded the memory backwards, but expand_bwd was not requested
-         else{
-            BOOST_ASSERT(false);
+               (boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy, dtl::bool_<can_expand_bwd>());
          }
       }
       //New buffer
@@ -3689,17 +3670,38 @@ private:
          ++this->m_holder.m_size;
       }
       else{
-         //New elements can be just copied.
-         //Move to uninitialized memory last objects
-         T * const before_old_finish = old_finish-1;
-
-         allocator_traits_type::construct(a, old_finish, ::boost::move(*before_old_finish));
-         ++this->m_holder.m_size;
-         //Copy previous to last objects to the initialized end
-         boost::container::move_backward_n(before_old_finish, n_after - 1u, old_finish);
-         //Insert new objects in the raw_pos
-         insert_range_proxy.copy_n_and_update(a, raw_pos, 1);
+         this->priv_insert_one_in_middle
+            (raw_pos, n_after, insert_range_proxy, dtl::bool_<dtl::is_nothrow_relocatable_in_buffer<allocator_type>::value>());
       }
+   }
+
+   //The moves can not throw: a failed insertion has no effects
+   template <class InsertionProxy>
+   inline void priv_insert_one_in_middle(T* const raw_pos, const size_type n_after, InsertionProxy proxy, dtl::true_type)
+   {
+      boost::container::expand_forward_and_insert_nonempty_middle_alloc
+         (this->m_holder.alloc(), raw_pos, raw_pos + n_after, 1u, proxy);
+      ++this->m_holder.m_size;
+   }
+
+   template <class InsertionProxy>
+   inline void priv_insert_one_in_middle(T* const raw_pos, const size_type n_after, InsertionProxy proxy, dtl::false_type)
+   {
+      allocator_type & a = this->m_holder.alloc();
+      T* const old_finish = raw_pos + n_after;
+      //If this throws, the insertion has no effects
+      dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(a, proxy);
+      typename dtl::emplace_constructed_first<allocator_type, InsertionProxy>::proxy_type value_proxy(value.proxy());
+      //New elements can be just copied.
+      //Move to uninitialized memory last objects
+      T * const before_old_finish = old_finish-1;
+
+      allocator_traits_type::construct(a, old_finish, ::boost::move(*before_old_finish));
+      ++this->m_holder.m_size;
+      //Copy previous to last objects to the initialized end
+      boost::container::move_backward_n(before_old_finish, n_after - 1u, old_finish);
+      //Insert new objects in the raw_pos
+      value_proxy.copy_n_and_update(a, raw_pos, 1);
    }
 
    template <class InsertionProxy>
@@ -3738,21 +3740,26 @@ private:
    }
 
    //The allocator has expanded the memory backwards. n can be zero, to only reallocate.
-   //Requires is_nothrow_relocatable_in_buffer.
    template <class InsertionProxy>
    void priv_insert_forward_range_expand_backwards
          (T* const new_start, const size_type new_capacity,
-          T* const pos, const size_type n, InsertionProxy insert_range_proxy)
+          T* const pos, const size_type n, InsertionProxy insert_range_proxy, dtl::true_type)
    {
       T* const old_start = this->priv_raw_begin();
       //If the insertion throws, all the old elements are at the new beginning
       this->m_holder.start(new_start);
       this->m_holder.capacity(new_capacity);
-      boost::container::relocate_in_buffer_and_insert
+      boost::container::relocate_backward_and_insert
          ( this->m_holder.alloc(), old_start, pos, old_start + this->m_holder.m_size
          , new_start, n, insert_range_proxy);
       this->m_holder.inc_stored_size(n);
    }
+
+   //The moves can throw, so the backwards expansion was not requested
+   template <class InsertionProxy>
+   inline void priv_insert_forward_range_expand_backwards
+      (T*, const size_type, T*, const size_type, InsertionProxy, dtl::false_type)
+   {  BOOST_ASSERT(false);  }
 
    void priv_throw_if_out_of_range(size_type n) const
    {

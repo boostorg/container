@@ -690,6 +690,12 @@ public:
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
     //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
+    //!
     //! @par Complexity
     //!   Constant or linear.
     iterator insert(const_iterator p, value_type const& value);
@@ -706,6 +712,12 @@ public:
     //! @par Throws
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Constant or linear.
@@ -725,6 +737,12 @@ public:
     //!   @li If T's copy constructor or copy assignment throws.
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Linear O(N).
@@ -746,6 +764,12 @@ public:
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
     //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
+    //!
     //! @par Complexity
     //!   Linear O(N).
     template <typename Iterator>
@@ -763,6 +787,12 @@ public:
     //! @par Throws
     //!   @li If T's constructor and assignment taking a dereferenced std::initializer_list iterator.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Linear O(N).
@@ -890,6 +920,12 @@ public:
     //! @par Throws
     //!   @li If in-place constructor throws or if T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Constant or linear.

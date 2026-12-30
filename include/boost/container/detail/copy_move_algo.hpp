@@ -987,12 +987,190 @@ void uninitialized_move_and_insert_alloc
 
 
 
+namespace dtl {
+
+//True if the elements can be moved to other position of the same buffer (see
+//relocate_backward_and_insert) and no exception can be thrown. Otherwise, an
+//exception would leave elements in both positions, so all of them would be lost.
+template<class Allocator>
+struct is_nothrow_relocatable_in_buffer
+{
+   typedef typename allocator_traits<Allocator>::value_type value_type;
+   typedef typename ::boost::move_detail::move_deduced_type<value_type>::type move_arg_type;
+   BOOST_STATIC_CONSTEXPR bool value =
+      //Move constructed in uninitialized memory
+      is_nothrow_allocator_construct<Allocator, value_type, move_arg_type>::value &&
+      //Move assigned to old elements
+      is_nothrow_move_assignable<value_type>::value;
+};
+
+}  //namespace dtl {
+
+//The functions relocate_xxx move [first, last) to other position of the same buffer, that can
+//overlap. The objects of the source that are not part of the destination are destroyed, and they
+//are destroyed at the end: if a move throws, [first, last) still has valid objects.
+//The part of the destination outside of [first, last) must be uninitialized memory.
+
+//Requires: d_first <= first
+template<class Allocator, class T>
+inline void relocate_backward(Allocator &a, T* const first, T* const last, T* const d_first)
+{
+   BOOST_ASSERT(d_first <= first);
+   if(BOOST_LIKELY(d_first != first && first != last)){
+      //The first elements are moved to raw memory, the others to old elements
+      const std::size_t size  = std::size_t(last - first);
+      const std::size_t shift = std::size_t(first - d_first);
+      const std::size_t n_raw = shift < size ? shift : size;
+      (void) ::boost::container::uninitialized_move_alloc_n(a, first, n_raw, d_first);
+      dtl::scoped_destructor_range<Allocator> on_exception(d_first, d_first + n_raw, a);
+      (void) ::boost::container::move(first + n_raw, last, first);
+      on_exception.release();
+      BOOST_IF_CONSTEXPR(!has_trivial_destructor_after_move<T>::value)
+         boost::container::destroy_alloc(a, last - n_raw, last);
+   }
+}
+
+//Requires: first <= d_first
+template<class Allocator, class T>
+inline void relocate_forward(Allocator &a, T* const first, T* const last, T* const d_first)
+{
+   BOOST_ASSERT(first <= d_first);
+   if(BOOST_LIKELY(d_first != first && first != last)){
+      //The last elements are moved to raw memory, the others to old elements
+      const std::size_t size  = std::size_t(last - first);
+      const std::size_t shift = std::size_t(d_first - first);
+      const std::size_t n_raw = shift < size ? shift : size;
+      T* const d_last = last + shift;
+      (void) ::boost::container::uninitialized_move_alloc_n(a, last - n_raw, n_raw, d_last - n_raw);
+      dtl::scoped_destructor_range<Allocator> on_exception(d_last - n_raw, d_last, a);
+      (void) ::boost::container::move_backward(first, last - n_raw, last);
+      on_exception.release();
+      BOOST_IF_CONSTEXPR(!has_trivial_destructor_after_move<T>::value)
+         boost::container::destroy_alloc(a, first, first + n_raw);
+   }
+}
+
+namespace dtl {
+
+//Closes the gap of a failed insertion: moves [first, last) to d_first, backward or forward
+template<class Allocator, class T, bool Backward>
+class scoped_gap_closer
+{
+   scoped_gap_closer(const scoped_gap_closer &);
+   scoped_gap_closer &operator=(const scoped_gap_closer &);
+
+   public:
+   inline scoped_gap_closer(Allocator &a, T *first, T *last, T *d_first)
+      : m_a(a), m_first(first), m_last(last), m_d_first(d_first)
+   {}
+
+   inline ~scoped_gap_closer()
+   {
+      if(BOOST_UNLIKELY(m_d_first != 0)){
+         BOOST_IF_CONSTEXPR(Backward)
+            ::boost::container::relocate_backward(m_a, m_first, m_last, m_d_first);
+         else
+            ::boost::container::relocate_forward(m_a, m_first, m_last, m_d_first);
+      }
+   }
+
+   inline void release()
+   {  m_d_first = 0;  }
+
+   private:
+   Allocator &m_a;
+   T * const m_first;
+   T * const m_last;
+   T * m_d_first;
+};
+
+}  //namespace dtl {
+
+//The functions relocate_xxx_and_insert also insert n new elements before the element of pos. Each
+//element is moved only once, to its final position, and then the new elements are constructed in
+//the gap. If this throws, the gap is closed, so the old elements are in
+//[d_first, d_first + (last - first)). This is only possible if the moves can not throw.
+
+//Requires: d_first <= first
+template<class Allocator, class T, class InsertionProxy>
+void relocate_backward_and_insert
+   ( Allocator &a, T* const first, T* const pos, T* const last, T* const d_first
+   , const std::size_t n, InsertionProxy insertion_proxy)
+{
+   BOOST_CONTAINER_STATIC_ASSERT((dtl::is_nothrow_relocatable_in_buffer<Allocator>::value));
+   T* const d_pos  = d_first + (pos - first);
+   T* const d_next = d_pos + n;
+   ::boost::container::relocate_backward(a, first, pos, d_first);
+   //The new elements can need more memory than the memory left by the first elements
+   if(pos < d_next)
+      ::boost::container::relocate_forward(a, pos, last, d_next);
+   else
+      ::boost::container::relocate_backward(a, pos, last, d_next);
+   dtl::scoped_gap_closer<Allocator, T, true> on_exception(a, d_next, d_next + (last - pos), d_pos);
+   insertion_proxy.uninitialized_copy_n_and_update(a, d_pos, n);
+   on_exception.release();
+}
+
+//Requires: first <= d_first
+template<class Allocator, class T, class InsertionProxy>
+void relocate_forward_and_insert
+   ( Allocator &a, T* const first, T* const pos, T* const last, T* const d_first
+   , const std::size_t n, InsertionProxy insertion_proxy)
+{
+   BOOST_CONTAINER_STATIC_ASSERT((dtl::is_nothrow_relocatable_in_buffer<Allocator>::value));
+   T* const d_pos  = d_first + (pos - first);
+   T* const d_next = d_pos + n;
+   ::boost::container::relocate_forward(a, pos, last, d_next);
+   ::boost::container::relocate_forward(a, first, pos, d_first);
+   dtl::scoped_gap_closer<Allocator, T, true> on_exception(a, d_next, d_next + (last - pos), d_pos);
+   insertion_proxy.uninitialized_copy_n_and_update(a, d_pos, n);
+   on_exception.release();
+}
+
+//The functions expand_xxx_and_insert_nonempty_middle_alloc insert n elements before the element of
+//pos, in the free memory before first (backward) or after last (forward).
+//
+//If the moves can not throw, a failed insertion has no effects
+template<class Allocator, class T, class InsertionProxy>
+inline typename dtl::enable_if_c<dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
+   expand_backward_and_insert_nonempty_middle_alloc
+   (Allocator &a, T* const first, T* const pos, std::size_t const n, InsertionProxy insertion_proxy)
+{
+   BOOST_ASSERT(first != pos);
+   const std::size_t shift = dtl::is_single_value_proxy<InsertionProxy>::value ? 1u : n;
+   T* const d_first = first - shift;
+   T* const d_pos   = pos - shift;
+   ::boost::container::relocate_backward(a, first, pos, d_first);
+   //The elements after pos are not moved, so the gap is closed with the elements before it
+   dtl::scoped_gap_closer<Allocator, T, false> on_exception(a, d_first, d_pos, first);
+   insertion_proxy.uninitialized_copy_n_and_update(a, d_pos, shift);
+   on_exception.release();
+}
+
+template<class Allocator, class T, class InsertionProxy>
+inline typename dtl::enable_if_c<dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
+   expand_forward_and_insert_nonempty_middle_alloc
+   (Allocator &a, T* const pos, T* const last, std::size_t const n, InsertionProxy insertion_proxy)
+{
+   BOOST_ASSERT(last != pos);
+   const std::size_t shift = dtl::is_single_value_proxy<InsertionProxy>::value ? 1u : n;
+   T* const d_next = pos + shift;
+   ::boost::container::relocate_forward(a, pos, last, d_next);
+   dtl::scoped_gap_closer<Allocator, T, true> on_exception(a, d_next, last + shift, pos);
+   insertion_proxy.uninitialized_copy_n_and_update(a, pos, shift);
+   on_exception.release();
+}
+
+//If the moves can throw, a gap could not be closed, so these overloads assign the new elements to
+//the moved ones
 template
    <typename Allocator
    ,typename F // F models ForwardIterator
    ,typename InsertionProxy
    >
-typename dtl::enable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, void>::type
+typename dtl::enable_if_c
+   <  dtl::is_single_value_proxy<InsertionProxy>::value &&
+     !dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
    expand_backward_and_insert_nonempty_middle_alloc
    ( Allocator &a
    , F const first
@@ -1019,7 +1197,9 @@ template
    ,typename F // F models ForwardIterator
    ,typename InsertionProxy
    >
-typename dtl::disable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, void>::type
+typename dtl::enable_if_c
+   < !dtl::is_single_value_proxy<InsertionProxy>::value &&
+     !dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
    expand_backward_and_insert_nonempty_middle_alloc
    ( Allocator &a
    , F first
@@ -1063,7 +1243,9 @@ template
    ,typename F // F models ForwardIterator
    ,typename InsertionProxy
    >
-typename dtl::enable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, void>::type
+typename dtl::enable_if_c
+   <  dtl::is_single_value_proxy<InsertionProxy>::value &&
+     !dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
    expand_forward_and_insert_nonempty_middle_alloc
    ( Allocator &a
    , F pos
@@ -1089,7 +1271,9 @@ template
    ,typename F // F models ForwardIterator
    ,typename InsertionProxy
    >
-typename dtl::disable_if_c<dtl::is_single_value_proxy<InsertionProxy>::value, void>::type
+typename dtl::enable_if_c
+   < !dtl::is_single_value_proxy<InsertionProxy>::value &&
+     !dtl::is_nothrow_relocatable_in_buffer<Allocator>::value, void>::type
    expand_forward_and_insert_nonempty_middle_alloc
    ( Allocator &a
    , F pos
@@ -1151,119 +1335,6 @@ inline void expand_forward_and_insert_alloc
       }
       expand_forward_and_insert_nonempty_middle_alloc(a, pos, last, n, insertion_proxy);
    }
-}
-
-namespace dtl {
-
-//True if the elements can be moved to other position of the same buffer (see
-//relocate_in_buffer_and_insert) and no exception can be thrown. Otherwise, an
-//exception would leave elements in both positions, so all of them would be lost.
-template<class Allocator>
-struct is_nothrow_relocatable_in_buffer
-{
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-   typedef typename ::boost::move_detail::move_deduced_type<value_type>::type move_arg_type;
-   BOOST_STATIC_CONSTEXPR bool value =
-      //Move constructed in uninitialized memory
-      is_nothrow_allocator_construct<Allocator, value_type, move_arg_type>::value &&
-      //Move assigned to old elements
-      is_nothrow_move_assignable<value_type>::value;
-};
-
-}  //namespace dtl {
-
-//Moves [first, last) to other position of the same buffer, that can overlap. The objects of the
-//source that are not part of the destination are destroyed, and they are destroyed at the end:
-//if a move throws, [first, last) still has valid objects.
-//The part of the destination outside of [first, last) must be uninitialized memory.
-template<class Allocator, class T>
-void relocate_in_buffer(Allocator &a, T* const first, T* const last, T* const d_first)
-{
-   typedef dtl::scoped_destructor_range<Allocator> array_destructor_t;
-   BOOST_STATIC_CONSTEXPR bool must_destroy = !has_trivial_destructor_after_move<T>::value;
-   const std::size_t size = std::size_t(last - first);
-
-   if(d_first < first){
-      //The first elements are moved to raw memory, the others to old elements
-      const std::size_t shift = std::size_t(first - d_first);
-      const std::size_t n_raw = shift < size ? shift : size;
-      (void) ::boost::container::uninitialized_move_alloc_n(a, first, n_raw, d_first);
-      array_destructor_t on_exception(d_first, d_first + n_raw, a);
-      (void) ::boost::container::move(first + n_raw, last, first);
-      on_exception.release();
-      BOOST_IF_CONSTEXPR(must_destroy)
-         boost::container::destroy_alloc(a, last - n_raw, last);
-   }
-   else if(first < d_first){
-      //The last elements are moved to raw memory, the others to old elements
-      const std::size_t shift = std::size_t(d_first - first);
-      const std::size_t n_raw = shift < size ? shift : size;
-      T* const d_last = last + shift;
-      (void) ::boost::container::uninitialized_move_alloc_n(a, last - n_raw, n_raw, d_last - n_raw);
-      array_destructor_t on_exception(d_last - n_raw, d_last, a);
-      (void) ::boost::container::move_backward(first, last - n_raw, last);
-      on_exception.release();
-      BOOST_IF_CONSTEXPR(must_destroy)
-         boost::container::destroy_alloc(a, first, first + n_raw);
-   }
-}
-
-namespace dtl {
-
-//Closes the gap of n elements before [first, last) if the insertion throws
-template<class Allocator, class T>
-class scoped_gap_closer
-{
-   scoped_gap_closer(const scoped_gap_closer &);
-   scoped_gap_closer &operator=(const scoped_gap_closer &);
-
-   public:
-   inline scoped_gap_closer(Allocator &a, T *first, T *last, std::size_t n)
-      : m_a(a), m_first(first), m_last(last), m_n(n)
-   {}
-
-   inline ~scoped_gap_closer()
-   {
-      if(m_n)
-         ::boost::container::relocate_in_buffer(m_a, m_first, m_last, m_first - m_n);
-   }
-
-   inline void release()
-   {  m_n = 0;  }
-
-   private:
-   Allocator &m_a;
-   T * const m_first;
-   T * const m_last;
-   std::size_t m_n;
-};
-
-}  //namespace dtl {
-
-//Moves [first, last) to other position of the same buffer, that can overlap, and inserts n new
-//elements before the element of pos. Each element is moved only once, to its final position, and
-//then the new elements are constructed in the gap. If this throws, the gap is closed, so the old
-//elements are in [d_first, d_first + (last - first)).
-//Requires: dtl::is_nothrow_relocatable_in_buffer<Allocator>
-template<class Allocator, class T, class InsertionProxy>
-void relocate_in_buffer_and_insert
-   ( Allocator &a, T* const first, T* const pos, T* const last, T* const d_first
-   , const std::size_t n, InsertionProxy insertion_proxy)
-{
-   T* const d_pos  = d_first + (pos - first);
-   T* const d_next = d_pos + n;
-   //The elements that move first leave the memory that the others need
-   if(d_first < first){
-      ::boost::container::relocate_in_buffer(a, first, pos, d_first);
-      ::boost::container::relocate_in_buffer(a, pos, last, d_next);
-   }
-   else{
-      ::boost::container::relocate_in_buffer(a, pos, last, d_next);
-      ::boost::container::relocate_in_buffer(a, first, pos, d_first);
-   }
-   dtl::scoped_gap_closer<Allocator, T> on_exception(a, d_next, d_next + (last - pos), n);
-   insertion_proxy.uninitialized_copy_n_and_update(a, d_pos, n);
-   on_exception.release();
 }
 
 template <class B, class InsertionProxy, class Allocator>
