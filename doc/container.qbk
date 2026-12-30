@@ -554,8 +554,8 @@ To avoid unbounded memory waste, Boost.Container's [classref boost::container::d
 
 However, this strategy has also some downsides:
 
-* Insertions at the extremes have no strong exception guarantee as data has to be move inside the existing buffer
-  (except with the `relocate_never` option, see below).
+* Insertions at the extremes have no strong exception guarantee if the move construction or the move assignment of the
+  elements can throw, as data has to be moved inside the existing buffer. In this case the elements can change.
 
 * Due to the memory relocation vs reallocation strategy explained above:
     * `capacity()` can no longer tell the maximum number of elements that the container can hold and, at the same time,
@@ -575,7 +575,8 @@ The [classref boost::container::relocate_never relocate_never] option (see
 [link container.configurable_containers.configurable_devector Configurable devector]) disables the relocation:
 an insertion at a full extreme always allocates a new buffer. This gives different guarantees:
 
-* `push_back`, `push_front`, `emplace_back` and `emplace_front` give the strong exception guarantee.
+* `push_back`, `push_front`, `emplace_back` and `emplace_front` give the strong exception guarantee if the move
+  construction of the elements is `noexcept`.
 
 * `capacity()` is the size of the buffer. It does not tell the number of insertions that can be done
   without a reallocation, because the free space of one extreme can not be used by insertions at the other extreme.
@@ -3053,7 +3054,8 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * `vector` no longer loses all its elements if the allocator expands the memory backwards and the construction of a new
      element throws. The memory is only expanded backwards if the move construction and the move assignment of the elements
      are `noexcept`.
-   * If a new element throws in an insertion in the middle of `vector`, `small_vector` or `static_vector`, the
+   * `devector` no longer loses all its elements if an exception is thrown when the elements are relocated inside the buffer.
+   * If a new element throws in an insertion in the middle of `vector`, `small_vector`, `static_vector` or `devector`, the
      insertion has no effects if the move construction and the move assignment of the elements are `noexcept`.
    * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
      no longer calls a user-defined `Allocator::construct` for them. See

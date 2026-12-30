@@ -1318,7 +1318,9 @@ class devector
    *
    * **Postcondition**: `sz == size()`.
    *
-   * **Exceptions**: Strong exception guarantee.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `sz`.
    *
@@ -1351,7 +1353,9 @@ class devector
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Strong exception guarantee.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `sz`.
    */
@@ -1371,7 +1375,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1395,7 +1401,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1420,7 +1428,9 @@ class devector
     *
     * **Requires**: `T` shall be [CopyInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     */
@@ -1441,7 +1451,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1465,7 +1477,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1489,7 +1503,9 @@ class devector
     *
     * **Requires**: `T` shall be [CopyInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     */
@@ -1516,7 +1532,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: length_error if `new_capacity > max_size()`.
     */
@@ -1545,7 +1563,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: `length_error` if `new_capacity > max_size()`.
     */
@@ -1573,7 +1593,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: length_error if `new_capacity > max_size()`.
     */
@@ -1608,7 +1630,9 @@ class devector
     *
     * **Requires**: `T` shall be [MoveInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of *this.
     */
@@ -1781,11 +1805,9 @@ class devector
    *
    * **Requires**: `T` shall be [EmplaceConstructible] from `args` and [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `front_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1848,11 +1870,9 @@ class devector
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `front_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1869,11 +1889,10 @@ class devector
    *
    * **Requires**: `T` shall be [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * If `front_free_capacity() > 0` or if the `relocate_never` option is used, strong exception
-   * guarantee, not regarding the state of `x`.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1911,11 +1930,9 @@ class devector
    * **Requires**: `T` shall be [EmplaceConstructible] from `args` and [MoveInsertable] into `*this`,
    * and [MoveAssignable].
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `back_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -1976,11 +1993,9 @@ class devector
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `back_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -1997,11 +2012,10 @@ class devector
    *
    * **Requires**: `T` shall be [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * If `back_free_capacity() > 0` or if the `relocate_never` option is used, strong exception
-   * guarantee, not regarding the state of `x`.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -2043,8 +2057,9 @@ class devector
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2089,8 +2104,9 @@ class devector
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2111,9 +2127,10 @@ class devector
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable` (not regarding the state of `x`),
-   * Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2137,8 +2154,9 @@ class devector
    *
    * **Returns**: Iterator pointing to the first inserted element, or `position`, if `n` is zero.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `n`.
    *
@@ -2174,8 +2192,9 @@ class devector
    * are of forward, bidirectional, or random access categories. It makes 2N calls to the copy constructor of `T`
    * and `O(log(N))` reallocations if they are just input iterators.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Remarks**: Each iterator in the range `[first,last)` shall be dereferenced exactly once,
    * unless an exception is thrown.
@@ -2715,16 +2734,20 @@ class devector
 
          if(prefer_move_back){
             if(back_free_capacity() >= n){
+               //If this throws, the insertion has no effects
+               dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
                boost::container::expand_forward_and_insert_nonempty_middle_alloc
-                  (al, raw_pos, raw_end, n, proxy);
+                  (al, raw_pos, raw_end, n, value.proxy());
                this->set_back_idx(this->m_back_idx + n);
                return unconst_iterator(position);
             }
          }
          else{
             if (front_free_capacity() >= n){
+               //If this throws, the insertion has no effects
+               dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
                boost::container::expand_backward_and_insert_nonempty_middle_alloc
-                  (al, raw_beg, raw_pos, n, proxy);
+                  (al, raw_beg, raw_pos, n, value.proxy());
                this->set_front_idx(this->m_front_idx - n);
                return unconst_iterator(position) - difference_type(n);
             }
@@ -2750,19 +2773,8 @@ class devector
       //relocate_never never relocates: then reallocation throws length_error.
       if (!devector_never_relocates && free_cap >= n &&
           ((free_cap - n) >= cap/devector_min_free_fraction || cap >= this->max_size())) {
-         size_type const old_size = this->size();
-         T* const raw_pos = const_cast<T*>(boost::movelib::to_raw_pointer(p));
-         size_type const new_size = old_size + n;
-         size_type const new_front_idx = (cap - new_size) / 2u;
-
-         T* const raw_beg = this->priv_raw_begin();
-         T* const new_raw_beg = raw_beg - std::ptrdiff_t(this->m_front_idx - new_front_idx);
-         this->m_back_idx = 0u;
-         this->m_front_idx = 0u;
-         boost::container::expand_backward_forward_and_insert_alloc
-            (raw_beg, old_size, new_raw_beg, raw_pos, n, proxy, al);
-         this->set_front_idx(new_front_idx);
-         this->set_back_idx(new_front_idx + new_size);
+         this->priv_insert_relocating
+            (index, n, proxy, dtl::bool_<dtl::is_nothrow_relocatable_in_buffer<allocator_type>::value>());
       }
       else {
          // reallocate
@@ -2783,6 +2795,52 @@ class devector
          this->priv_relocate_with_gap(new_buffer, new_capacity, new_front_index, index, n);
       }
       return begin() + index;
+   }
+
+   //Relocates the elements to use all the free memory of the buffer, and inserts n elements.
+   //The moves can not throw: if the insertion throws, all the old elements are at the new beginning
+   template <class InsertionProxy>
+   void priv_insert_relocating(const size_type index, const size_type n, const InsertionProxy &proxy, dtl::true_type)
+   {
+      allocator_type &al = static_cast<allocator_type&>(*this);
+      size_type const old_size = this->size();
+      size_type const new_front_idx = (this->m_capacity - old_size - n) / 2u;
+      T* const raw_beg = this->priv_raw_begin();
+      T* const raw_pos = raw_beg + index;
+      T* const raw_end = raw_beg + old_size;
+
+      this->set_front_idx(new_front_idx);
+      this->set_back_idx(new_front_idx + old_size);
+      T* const new_beg = this->priv_raw_begin();
+      if(new_beg < raw_beg)
+         boost::container::relocate_backward_and_insert(al, raw_beg, raw_pos, raw_end, new_beg, n, proxy);
+      else
+         boost::container::relocate_forward_and_insert(al, raw_beg, raw_pos, raw_end, new_beg, n, proxy);
+      this->set_back_idx(new_front_idx + old_size + n);
+   }
+
+   template <class InsertionProxy>
+   void priv_insert_relocating(const size_type index, const size_type n, const InsertionProxy &proxy, dtl::false_type)
+   {
+      allocator_type &al = static_cast<allocator_type&>(*this);
+      size_type const old_size = this->size();
+      size_type const new_front_idx = (this->m_capacity - old_size - n) / 2u;
+      //If this throws, the insertion has no effects
+      dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
+      //First move all the elements, and leave the free memory for the new ones at the side that
+      //priv_insert_proxy chooses. If a move throws, the devector still has the old range.
+      bool const insert_front = index ? index < old_size/2u : old_size != 0u;
+      size_type const front_idx = insert_front ? size_type(new_front_idx + n) : new_front_idx;
+      T* const raw_beg = this->priv_raw_begin();
+      T* const new_beg = boost::movelib::to_raw_pointer(this->m_buffer) + front_idx;
+      if(new_beg < raw_beg)
+         boost::container::relocate_backward(al, raw_beg, raw_beg + old_size, new_beg);
+      else
+         boost::container::relocate_forward(al, raw_beg, raw_beg + old_size, new_beg);
+      this->set_front_idx(front_idx);
+      this->set_back_idx(front_idx + old_size);
+      //Now there is enough free memory at that side. If this throws, the devector is still valid
+      (void)this->priv_insert_proxy(this->cbegin() + difference_type(index), n, value.proxy());
    }
 
    //Moves the elements to new_buffer, leaving before them new_front_index free

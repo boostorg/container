@@ -349,6 +349,113 @@ struct no_default_ctor : test_elem_base
   }
 };
 
+//Trivially copyable, but the construction from an int can throw
+struct trivial_throwing_ctor
+{
+   explicit trivial_throwing_ctor(int i)
+      : value(i)
+   {  test_elem_throw::in_constructor();  }
+
+   friend bool operator==(const trivial_throwing_ctor& a, int b)
+   {  return a.value == b; }
+
+   int value;
+};
+
+#if !defined(BOOST_NO_EXCEPTIONS)
+
+template<class Container>
+void insertion_test_fill(Container &c, int size, int free_capacity)
+{
+   c.reserve(std::size_t(size + free_capacity));
+   for(int i = 0; i != size; ++i)
+      c.emplace_back(i);
+}
+
+template<class Container>
+bool insertion_test_check(const Container &c, int size)
+{
+   if(c.size() != std::size_t(size))
+      return false;
+   for(int i = 0; i != size; ++i)
+      if(!(c[std::size_t(i)] == i))
+         return false;
+   return true;
+}
+
+//If the constructor of an emplaced element throws, the container does not change,
+//also if the moves of the elements can throw.
+template<class Container>
+bool test_emplace_throw_has_no_effects(int free_capacity)
+{
+   for(int size = 0; size != 9; ++size){
+      for(int pos = 0; pos <= size; ++pos){
+         Container c;
+         insertion_test_fill(c, size, free_capacity);
+         bool thrown = false;
+         test_elem_throw::on_ctor_after(1);
+         try{  c.emplace(c.begin() + pos, 100);  }
+         catch(test_exception &){   thrown = true; }
+         test_elem_throw::do_not_throw();
+         if(!thrown || !insertion_test_check(c, size))
+            return false;
+      }
+   }
+   return true;
+}
+
+//If the copy of a new element throws, the container does not change.
+//The moves of the elements must be noexcept.
+template<class Container>
+bool test_insert_throw_has_no_effects(int free_capacity)
+{
+   typedef typename Container::value_type value_type;
+   const value_type x[5] = { value_type(100), value_type(101), value_type(102), value_type(103), value_type(104) };
+   for(int size = 0; size != 9; ++size){
+      for(int pos = 0; pos <= size; ++pos){
+         for(int n = 1; n != 6; ++n){
+            for(int k = 1; k <= n; ++k){
+               for(int op = (n == 1 ? 0 : 1); op != 3; ++op){
+                  Container c;
+                  insertion_test_fill(c, size, free_capacity);
+                  bool thrown = false;
+                  test_elem_throw::on_copy_after(k);
+                  try{
+                     switch(op){
+                        case 0:  c.insert(c.begin() + pos, x[0]);  break;
+                        case 1:  c.insert(c.begin() + pos, std::size_t(n), x[0]);  break;
+                        default: c.insert(c.begin() + pos, &x[0], &x[0] + n);  break;
+                     }
+                  }
+                  catch(test_exception &){   thrown = true; }
+                  test_elem_throw::do_not_throw();
+                  if(!thrown || !insertion_test_check(c, size))
+                     return false;
+               }
+            }
+         }
+      }
+   }
+   return true;
+}
+
+//The containers must hold noex_move, regular_elem and trivial_throwing_ctor
+template<class NoexMoveContainer, class RegularContainer, class TrivialContainer>
+bool test_insertion_throw_has_no_effects()
+{
+   for(int free_capacity = 0; free_capacity != 24; free_capacity += 4){
+      if(!test_emplace_throw_has_no_effects<NoexMoveContainer>(free_capacity) ||
+         !test_emplace_throw_has_no_effects<RegularContainer>(free_capacity) ||
+         !test_emplace_throw_has_no_effects<TrivialContainer>(free_capacity))
+         return false;
+      if(!test_insert_throw_has_no_effects<NoexMoveContainer>(free_capacity))
+         return false;
+   }
+   return test_elem_base::no_living_elem();
+}
+
+#endif   //#if !defined(BOOST_NO_EXCEPTIONS)
+
 }}
 
 #endif   //BOOST_CONTAINER_TEST_TEST_ELEM_HPP
