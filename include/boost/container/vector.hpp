@@ -1713,6 +1713,12 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation throws, or T's copy/move or value initialization throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    inline void resize(size_type new_size)
    {  this->priv_resize(new_size, value_init, alloc_version());  }
@@ -1721,6 +1727,12 @@ private:
    //!   the size becomes n. New elements are default initialized.
    //!
    //! <b>Throws</b>: If memory allocation throws, or T's copy/move or default initialization throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    //!
@@ -1732,6 +1744,12 @@ private:
    //!   the size becomes n. New elements are copy constructed from x.
    //!
    //! <b>Throws</b>: If memory allocation throws, or T's copy/move constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    inline void resize(size_type new_size, const T& x)
@@ -1757,6 +1775,12 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation allocation throws or T's copy/move constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Note</b>: If capacity() changes, all iterators, references and pointers are invalidated.
    inline void reserve(size_type new_cap)
    {
@@ -1769,6 +1793,12 @@ private:
    //!   with previous allocations. The size of the vector is unchanged
    //!
    //! <b>Throws</b>: If memory allocation throws, or T's copy/move constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to size().
    //!
@@ -2004,6 +2034,12 @@ private:
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws or
    //!   T's copy/move constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Amortized constant time.
    template<class ...Args>
    inline reference emplace_back(BOOST_FWD_REF(Args)...args)
@@ -2080,6 +2116,15 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws or
    //!   T's copy/move constructor/assignment throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if these operations are noexcept: new element construction, move
+   //!      construction and move assignment of T.</li>
+   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If position is end(), amortized constant time
    //!   Linear time otherwise.
@@ -2158,6 +2203,12 @@ private:
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy/move constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(const T &x);
 
@@ -2166,6 +2217,12 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy/move constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if size() < capacity() or if the move construction of T is noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(T &&x);
@@ -2206,6 +2263,15 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy/move constructor/assignment throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if these operations are noexcept: new element construction, move
+   //!      construction and move assignment of T.</li>
+   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If position is end(), amortized constant time
    //!   Linear time otherwise.
    iterator insert(const_iterator position, const T &x);
@@ -2215,6 +2281,15 @@ private:
    //! <b>Effects</b>: Insert a new element before position with x's resources.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if these operations are noexcept: new element construction, move
+   //!      construction and move assignment of T.</li>
+   //!   <li>No effects if the move construction of T is noexcept and the element is inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If position is end(), amortized constant time
    //!   Linear time otherwise.
@@ -2230,6 +2305,14 @@ private:
    //! <b>Returns</b>: an iterator to the first inserted element or p if n is 0.
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy/move constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T throws.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to n.
    inline iterator insert(const_iterator p, size_type n, const T& x)
@@ -2248,6 +2331,16 @@ private:
    //!
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced InpIt throws or T's copy/move constructor/assignment throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept and InIt is an
+   //!      input iterator.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T or the iterator throws.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If reallocation happens, linear in the number of elements of the
    //!   resulting vector; otherwise, linear in the number of elements inserted plus the
@@ -2302,6 +2395,14 @@ private:
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced InpIt throws or T's copy/move constructor/assignment throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T or the iterator throws.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to boost::container::iterator_distance [first, last).
    //!
    //! <b>Note</b>: This function avoids a linear operation to calculate boost::container::iterator_distance[first, last)
@@ -2326,6 +2427,14 @@ private:
    //! <b>Effects</b>: Insert a copy of the [il.begin(), il.end()) range before position.
    //!
    //! <b>Returns</b>: an iterator to the first inserted element or position if first == last.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction of T is noexcept and the elements are inserted at the end
+   //!      or a new buffer is allocated.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //!   <li><i>Note: </i>The standard <i>vector</i> has no guarantee if a copy constructor of T throws.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to the range [il.begin(), il.end()).
    inline iterator insert(const_iterator position, std::initializer_list<value_type> il)
@@ -3198,15 +3307,18 @@ private:
 
    //Inserts n elements of insert_range_proxy before raw_pos in a buffer of at least min_cap
    //elements (pref_cap preferred): the current buffer expanded forward or backwards, or a
-   //new buffer. n can be zero, to only reallocate.
+   //new buffer. n can be zero, to only reallocate. The buffer is expanded backwards only if
+   //moving the elements to the new beginning cannot throw.
    template <class InsertionProxy>
    BOOST_CONTAINER_NOINLINE void priv_reallocate
       (size_type min_cap, size_type pref_cap, T *const raw_pos, const size_type n, const InsertionProxy insert_range_proxy, version_2)
    {
+      const bool can_expand_bwd = dtl::is_nothrow_relocatable_in_buffer<allocator_type>::value;
+      const allocation_type command = can_expand_bwd
+         ? (allocate_new | expand_fwd | expand_bwd) : (allocate_new | expand_fwd);
       size_type real_cap = pref_cap;
       pointer reuse(this->m_holder.start());
-      pointer const ret (this->m_holder.allocation_command
-         (allocate_new | expand_fwd | expand_bwd, min_cap, real_cap, reuse));
+      pointer const ret (this->m_holder.allocation_command(command, min_cap, real_cap, reuse));
 
       //Buffer reallocated
       if(reuse){
@@ -3221,12 +3333,16 @@ private:
                (raw_pos, n, insert_range_proxy, dtl::bool_<dtl::is_single_value_proxy<InsertionProxy>::value>());
          }
          //Backwards (and possibly forward) expansion
-         else{
+         else BOOST_IF_CONSTEXPR(can_expand_bwd){
             #ifdef BOOST_CONTAINER_VECTOR_ALLOC_STATS
             ++this->num_expand_bwd;
             #endif
             this->priv_insert_forward_range_expand_backwards
                (boost::movelib::to_raw_pointer(ret), real_cap, raw_pos, n, insert_range_proxy);
+         }
+         //The allocator has expanded the memory backwards, but expand_bwd was not requested
+         else{
+            BOOST_ASSERT(false);
          }
       }
       //New buffer
@@ -3621,24 +3737,21 @@ private:
       this->m_holder.capacity(new_cap);
    }
 
+   //The allocator has expanded the memory backwards. n can be zero, to only reallocate.
+   //Requires is_nothrow_relocatable_in_buffer.
    template <class InsertionProxy>
    void priv_insert_forward_range_expand_backwards
          (T* const new_start, const size_type new_capacity,
           T* const pos, const size_type n, InsertionProxy insert_range_proxy)
    {
       T* const old_start = this->priv_raw_begin();
-      const size_type old_size = this->m_holder.m_size;
-      allocator_type& a = this->m_holder.alloc();
-
-      //Update the vector buffer information to a safe state
+      //If the insertion throws, all the old elements are at the new beginning
       this->m_holder.start(new_start);
       this->m_holder.capacity(new_capacity);
-      this->m_holder.m_size = 0;
-
-      expand_backward_forward_and_insert_alloc(old_start, old_size, new_start, pos, n, insert_range_proxy, a);
-
-      //Update the vector buffer information to a safe state
-      this->m_holder.m_size = stored_size_type(old_size + n);
+      boost::container::relocate_in_buffer_and_insert
+         ( this->m_holder.alloc(), old_start, pos, old_start + this->m_holder.m_size
+         , new_start, n, insert_range_proxy);
+      this->m_holder.inc_stored_size(n);
    }
 
    void priv_throw_if_out_of_range(size_type n) const

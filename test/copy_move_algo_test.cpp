@@ -135,6 +135,38 @@ void test_expand_backward_forward_and_insert_alloc()
    }
 }
 
+//Tests all the combinations of old and new positions, size, insertion position and number of new
+//elements
+template<class T>
+void test_relocate_in_buffer_and_insert()
+{
+   typedef new_allocator<T> alloc_t;
+   const std::size_t max_pos = 7, max_size = 5, max_n = 4, buffer_size = max_pos + max_size + max_n;
+   alloc_t a;
+   T *const buf = a.allocate(buffer_size);
+   const T x(100);
+   const unsigned int old_count = T::count;
+   for(std::size_t old_pos = 0; old_pos <= max_pos; ++old_pos)
+   for(std::size_t new_pos = 0; new_pos <= max_pos; ++new_pos)
+   for(std::size_t size = 0; size <= max_size; ++size)
+   for(std::size_t index = 0; index <= size; ++index)
+   for(std::size_t n_new = 0; n_new <= max_n; ++n_new){
+      T *const first = buf + old_pos;
+      for(std::size_t i = 0; i != size; ++i)
+         allocator_traits<alloc_t>::construct(a, first + i, int(i));
+      T *const d_first = buf + new_pos;
+      relocate_in_buffer_and_insert
+         (a, first, first + index, first + size, d_first, n_new, dtl::insert_n_copies_proxy<alloc_t>(x));
+      BOOST_TEST_EQ(T::count, old_count + unsigned(size + n_new));
+      for(std::size_t i = 0; i != size + n_new; ++i){
+         const int expected = i < index ? int(i) : i < index + n_new ? 100 : int(i - n_new);
+         BOOST_TEST_EQ(d_first[i].get_int(), expected);
+      }
+      destroy_alloc_n(a, d_first, size + n_new);
+   }
+   a.deallocate(buf, buffer_size);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Overloads of the copy and move algorithms.
@@ -874,6 +906,8 @@ using namespace boost::container;
 int main()
 {
    test::test_expand_backward_forward_and_insert_alloc<test::movable_and_copyable_int>();
+   test::test_relocate_in_buffer_and_insert<test::movable_and_copyable_int>();
+   test::test_relocate_in_buffer_and_insert<test::copyable_int>();
    test::test_copy_move_overloads();
    return boost::report_errors();
 }
