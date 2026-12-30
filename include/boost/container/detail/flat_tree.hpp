@@ -369,13 +369,14 @@ inline bool flat_tree_container_less //is_contiguous_container == false
 ///////////////////////////////////////
 //Called when an exception is thrown before the new elements, in the range [old_sz, size()), are
 //merged: erases them. If the moves can throw, a reallocation can leave moved-from elements in
-//[0, old_sz): then clears the sequence.
+//[0, old_sz): then clears the sequence. The sequence can also be shorter than old_sz, because
+//it can clear itself if an insertion throws (e.g. devector).
 template<class SequenceContainer>
 BOOST_CONTAINER_FORCEINLINE void flat_tree_container_erase_ending
    (SequenceContainer& dest, typename SequenceContainer::size_type old_sz)
 {
    typedef typename SequenceContainer::difference_type difference_type;
-   BOOST_IF_CONSTEXPR(flat_tree_element_moves_can_throw<SequenceContainer>::value)
+   if(flat_tree_element_moves_can_throw<SequenceContainer>::value || dest.size() < old_sz)
       dest.clear();
    else
       dest.erase(dest.begin() + difference_type(old_sz), dest.end());
