@@ -12,6 +12,7 @@
 #ifndef BOOST_CONTAINER_TEST_TEST_ELEM_HPP
 #define BOOST_CONTAINER_TEST_TEST_ELEM_HPP
 
+#include <boost/move/detail/type_traits.hpp>
 #include <boost/utility/compare_pointees.hpp>
 #include <cstdlib>
 
@@ -197,8 +198,7 @@ struct regular_elem : test_elem_base
 
    regular_elem &operator=(BOOST_RV_REF(regular_elem) rhs)
    {
-      regular_elem &r = rhs;
-      static_cast<test_elem_base&>(*this) = boost::move(r);
+      static_cast<test_elem_base&>(*this) = BOOST_MOVE_BASE(test_elem_base, rhs);
       return *this;
    }
 };
@@ -230,8 +230,7 @@ struct noex_move : test_elem_base
 
    noex_move &operator=(BOOST_RV_REF(noex_move) rhs) BOOST_NOEXCEPT
    {
-      noex_move & r = rhs;
-      static_cast<test_elem_base&>(*this) = boost::move(r);
+      static_cast<test_elem_base&>(*this) = BOOST_MOVE_BASE(test_elem_base, rhs);
       return *this;
    }
 };
@@ -262,11 +261,42 @@ struct noex_copy : test_elem_base
 
    noex_copy &operator=(BOOST_RV_REF(noex_copy) rhs)
    {
-      noex_copy &r = rhs;
-      static_cast<test_elem_base&>(*this) = boost::move(r);
+      static_cast<test_elem_base&>(*this) = BOOST_MOVE_BASE(test_elem_base, rhs);
       return *this;
    }
 };
+
+}}
+
+#if defined(BOOST_NO_CXX11_NOEXCEPT) || defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+//The traits can not detect the operations that do not throw
+namespace boost {
+namespace move_detail {
+
+template<>
+struct is_nothrow_move_constructible< ::boost::container::noex_move >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_assignable< ::boost::container::noex_move >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_copy_constructible< ::boost::container::noex_copy >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_copy_assignable< ::boost::container::noex_copy >
+{  static const bool value = true;  };
+
+}  //namespace move_detail {
+}  //namespace boost {
+
+#endif
+
+namespace boost {
+namespace container {
 
 struct only_movable : test_elem_base
 {
@@ -284,7 +314,7 @@ struct only_movable : test_elem_base
 
    only_movable &operator=(BOOST_RV_REF(only_movable) rhs)
    {
-      static_cast<test_elem_base&>(*this) = boost::move(rhs);
+      static_cast<test_elem_base&>(*this) = BOOST_MOVE_BASE(test_elem_base, rhs);
       return *this;
    }
 };
@@ -308,7 +338,7 @@ struct no_default_ctor : test_elem_base
 
   no_default_ctor &operator=(BOOST_RV_REF(no_default_ctor) rhs)
   {
-      static_cast<test_elem_base&>(*this) = boost::move(rhs);
+      static_cast<test_elem_base&>(*this) = BOOST_MOVE_BASE(test_elem_base, rhs);
       return *this;
   }
 
