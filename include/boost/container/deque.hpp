@@ -762,6 +762,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: A reference to the created object.
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time
    template <class... Args>
@@ -773,6 +774,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: A reference to the created object.
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time
    template <class... Args>
@@ -785,6 +787,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
    template <class... Args>
@@ -794,6 +802,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_front(const value_type& x);
@@ -802,6 +811,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!   and moves the resources of x to this new element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_front(value_type&& x);
@@ -810,6 +820,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(const value_type& x);
@@ -818,6 +829,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!   and moves the resources of x to this new element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(value_type&& x);
@@ -829,6 +841,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: an iterator to the inserted element.
    //!
    //! <b>Throws</b>: If memory allocation throws or x's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
@@ -842,6 +860,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
    iterator insert(const_iterator p, T &&x);
@@ -853,6 +877,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: an iterator to the first inserted element or pos if n is 0.
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to n.
    inline iterator insert(const_iterator pos, size_type n, const value_type& x);
@@ -866,6 +896,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced InIt throws or T's copy constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T and the operations of InIt are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to distance [first, last).
    template <class InIt>
    iterator insert(const_iterator pos, InIt first, InIt last);
@@ -878,6 +914,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced std::initializer_list throws or T's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to distance [il.begin(), il.end()).
    iterator insert(const_iterator pos, std::initializer_list<value_type> il);

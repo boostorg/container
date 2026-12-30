@@ -2730,6 +2730,55 @@ about these optimizations.
 [classref boost::container::vector vector] always uses move constructors/assignments
 to rearrange elements in the vector and uses memory expansion mechanisms if the allocator supports them,
 while offering only basic safety guarantees. It trades off exception guarantees for an improved performance.
+Some insertions have better guarantees than those of the standard, see
+[link container.cpp_conformance.insertion_exception_guarantees Exception guarantees of insertions in sequence containers].
+
+[endsect]
+
+[section:insertion_exception_guarantees Exception guarantees of insertions in sequence containers]
+
+A failed insertion [*has no effects] if the operations in this table are `noexcept`. Otherwise, the elements can change, but the
+container is valid:
+
+[table:insertion_guarantees Operations that must be noexcept
+   [[Container] [One element at the ends (`push_back`, `emplace_front`...)] [One element (`insert`, `emplace`)] [Several elements (`insert`)]]
+   [[[classref boost::container::vector vector], [classref boost::container::small_vector small_vector]]
+      [Move construction]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[`std::vector`]
+      [None if `T` is copyable, otherwise move construction]
+      [Copy/move constructions and assignments]
+      [Copy/move constructions and assignments, and the operations of the iterators]]
+   [[[classref boost::container::static_vector static_vector]]
+      [None]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[[classref boost::container::devector devector]]
+      [Move construction and move assignment (only move construction with
+       [classref boost::container::relocate_never relocate_never])]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[[classref boost::container::deque deque], [classref boost::container::segtor segtor]]
+      [None]
+      [All the constructions and assignments]
+      [All the constructions and assignments, and the operations of the iterators]]
+   [[`std::deque`]
+      [None]
+      [Copy/move constructions and assignments]
+      [Copy/move constructions and assignments]]
+   [[[classref boost::container::stable_vector stable_vector]]
+      [None]
+      [None]
+      [None]]
+]
+
+The advantage over the standard containers is in `insert`. The copies of many types can throw, but their moves are `noexcept`
+(for example, `std::string`). For these types, a failed `insert` has no effects in `vector`, `small_vector`, `static_vector`,
+`devector` and `stable_vector`. The standard gives no guarantee for `std::vector` and `std::deque` if a copy throws.
+
+The disadvantage is in `push_back` and `emplace_back`: `vector`, `small_vector` and `devector` need a `noexcept` move construction also if
+`T` is copyable. See [link container.cpp_conformance.vector_exception_guarantees `vector` vs. `std::vector` exception guarantees].
 
 [endsect]
 
