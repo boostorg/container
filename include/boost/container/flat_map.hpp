@@ -655,7 +655,12 @@ BOOST_CONTAINER_FORCEINLINE typename Tree::size_type flat_map_erase_if(Tree &t, 
 //!   - The allocator to allocate <code>value_type</code>s (e.g. <i>allocator< std::pair<Key, T> > </i>).
 //!     (in this case <i>sequence_type</i> will be vector<value_type, AllocatorOrContainer>)
 //!   - The SequenceContainer to be used as the underlying <i>sequence_type</i>. It must be a vector-like
-//!     sequence container with random-access iterators.
+//!     sequence container with random-access iterators that meets the standard requirements of an
+//!     allocator-aware container.
+//!     If the insertion of one element throws, it must have no effects, unless the exception is thrown by the
+//!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
+//!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
+//!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator< std::pair< Key, T> > >
 #else
@@ -2280,7 +2285,12 @@ namespace container {
 //!   - The allocator to allocate <code>value_type</code>s (e.g. <i>allocator< std::pair<Key, T> > </i>).
 //!     (in this case <i>sequence_type</i> will be vector<value_type, AllocatorOrContainer>)
 //!   - The SequenceContainer to be used as the underlying <i>sequence_type</i>. It must be a vector-like
-//!     sequence container with random-access iterators.
+//!     sequence container with random-access iterators that meets the standard requirements of an
+//!     allocator-aware container.
+//!     If the insertion of one element throws, it must have no effects, unless the exception is thrown by the
+//!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
+//!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
+//!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class T, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator< std::pair< Key, T> > >
 #else

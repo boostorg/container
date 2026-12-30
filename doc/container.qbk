@@ -440,6 +440,19 @@ erasure times considerably. Flat associative containers have the following attri
   * If the comparator throws while two sorted ranges are merged, the container is emptied.
 * Slower insertion and erasure than standard associative containers (specially for non-movable types)
 
+[*Requirements of the underlying sequence]. The underlying sequence can be replaced with another one, if it meets these
+requirements:
+
+* It is a vector-like sequence container with random-access iterators that meets the standard requirements of an
+  allocator-aware container.
+* If the insertion of one element throws, it has no effects. This requirement is weaker than the guarantees of the
+  standard `vector` and `deque`, because the sequence must only stay valid (its elements can change) if the exception
+  is thrown by:
+  * the construction of the new element, through the allocator.
+  * a copy or move construction (through the allocator), or a copy or move assignment, of `value_type`.
+* So if these operations do not throw, any other exception has no effects. For example, a failed memory
+  allocation or an error of an auxiliary operation of the sequence.
+
 [*Differences with the standard `std::flat_map`/`std::flat_set`]. C++23 added `std::flat_map`, `std::flat_set`,
 `std::flat_multimap` and `std::flat_multiset`, based on the same sorted-vector idea. There are, however, several
 notable differences with [*Boost.Container]'s long-standing implementation (available since 2004 and usable from
