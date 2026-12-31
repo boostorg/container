@@ -1933,7 +1933,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       }
 
       typedef dtl::insert_emplace_proxy<ValAllocator, Args...> type;
-      return this->priv_insert_middle_aux_impl(elemsbefore, 1, type(boost::forward<Args>(args)...));
+      return this->priv_emplace_middle(elemsbefore, type(boost::forward<Args>(args)...));
    }
 
    #else //   !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -1993,7 +1993,7 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
       \
       typedef dtl::insert_emplace_proxy_arg##N\
             <ValAllocator BOOST_MOVE_I##N BOOST_MOVE_TARG##N> type;\
-      return this->priv_insert_middle_aux_impl(elemsbefore, 1, type(BOOST_MOVE_FWD##N));\
+      return this->priv_emplace_middle(elemsbefore, type(BOOST_MOVE_FWD##N));\
    }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEQUE_EMPLACE_CODE)
@@ -2418,6 +2418,11 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
    iterator priv_insert_middle_aux_impl(const size_type elemsbefore, const size_type n, InsertProxy proxy)
    {
       typedef dtl::bool_<dtl::is_single_value_proxy<InsertProxy>::value> single_t;
+      //The old elements are moved before the new ones are written. If a new element throws,
+      //these guards move the old elements back, but only if the move assignment can not throw.
+      BOOST_STATIC_CONSTEXPR bool can_move_back = dtl::is_nothrow_move_assignable<value_type>::value;
+      typedef dtl::scoped_range_eraser<deque_impl, can_move_back> scoped_eraser_t;
+      typedef dtl::scoped_mover_n<iterator, can_move_back>        scoped_mover_t;
       BOOST_ASSERT(!single_t::value || n == 1);
 
       const size_type length = this->prot_size();
@@ -2440,7 +2445,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
 
             this->members_.dec_start(n);
             iterator p = (segmented_move_n)(start_n, size_type(elemsbefore - n), old_start);
+            scoped_eraser_t eraser(*this, elemsbefore, n);
             this->priv_segmented_proxy_copy_n_and_update(p, n, proxy);
+            eraser.release();
             return p;
          }
          else {
@@ -2457,7 +2464,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
             nodes_guard.release();
             //The start changes only when all the new elements are constructed
             this->members_.dec_start(n);
+            scoped_eraser_t eraser(*this, elemsbefore, n);
             this->priv_segmented_proxy_copy_n_and_update(old_start, elemsbefore, proxy);
+            eraser.release();
             return mid_start;
          }
       }
@@ -2479,7 +2488,9 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          const size_type move_n = size_type(elemsafter - n);
          (void)(segmented_move_backward_n)(finish_n, move_n, old_finish);
          finish_n -= difference_type(move_n);
+         scoped_eraser_t eraser(*this, elemsbefore, n);
          this->priv_segmented_proxy_copy_n_and_update(finish_n, n, proxy);
+         eraser.release();
          return finish_n;
       }
       else {
@@ -2492,13 +2503,24 @@ class deque_impl : protected deque_base<typename real_allocator<T, Allocator>::t
          //Destroys the moved elements (the new elements constructed in
          //[old_finish, old_finish + raw_gap) are destroyed by the failed copy)
          dtl::scoped_destructor_n<allocator_type, iterator> elements_guard(old_finish + difference_type(raw_gap), this->alloc(), elemsafter);
+         scoped_mover_t mover(old_finish + difference_type(raw_gap), elemsafter, pos);
          this->priv_segmented_proxy_copy_n_and_update(pos, elemsafter, proxy);
          this->priv_segmented_proxy_uninitialized_copy_n_and_update(old_finish, raw_gap, proxy);
+         mover.release();
          elements_guard.release();
          nodes_guard.release();
          this->prot_inc_finish(n);
          return pos;
       }
+   }
+
+   template<class EmplaceProxy>
+   iterator priv_emplace_middle(const size_type elemsbefore, const EmplaceProxy &proxy)
+   {
+      //Construct the new element before the others are moved: if this throws, there are no effects
+      dtl::emplace_constructed_first
+         <ValAllocator, EmplaceProxy, dtl::is_emplace_proxy<ValAllocator, EmplaceProxy>::value> value(this->alloc(), proxy);
+      return this->priv_insert_middle_aux_impl(elemsbefore, 1, value.proxy());
    }
 
    template<class InsertProxy>

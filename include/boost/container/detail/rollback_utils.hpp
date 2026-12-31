@@ -483,6 +483,90 @@ class append_rollback
    }
 };
 
+//!Erases the n elements of the container that start at index pos when destroyed, unless
+//!release() is called. If Enable is false, it does nothing.
+template<class Container, bool Enable>
+class scoped_range_eraser
+{
+   typedef typename Container::size_type        size_type;
+   typedef typename Container::difference_type  difference_type;
+   typedef typename Container::iterator         iterator;
+
+   Container &m_c;
+   const size_type m_pos;
+   size_type m_n;
+
+   scoped_range_eraser(const scoped_range_eraser &);
+   scoped_range_eraser &operator=(const scoped_range_eraser &);
+
+   public:
+   inline scoped_range_eraser(Container &c, size_type pos, size_type n)
+      : m_c(c), m_pos(pos), m_n(n)
+   {}
+
+   inline void release()
+   {  m_n = 0;  }
+
+   inline ~scoped_range_eraser()
+   {
+      if (BOOST_UNLIKELY(m_n != 0)){
+         const iterator first = m_c.begin() + difference_type(m_pos);
+         m_c.erase(first, first + difference_type(m_n));
+      }
+   }
+};
+
+template<class Container>
+class scoped_range_eraser<Container, false>
+{
+   typedef typename Container::size_type        size_type;
+
+   public:
+   inline scoped_range_eraser(Container &, size_type, size_type)
+   {}
+
+   inline void release()
+   {}
+};
+
+//!Move assigns n elements that start at from to the elements that start at to when destroyed,
+//!unless release() is called. If Enable is false, it does nothing.
+template<class Iterator, bool Enable>
+class scoped_mover_n
+{
+   Iterator m_from;
+   Iterator m_to;
+   std::size_t m_n;
+
+   scoped_mover_n(const scoped_mover_n &);
+   scoped_mover_n &operator=(const scoped_mover_n &);
+
+   public:
+   inline scoped_mover_n(Iterator from, std::size_t n, Iterator to)
+      : m_from(from), m_to(to), m_n(n)
+   {}
+
+   inline void release()
+   {  m_n = 0;  }
+
+   inline ~scoped_mover_n()
+   {
+      for (; BOOST_UNLIKELY(m_n != 0); --m_n, ++m_from, ++m_to)
+         *m_to = ::boost::move(*m_from);
+   }
+};
+
+template<class Iterator>
+class scoped_mover_n<Iterator, false>
+{
+   public:
+   inline scoped_mover_n(Iterator, std::size_t, Iterator)
+   {}
+
+   inline void release()
+   {}
+};
+
 }  //namespace dtl {
 }  //namespace container {
 }  //namespace boost {

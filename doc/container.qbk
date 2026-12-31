@@ -2761,8 +2761,8 @@ container is valid:
       [Move construction and move assignment]]
    [[[classref boost::container::deque deque], [classref boost::container::segtor segtor]]
       [None]
-      [All the constructions and assignments]
-      [All the constructions and assignments, and the operations of the iterators]]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
    [[`std::deque`]
       [None]
       [Copy/move constructions and assignments]
@@ -2774,8 +2774,8 @@ container is valid:
 ]
 
 The advantage over the standard containers is in `insert`. The copies of many types can throw, but their moves are `noexcept`
-(for example, `std::string`). For these types, a failed `insert` has no effects in `vector`, `small_vector`, `static_vector`,
-`devector` and `stable_vector`. The standard gives no guarantee for `std::vector` and `std::deque` if a copy throws.
+(for example, `std::string`). For these types, a failed `insert` has no effects in the containers of this library. The standard gives
+no guarantee for `std::vector` and `std::deque` if a copy throws.
 
 The disadvantage is in `push_back` and `emplace_back`: `vector`, `small_vector` and `devector` need a `noexcept` move construction also if
 `T` is copyable. See [link container.cpp_conformance.vector_exception_guarantees `vector` vs. `std::vector` exception guarantees].
@@ -3106,6 +3106,8 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * `devector` no longer loses all its elements if an exception is thrown when the elements are relocated inside the buffer.
    * If a new element throws in an insertion in the middle of `vector`, `small_vector`, `static_vector` or `devector`, the
      insertion has no effects if the move construction and the move assignment of the elements are `noexcept`.
+   * A failed insertion in the middle of `deque` or `segtor` has no effects if the move construction and the move assignment
+     of the elements are `noexcept`.
    * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
      no longer calls a user-defined `Allocator::construct` for them. See
      [link container.cpp_conformance.non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`].

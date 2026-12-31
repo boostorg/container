@@ -789,7 +789,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -844,7 +844,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -862,7 +862,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -880,7 +880,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -898,7 +898,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T and the operations of InIt are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
@@ -917,7 +917,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Exception safety</b>:
    //! <ul>
-   //!   <li>No effects if the constructions and the assignments of T are noexcept.</li>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
    //! </ul>
    //!
