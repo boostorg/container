@@ -280,7 +280,7 @@ BOOST_INTRUSIVE_INSTANTIATE_DEFAULT_TYPE_TMPLT(is_partially_propagable)
 //True if allocator_traits<Allocator>::construct(a, p, args...) can not throw. If the allocator has
 //its own construct function, this is the noexcept of that function. It can be specialized for an
 //allocator if the compiler does not have noexcept.
-//Without variadic templates only one argument (copy and move construction) is supported.
+//Without variadic templates only zero arguments (Arg is void) and one argument are supported.
 
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
@@ -346,7 +346,7 @@ struct is_nothrow_allocator_construct<Allocator, dtl::pair<T1, T2>, try_emplace_
 #else //!defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
 template<class Allocator, class T, class Arg>
-struct is_nothrow_allocator_construct
+struct is_nothrow_allocator_construct_impl
 {
    BOOST_STATIC_CONSTEXPR bool value =
       !dtl::and_
@@ -356,6 +356,38 @@ struct is_nothrow_allocator_construct
          >::value &&
       dtl::is_nothrow_constructible<T, Arg>::value;
 };
+
+template<bool IsPair, class T>
+struct is_nothrow_default_construct_type
+   : dtl::is_nothrow_constructible<T>
+{};
+
+//allocator_traits constructs the members of the pair one by one
+template<class T>
+struct is_nothrow_default_construct_type<true, T>
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      dtl::is_nothrow_constructible<typename T::first_type>::value &&
+      dtl::is_nothrow_constructible<typename T::second_type>::value;
+};
+
+template<class Allocator, class T>
+struct is_nothrow_allocator_construct_impl<Allocator, T, void>
+{
+   BOOST_STATIC_CONSTEXPR bool value =
+      !dtl::and_
+         < dtl::is_not_std_allocator<Allocator>
+         , boost::container::dtl::has_member_function_callable_with_construct<Allocator, T*>
+         >::value &&
+      is_nothrow_default_construct_type<dtl::is_pair<T>::value, T>::value;
+};
+
+//The zero arguments case is not a specialization of this class, because it would be ambiguous
+//with the specializations for an allocator.
+template<class Allocator, class T, class Arg = void>
+struct is_nothrow_allocator_construct
+   : is_nothrow_allocator_construct_impl<Allocator, T, Arg>
+{};
 
 #endif   //!defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 

@@ -633,6 +633,28 @@ void test_construct_noexcept()
 
 #endif
 
+//Default construction, also available without noexcept and variadic templates
+void test_is_nothrow_allocator_construct_zero_args()
+{
+   using boost::container::dtl::is_nothrow_allocator_construct;
+   typedef std::pair<int, int>                                    std_ints;
+   typedef boost::container::dtl::pair<int, int>                  dtl_ints;
+   typedef std::pair<int, constructible_from_any>                 std_second_throws;
+   typedef boost::container::dtl::pair<constructible_from_any, int>  dtl_first_throws;
+   //The allocator does not have construct: the constructor is checked
+   typedef SimpleAllocator<int> simple_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, constructible_from_any>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, std_second_throws>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, dtl_first_throws>::value));
+   //The construct function of the allocator is not noexcept
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<ComplexAllocator<int>, int>::value));
+   //The construct function of std::allocator is not called
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<std::allocator<int>, int>::value));
+}
+
 int main()
 {
 
@@ -883,6 +905,7 @@ int main()
 
    test_void_allocator();
    test_real_allocator_void_value_type();
+   test_is_nothrow_allocator_construct_zero_args();
 
    return ::boost::report_errors();
 }

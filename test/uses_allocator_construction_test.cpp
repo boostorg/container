@@ -354,13 +354,48 @@ struct uses_allocator_one_arg
    uses_allocator_one_arg(const uses_allocator_one_arg &, const allocator_type &) {}
 };
 
-//The trait with the allocator that uses the placement new
+struct throwing_default
+{
+   throwing_default() {}
+   throwing_default(int, int) BOOST_NOEXCEPT {}
+   throwing_default(int, int, int) {}
+};
+
+//The traits with the allocator that uses the placement new
+template<class T>
+struct is_nothrow_zero_args
+{
+   BOOST_STATIC_CONSTEXPR bool value = dtl::is_nothrow_uses_allocator_construct
+      <dtl::allocator_traits_dummy<T>, test_alloc_arg&, T>::value;
+};
+
 template<class T, class Arg>
 struct is_nothrow_one_arg
 {
    BOOST_STATIC_CONSTEXPR bool value = dtl::is_nothrow_uses_allocator_construct
       <dtl::allocator_traits_dummy<T>, test_alloc_arg&, T, Arg>::value;
 };
+
+//Default construction, also available without noexcept and variadic templates
+void test_is_nothrow_uses_allocator_construct_zero_args()
+{
+   typedef std::pair<int, int>               std_ints;
+   typedef dtl::pair<int, int>               dtl_ints;
+   typedef std::pair<int, std_ints>          nested;
+   typedef std::pair<int, throwing_default>  std_second_throws;
+   typedef dtl::pair<throwing_default, int>  dtl_first_throws;
+   typedef std::pair<int, std_second_throws> nested_throws;
+
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_zero_args<int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_zero_args<throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_zero_args<uses_allocator_one_arg>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_zero_args<std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_zero_args<dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_nothrow_zero_args<nested>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_zero_args<std_second_throws>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_zero_args<dtl_first_throws>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_zero_args<nested_throws>::value));
+}
 
 //Copy and move construction, also available without noexcept and variadic templates
 void test_is_nothrow_uses_allocator_construct_one_arg()
@@ -408,13 +443,6 @@ struct nothrow_with_prefix
    nothrow_with_prefix(allocator_arg_t, const allocator_type &, nothrow_with_prefix &&) {}
    nothrow_with_prefix(int) {}
    nothrow_with_prefix(allocator_arg_t, const allocator_type &, int) noexcept {}
-};
-
-struct throwing_default
-{
-   throwing_default() {}
-   throwing_default(int, int) noexcept {}
-   throwing_default(int, int, int) {}
 };
 
 //Allocators with a construct function that does not depend on the constructor of the object
@@ -529,5 +557,6 @@ int main()
    test_is_nothrow_uses_allocator_construct();
    test_uninitialized_construct_noexcept();
    #endif
+   test_is_nothrow_uses_allocator_construct_zero_args();
    return boost::report_errors();
 }

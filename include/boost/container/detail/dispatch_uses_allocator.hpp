@@ -124,8 +124,8 @@ struct is_nothrow_uses_allocator_construct
 
 #else    // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
-//Only for one argument (copy and move construction). It is false if T uses the allocator, because
-//without noexcept it is not known if that constructor can throw.
+//Only for zero arguments (Arg is void) and one argument. It is false if T uses the allocator,
+//because without noexcept it is not known if that constructor can throw.
 template<class ConstructAlloc, class AllocArg, class T, class Arg>
 struct is_nothrow_uses_allocator_construct
 {

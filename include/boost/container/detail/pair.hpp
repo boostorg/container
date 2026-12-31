@@ -559,7 +559,7 @@ inline void swap(pair<T1, T2>& x, pair<T1, T2>& y)
 template<class ConstructAlloc, class AllocArg, class T, class ...Args>
 struct is_nothrow_uses_allocator_construct;
 #else
-template<class ConstructAlloc, class AllocArg, class T, class Arg>
+template<class ConstructAlloc, class AllocArg, class T, class Arg = void>
 struct is_nothrow_uses_allocator_construct;
 #endif
 
@@ -665,8 +665,20 @@ struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, pair<T1, T2
 #else
 
 template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_pair
+   : is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg, T1, T2, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, void>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T1>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
 struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Arg>
-   : is_nothrow_uses_allocator_construct_from_pair
+   : is_nothrow_uses_allocator_construct_pair
       <ConstructAlloc, AllocArg, typename remove_reference<T1>::type, typename remove_reference<T2>::type, Arg>
 {};
 
