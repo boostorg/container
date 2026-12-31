@@ -449,7 +449,7 @@ struct segmented_iterator_traits< deque_iterator<Pointer, IsConst, BlockBytes, B
    BOOST_CONTAINER_FORCEINLINE static local_iterator end(segment_iterator s)
    {
       BOOST_ASSERT(s != segment_iterator());
-      return *s + iterator::get_block_size();
+      return *s + iterator::get_block_ssize();
    }
 };
 
