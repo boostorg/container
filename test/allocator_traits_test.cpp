@@ -28,6 +28,7 @@
 #endif
 #include "dummy_test_allocator.hpp"
 #include "lightweight_test.hpp"
+#include "throwing_utilities.hpp"
 
 template<class T>
 class SimpleAllocator
@@ -330,17 +331,6 @@ void test_destroy_dispatch()
    (void)sizeof(member_traits);
 }
 
-//The destructor is not noexcept, but it does not throw
-struct throwing_dtor
-{
-   static unsigned destructor_calls;
-
-   ~throwing_dtor() BOOST_NOEXCEPT_IF(false)
-   {  ++destructor_calls;  }
-};
-
-unsigned throwing_dtor::destructor_calls = 0u;
-
 //destroy is noexcept also if the destructor of T is not noexcept. With a destroy
 //member, the destructor is not called by allocator_traits.
 void test_destroy_throwing_destructor()
@@ -586,13 +576,6 @@ class NoexceptConstructAllocator
    void construct(U *, int);
 };
 
-struct throwing_ctor
-{
-   throwing_ctor();
-   throwing_ctor(int);
-   throwing_ctor(int, int) noexcept;
-};
-
 template<class Allocator, class T, class ...Args>
 struct is_nothrow_traits_construct
 {
@@ -603,16 +586,16 @@ struct is_nothrow_traits_construct
 void test_construct_noexcept()
 {
    using boost::container::try_emplace_t;
-   typedef std::pair<int, throwing_ctor>              std_pair_t;
-   typedef boost::container::dtl::pair<int, throwing_ctor>  dtl_pair_t;
+   typedef std::pair<int, throwing_default>              std_pair_t;
+   typedef boost::container::dtl::pair<int, throwing_default>  dtl_pair_t;
    typedef std::pair<int, int>                        ints_t;
    //The allocator does not have construct: the constructor is checked
    typedef SimpleAllocator<int> simple_t;
    BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, int>::value));
    BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, int, int>::value));
-   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_ctor>::value));
-   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_ctor, int>::value));
-   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, throwing_ctor, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_default, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, throwing_default, int, int>::value));
    BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t>::value));
    BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t, int, int>::value));
    BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t, ints_t>::value));
@@ -625,10 +608,10 @@ void test_construct_noexcept()
 
    //The noexcept of the construct function is used, not the noexcept of the constructor
    typedef NoexceptConstructAllocator<int> noexcept_t;
-   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_ctor>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_default>::value));
    BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<noexcept_t, int, int>::value));
    //construct can not be called with these arguments: the constructor is checked
-   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_ctor, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_default, int, int>::value));
 }
 
 #endif

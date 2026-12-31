@@ -11,6 +11,7 @@
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/move/core.hpp>
 #include "lightweight_test.hpp"
+#include "throwing_utilities.hpp"
 
 typedef int    arg1_t;
 typedef void * arg2_t;
@@ -337,28 +338,12 @@ void test_make_obj_no_copy()
 struct test_alloc_arg
 {};
 
-struct throwing_copy
-{
-   throwing_copy() {}
-   throwing_copy(const throwing_copy &) {}
-   #if !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
-   throwing_copy(throwing_copy &&) BOOST_NOEXCEPT {}
-   #endif
-};
-
 struct uses_allocator_one_arg
 {
    typedef test_alloc_arg allocator_type;
    uses_allocator_one_arg() {}
    uses_allocator_one_arg(const uses_allocator_one_arg &) {}
    uses_allocator_one_arg(const uses_allocator_one_arg &, const allocator_type &) {}
-};
-
-struct throwing_default
-{
-   throwing_default() {}
-   throwing_default(int, int) BOOST_NOEXCEPT {}
-   throwing_default(int, int, int) {}
 };
 
 //The traits with the allocator that uses the placement new
@@ -421,29 +406,8 @@ void test_is_nothrow_uses_allocator_construct_one_arg()
 
 #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
-//In these types, the constructors with an allocator and the constructors without it have
-//different noexcept, to check that the selected constructor is used.
-struct nothrow_with_suffix
-{
-   typedef test_alloc_arg allocator_type;
-   nothrow_with_suffix() {}
-   explicit nothrow_with_suffix(const allocator_type &) noexcept {}
-   nothrow_with_suffix(nothrow_with_suffix &&) noexcept {}
-   nothrow_with_suffix(nothrow_with_suffix &&, const allocator_type &) {}
-   nothrow_with_suffix(int, int) {}
-   nothrow_with_suffix(int, int, const allocator_type &) noexcept {}
-};
-
-struct nothrow_with_prefix
-{
-   typedef test_alloc_arg allocator_type;
-   nothrow_with_prefix() {}
-   nothrow_with_prefix(allocator_arg_t, const allocator_type &) noexcept {}
-   nothrow_with_prefix(nothrow_with_prefix &&) noexcept {}
-   nothrow_with_prefix(allocator_arg_t, const allocator_type &, nothrow_with_prefix &&) {}
-   nothrow_with_prefix(int) {}
-   nothrow_with_prefix(allocator_arg_t, const allocator_type &, int) noexcept {}
-};
+typedef uses_allocator_suffix<test_alloc_arg>  nothrow_with_suffix;
+typedef uses_allocator_prefix<test_alloc_arg>  nothrow_with_prefix;
 
 //Allocators with a construct function that does not depend on the constructor of the object
 template<class T, bool Nothrow>

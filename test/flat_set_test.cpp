@@ -665,36 +665,10 @@ BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothro
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
    < boost::container::flat_multiset<int> >::value));
 BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
-   < boost::container::flat_set<boost::container::test::throwing_move_assign_value> >::value));
+   < boost::container::flat_set<throwing_copy_and_move> >::value));
 #endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
 
 #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
-
-//A sequence with a move constructor that is not noexcept
-template<class T>
-class throwing_move_vector
-   : public boost::container::vector<T>
-{
-   typedef boost::container::vector<T> base_t;
-
-   public:
-   throwing_move_vector()
-   {}
-
-   throwing_move_vector(const throwing_move_vector &x)
-      : base_t(x)
-   {}
-
-   throwing_move_vector(throwing_move_vector &&x) noexcept(false)
-      : base_t(boost::move(static_cast<base_t&>(x)))
-   {}
-
-   throwing_move_vector& operator=(const throwing_move_vector &x)
-   {  base_t::operator=(x); return *this;  }
-
-   throwing_move_vector& operator=(throwing_move_vector &&x)
-   {  base_t::operator=(boost::move(static_cast<base_t&>(x))); return *this;  }
-};
 
 //extract_sequence cannot throw if the move constructor of the sequence cannot throw
 typedef boost::container::flat_set<int, std::less<int>, throwing_move_vector<int> >       throwing_flat_set_t;

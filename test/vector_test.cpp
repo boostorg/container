@@ -36,6 +36,7 @@
 #include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
 #include "propagation_test_allocator.hpp"
+#include "throwing_utilities.hpp"
 #include "deduction_guides_test.hpp"
 
 using namespace boost::container;
@@ -269,7 +270,7 @@ BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
    < boost::container::vector<int> >::value));
 BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
-   < boost::container::vector<boost::container::test::throwing_move_assign_value> >::value));
+   < boost::container::vector<throwing_copy_and_move> >::value));
 
 //swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
 typedef boost::container::vector<int, propagation_test_allocator<int, 0> > nonpropagating_vector_t;

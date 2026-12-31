@@ -57,17 +57,6 @@ bool mark_on_destructor::destroyed = false;
 #include <boost/container/vector.hpp>
 #include <boost/container/detail/pair.hpp>
 
-//The destructor is not noexcept, but it does not throw
-struct throwing_dtor
-{
-   static unsigned destructor_calls;
-
-   ~throwing_dtor() BOOST_NOEXCEPT_IF(false)
-   {  ++destructor_calls;  }
-};
-
-unsigned throwing_dtor::destructor_calls = 0u;
-
 //destroy calls allocator_traits<OUTERMOST>::destroy: it is noexcept also if
 //the destructor of T is not noexcept
 void test_destroy_throwing_destructor()

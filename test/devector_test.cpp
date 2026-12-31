@@ -41,8 +41,6 @@
 #include <boost/container/devector.hpp>
 #undef BOOST_CONTAINER_DEVECTOR_ALLOC_STATS
 
-#include "test_util.hpp"
-#include "test_elem.hpp"
 #include "input_iterator.hpp"
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
@@ -77,6 +75,125 @@ struct alloc_propagate_base<boost_container_devector>
 };
 
 }}}   //namespace boost::container::test {
+
+template <typename DeVector>
+void get_range(int fbeg, int fend, int bbeg, int bend, DeVector &c)
+{
+   c.clear();
+
+   for (int i = fend; i > fbeg ;)
+   {
+      c.emplace_front(--i);
+   }
+
+   for (int i = bbeg; i < bend; ++i)
+   {
+      c.emplace_back(i);
+   }
+}
+
+template <typename Container>
+void get_range(int count, Container &c)
+{
+   c.clear();
+   c.reserve(static_cast<std::size_t>(count));
+
+   for (int i = 1; i <= count; ++i)
+   {
+      c.emplace_back(i);
+   }
+}
+
+template <typename Container>
+void get_range(Container &c)
+{
+   get_range<Container>(1, 13, 13, 25, c);
+}
+
+template <typename C1>
+void test_equal_range(const C1& a)
+{
+   BOOST_TEST(a.empty());
+}
+
+template <typename Iterator>
+void print_range(std::ostream& out, Iterator b, Iterator e)
+{
+   out << '[';
+   bool first = true;
+
+   for (; b != e; ++b)
+   {
+      if (first) { first = false; }
+      else { out << ','; }
+      out << *b;
+   }
+   out << ']';
+}
+
+template <typename Range>
+void print_range(std::ostream& out, const Range& range)
+{
+   print_range(out, range.begin(), range.end());
+}
+
+template <typename Array, std::size_t N>
+void print_range(std::ostream& out, Array (&range)[N])
+{
+   print_range(out, range, range + N);
+}
+
+template <typename C1, typename C2, unsigned N>
+void test_equal_range(const C1& a, const C2 (&b)[N])
+{
+   bool equals = ::boost::container::algo_equal(a.begin(), a.end(), b, b+N);
+
+   BOOST_TEST(equals);
+
+   if (!equals)
+   {
+      print_range(std::cerr, a);
+      std::cerr << "\n";
+      print_range(std::cerr, b);
+      std::cerr << "\n";
+   }
+}
+
+template <typename C1, typename C2>
+void test_equal_range(const C1& a, const C2&b)
+{
+   bool equals = boost::container::algo_equal
+      (a.begin(), a.end(), b.begin(), b.end());
+
+   BOOST_TEST(equals);
+
+   if (!equals)
+   {
+      print_range(std::cerr, a);
+      std::cerr << "\n";
+      print_range(std::cerr, b);
+      std::cerr << "\n";
+   }
+}
+
+#if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
+
+// support initializer_list
+template <typename C>
+void test_equal_range(const C& a, std::initializer_list<unsigned> il)
+{
+  typedef typename C::value_type T;
+  boost::container::vector<T> b;
+
+  for (auto&& elem : il)
+  {
+    b.emplace_back((int)elem);
+  }
+
+  test_equal_range(a, b);
+}
+
+#endif   //#if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
 
 struct different_growth_policy
 {
@@ -4053,7 +4170,7 @@ BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_
 BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
    < boost::container::devector<int> >::value));
 BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
-   < boost::container::devector<boost::container::test::throwing_move_assign_value> >::value));
+   < boost::container::devector<throwing_copy_and_move> >::value));
 
 //swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
 typedef boost::container::devector<int, propagation_test_allocator<int, 0> > nonpropagating_devector_t;

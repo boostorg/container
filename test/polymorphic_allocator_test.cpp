@@ -15,6 +15,7 @@
 
 #include "derived_from_memory_resource.hpp"
 #include "propagation_test_allocator.hpp"
+#include "throwing_utilities.hpp"
 
 using namespace boost::container::pmr;
 using namespace boost::container;
@@ -206,43 +207,8 @@ void test_resource()
 
 #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
-struct throwing_copy
-{
-   throwing_copy() {}
-   throwing_copy(const throwing_copy &) {}
-   throwing_copy(throwing_copy &&) noexcept {}
-};
-
-//The constructors with an allocator and the constructors without it have different noexcept,
-//to check that the selected constructor is used.
-struct uses_suffix
-{
-   typedef polymorphic_allocator<char> allocator_type;
-   uses_suffix() {}
-   explicit uses_suffix(const allocator_type &) noexcept {}
-   uses_suffix(uses_suffix &&) noexcept {}
-   uses_suffix(uses_suffix &&, const allocator_type &) {}
-   uses_suffix(int, int) {}
-   uses_suffix(int, int, const allocator_type &) noexcept {}
-};
-
-struct uses_prefix
-{
-   typedef polymorphic_allocator<char> allocator_type;
-   uses_prefix() {}
-   uses_prefix(allocator_arg_t, const allocator_type &) noexcept {}
-   uses_prefix(uses_prefix &&) noexcept {}
-   uses_prefix(allocator_arg_t, const allocator_type &, uses_prefix &&) {}
-   uses_prefix(int) {}
-   uses_prefix(allocator_arg_t, const allocator_type &, int) noexcept {}
-};
-
-struct throwing_default
-{
-   throwing_default() {}
-   throwing_default(int, int) noexcept {}
-   throwing_default(int, int, int) {}
-};
+typedef uses_allocator_suffix< polymorphic_allocator<char> > uses_suffix;
+typedef uses_allocator_prefix< polymorphic_allocator<char> > uses_prefix;
 
 template<class T, class ...Args>
 struct is_nothrow_construct
