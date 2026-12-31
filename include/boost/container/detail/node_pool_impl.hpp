@@ -345,7 +345,7 @@ class private_node_pool_impl
       const size_type nodes_per_block  = packer.high1_unpacked();
 
       //Preallocate all needed blocks to fulfill the request
-      const size_type cur_nodes = m_freelist.size();
+      const size_type cur_nodes = size_type(m_freelist.size());
       if(cur_nodes < n){
          this->priv_alloc_block(((n - cur_nodes) - 1)/nodes_per_block + 1);
       }
@@ -565,7 +565,7 @@ class private_node_pool_impl
          //We allocate a new NodeBlock and put it as first
          //element in the free Node list
          char *pNode = reinterpret_cast<char*>
-            (this->segment_manager_allocate_aligned(blocksize + sizeof(list_node_t), mem_alignment));
+            (this->segment_manager_allocate_aligned(size_type(blocksize + sizeof(list_node_t)), mem_alignment));
          char *const pBlock = pNode;
          m_blocklist.push_front(get_block_hook(pBlock, blocksize));
 

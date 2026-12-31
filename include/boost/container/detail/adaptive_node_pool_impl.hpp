@@ -463,10 +463,10 @@ class private_adaptive_node_pool_impl_common
    typedef private_adaptive_node_pool_impl_common                    this_type;
 
    static size_type get_hdr_size(size_type real_node_align)
-   {  return ((sizeof(block_info_t)-1)/real_node_align+1)*real_node_align;  }
+   {  return size_type(((sizeof(block_info_t)-1)/real_node_align+1)*real_node_align);  }
 
    static size_type get_hdr_off_size(size_type real_node_align)
-   {  return ((sizeof(hdr_offset_holder)-1)/real_node_align+1)*real_node_align;  }
+   {  return size_type(((sizeof(hdr_offset_holder)-1)/real_node_align+1)*real_node_align);  }
 
    template<size_type RealNodeAlign>
    struct get_hdr_size_ct
@@ -1002,7 +1002,7 @@ class private_adaptive_node_pool_impl_common
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment, AlignOnlyFalse) const
    {
       hdr_offset_holder *const hdr_off_holder =
-         reinterpret_cast<hdr_offset_holder*>((std::size_t)node & size_type(~(real_block_alignment - 1)));
+         reinterpret_cast<hdr_offset_holder*>((std::size_t)node & ~(std::size_t(real_block_alignment) - 1u));
       BOOST_ASSERT(0 == ((std::size_t)hdr_off_holder & (real_block_alignment - 1)));
       BOOST_ASSERT(0 == (hdr_off_holder->hdr_offset & (real_block_alignment - 1)));
       block_info_t *const block = move_detail::force_ptr<block_info_t *>
@@ -1013,7 +1013,7 @@ class private_adaptive_node_pool_impl_common
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment, AlignOnlyTrue) const
    {
-      return (block_info_t *)((std::size_t)node & std::size_t(~(real_block_alignment - 1)));
+      return (block_info_t *)((std::size_t)node & ~(std::size_t(real_block_alignment) - 1u));
    }
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment) const
@@ -1403,9 +1403,9 @@ class private_adaptive_node_pool_impl_rt
          this->data_t::set_real_num_node((this->get_real_block_alignment() - PayloadPerAllocation - hdr_size)/this->get_real_node_size());
       }
       else{
-         size_type real_block_alignment = 0;
-         size_type num_subblocks = 0;
-         size_type real_num_node = 0;
+         std::size_t real_block_alignment = 0;
+         std::size_t num_subblocks = 0;
+         std::size_t real_num_node = 0;
          const size_type hdr_off_size = get_hdr_off_size(node_align);
          size_type initial_alignment = upper_power_of_2(hdr_size + PayloadPerAllocation + this->get_real_node_size());
          if (initial_alignment < node_align)
@@ -1420,9 +1420,9 @@ class private_adaptive_node_pool_impl_rt
                                  , real_block_alignment
                                  , num_subblocks
                                  , real_num_node);
-         this->data_t::set_real_block_alignment(real_block_alignment);
-         this->data_t::set_num_subblocks(num_subblocks);
-         this->data_t::set_real_num_node(real_num_node);
+         this->data_t::set_real_block_alignment(size_type(real_block_alignment));
+         this->data_t::set_num_subblocks(size_type(num_subblocks));
+         this->data_t::set_real_num_node(size_type(real_num_node));
       }
    }
 

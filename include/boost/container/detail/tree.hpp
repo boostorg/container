@@ -863,7 +863,7 @@ class tree
 
    BOOST_CONTAINER_NODISCARD inline
       size_type size() const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return this->icont().size();   }
+   {  return size_type(this->icont().size());   }
 
    BOOST_CONTAINER_NODISCARD inline
       size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW

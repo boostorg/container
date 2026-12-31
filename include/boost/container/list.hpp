@@ -923,7 +923,7 @@ class list
       const insertion_functor func(this->icont(), position.get());
       typename Icont::iterator ret;
       BOOST_CONTAINER_TRY{
-         ret = this->allocate_many_and_construct(first, boost::container::iterator_udistance(first, last), func);
+         ret = this->allocate_many_and_construct(first, size_type(boost::container::iterator_udistance(first, last)), func);
       }
       BOOST_CONTAINER_CATCH(...){
          //No effects: erase the inserted elements (func.result() is the first one)
