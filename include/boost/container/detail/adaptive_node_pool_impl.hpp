@@ -786,6 +786,8 @@ class private_adaptive_node_pool_impl_common
                            , const size_type real_num_node, const size_type num_subblocks, const size_type real_node_align)
    {
       size_type i = 0;
+      //The chain can already have nodes
+      const size_type target_elem_in_chain = chain.size() + n;   (void)target_elem_in_chain;
       BOOST_CONTAINER_TRY{
          this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
          while(i != n){
@@ -794,7 +796,7 @@ class private_adaptive_node_pool_impl_common
                this->priv_append_from_new_blocks
                   (n - i, chain, max_free_blocks, real_block_alignment, real_node_size, real_num_node, num_subblocks, real_node_align, IsAlignOnly());
                BOOST_ASSERT(m_block_container.empty() || (++m_block_container.cbegin() == m_block_container.cend()));
-               BOOST_ASSERT(chain.size() == n);
+               BOOST_ASSERT(chain.size() == target_elem_in_chain);
                break;
             }
             free_nodes_t &free_nodes = m_block_container.begin()->free_nodes;
