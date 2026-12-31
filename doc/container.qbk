@@ -443,17 +443,9 @@ requirements:
 * It is a vector-like sequence container with random-access iterators that meets the standard requirements of an
   allocator-aware container.
 * `size()` and `max_size()` do not throw.
-* If the insertion of one element throws, it has no effects. This requirement is weaker than the guarantees of the
-  standard `vector` and `deque`, because the sequence must only stay valid (its elements can change) if the exception
-  is thrown by:
-  * the construction of the new element, through the allocator.
-  * a copy or move construction (through the allocator), or a copy or move assignment, of `value_type`.
-* So if these operations do not throw, any other exception has no effects. For example, a failed memory
-  allocation or an error of an auxiliary operation of the sequence.
-
-Flat associative containers use the last rule to keep their elements: if the operations of the elements are `noexcept`, the
-container is not emptied after a failed insertion. If the sequence does not meet this rule, the flat container can
-break its invariants.
+* If the insertion of one element throws, unless the exception is thrown by the construction or the assignment of a
+  `value_type`, it must have no effects. For example, an insertion must have no effects if the memory allocation fails.
+  Boost or standard `vector` and `deque` meet this requirement.
 
 [*Differences with the standard `std::flat_map`/`std::flat_set`]. C++23 added `std::flat_map`, `std::flat_set`,
 `std::flat_multimap` and `std::flat_multiset`, based on the same sorted-vector idea. There are, however, several
@@ -3098,7 +3090,8 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
      move of an element throws: a failed insertion clears the container (but there are stronger guarantees if some
      operations of the elements are `noexcept`), and `erase`, `merge`, `reserve`, `shrink_to_fit`,
      `adopt_sequence`, `extract_sequence` and the move constructors clear it if the exception can break them. Before, the
-     container could keep a moved-from element or lose an element. The source of a move construction, a move
+     container could keep a moved-from element or lose an element. This includes the range insertions with a sequence
+     such as `std::vector`, which can move the elements before it copies the new ones. The source of a move construction, a move
      assignment or `extract_sequence` is now always empty.
    * `vector` no longer loses all its elements if the allocator expands the memory backwards and the construction of a new
      element throws. The memory is only expanded backwards if the move construction and the move assignment of the elements
