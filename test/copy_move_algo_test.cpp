@@ -21,17 +21,12 @@
 #include "lightweight_test.hpp"
 #include <boost/container/detail/copy_move_algo.hpp>
 #include <boost/container/detail/advanced_insert_int.hpp>
-#include <boost/container/detail/algorithm.hpp>
-#include <boost/container/detail/placement_new.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/new_allocator.hpp>
-#include <boost/move/unique_ptr.hpp>
-#include <boost/move/make_unique.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/move/iterator.hpp>
 #include <cstddef>
 #include <iterator>
-#include <vector>
 #include "movable_int.hpp"
 
 using namespace boost::container;
