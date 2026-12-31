@@ -22,13 +22,10 @@
 #endif
 #include <iostream>
 #include <algorithm>
-#include <limits>
 #include <memory>
 #include <boost/container/list.hpp>
 #include <boost/container/allocator.hpp>
 #include <boost/container/vector.hpp>
-#include <boost/type_traits/is_default_constructible.hpp>
-#include <boost/type_traits/is_nothrow_move_constructible.hpp>
 #include "dummy_test_allocator.hpp"
 #include "propagate_allocator_test.hpp"
 #include "allocator_test.hpp"
@@ -1313,38 +1310,6 @@ template <class Devector> void test_empty()
   BOOST_TEST(! c.empty());
 }
 
-//template <typename ST>
-//using gp_devector = devector<unsigned, different_growth_policy>;
-
-void test_max_size()
-{
-   #if 0
-   gp_devector<unsigned char> a;
-   BOOST_TEST(a.max_size() == (std::numeric_limits<unsigned char>::max)());
-
-   gp_devector<unsigned short> b;
-   BOOST_TEST(b.max_size() == (std::numeric_limits<unsigned short>::max)());
-
-   gp_devector<unsigned int> c;
-   BOOST_TEST(c.max_size() >= b.max_size());
-
-   gp_devector<std::size_t> d;
-   BOOST_TEST(d.max_size() >= c.max_size());
-   #endif
-}
-
-void test_exceeding_max_size()
-{
-   #if 0
-   #ifndef BOOST_NO_EXCEPTIONS
-   using Devector = gp_devector<unsigned char>;
-
-   Devector a((std::numeric_limits<typename Devector::size_type>::max)());
-   BOOST_TEST_THROWS(a.emplace_back(404), std::length_error);
-   #endif   //#ifndef BOOST_NO_EXCEPTIONS
-   #endif
-}
-
 template <class Devector> void test_size()
 {
   typedef typename Devector::value_type T;
@@ -1419,19 +1384,6 @@ template <class Devector> void test_resize_front()
       const int expected [] = {0, 0, 0, 1, 2, 3, 4, 5};
       test_equal_range(b, expected);
    }
-   #if 0
-   // size < required, move would throw
-   BOOST_IF_CONSTEXPR(! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
-   {
-      Devector c; get_range<Devector>(5, c);
-
-      test_elem_throw::on_move_after(3);
-      c.resize_front(8); // shouldn't use the throwing move
-      test_elem_throw::do_not_throw();
-
-      test_equal_range(c, {0, 0, 0, 1, 2, 3, 4, 5});
-   }
-   #endif
 
    test_resize_front_throwing<Devector>
       (dtl::bool_<! boost::move_detail::is_nothrow_default_constructible<T>::value>());
@@ -1598,19 +1550,6 @@ template <class Devector> void test_resize_back()
       const int expected [] = {1, 2, 3, 4, 5, 0, 0, 0};
       test_equal_range(b, expected);
    }
-   #if 0
-   // size < required, move would throw
-   BOOST_IF_CONSTEXPR(! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
-   {
-      Devector c; get_range<Devector>(5, c);
-
-      test_elem_throw::on_move_after(3);
-      c.resize_back(8); // shouldn't use the throwing move
-      test_elem_throw::do_not_throw();
-
-      test_equal_range(c, {1, 2, 3, 4, 5, 0, 0, 0});
-   }
-   #endif
 
    test_resize_back_throwing<Devector>
       (dtl::bool_<! boost::move_detail::is_nothrow_default_constructible<T>::value>());
@@ -2117,7 +2056,7 @@ template <class Devector> void test_push_front_rvalue()
     test_equal_range(a, expected);
   }
 
-  //test_push_front_rvalue_throwing<Devector>(dtl::bool_<! boost::is_nothrow_move_constructible<T>::value>());
+  //test_push_front_rvalue_throwing<Devector>(dtl::bool_<! dtl::is_nothrow_move_constructible<T>::value>());
 }
 
 template <class Devector> void test_pop_front()
@@ -2286,7 +2225,7 @@ template <class Devector> void test_push_back_rvalue()
     test_equal_range(a, expected);
   }
 
-  //test_push_back_rvalue_throwing<Devector>(dtl::bool_<! boost::is_nothrow_move_constructible<T>::value>());
+  //test_push_back_rvalue_throwing<Devector>(dtl::bool_<! dtl::is_nothrow_move_constructible<T>::value>());
 }
 
 template <class Devector> void test_pop_back()
@@ -3910,7 +3849,7 @@ void test_devector_copy_constructible(dtl::true_)
 template <class Devector>
 void test_devector()
 {
-   test_devector_default_constructible<Devector>(dtl::bool_<boost::is_default_constructible<typename Devector::value_type>::value>());
+   test_devector_default_constructible<Devector>(dtl::bool_<!dtl::is_same<typename Devector::value_type, no_default_ctor>::value>());
    test_devector_copy_constructible<Devector>(dtl::bool_<boost::move_detail::is_copy_constructible<typename Devector::value_type>::value>());
 
    test_constructor_default<Devector>();
@@ -4009,8 +3948,6 @@ struct GetAllocatorCont
 void test_all()
 {
    test_recursive_devector();
-   test_max_size();
-   //test_exceeding_max_size();
    //shrink_to_fit();
    test_data();
    test_il_assignment< devector<int> >();
