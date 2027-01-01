@@ -1311,7 +1311,8 @@ class stable_vector
    //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void shrink_to_fit()
    {
-      if(this->capacity()){
+      //The index can have memory when capacity() is zero, if the allocation of the first node threw
+      if(this->index.capacity()){
          //First empty allocated node pool
          this->priv_clear_pool();
          //If empty completely destroy the index, let's recover default-constructed state
