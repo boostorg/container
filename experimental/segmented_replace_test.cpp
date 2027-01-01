@@ -221,6 +221,41 @@ void test_replace_comparison_count()
    }
 }
 
+//old_val is an element of the range. Scalar values are copied to a local before
+//the loop: the replacement of that element does not change the value to find.
+void test_replace_value_in_range()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {1, 2, 3};
+   int a2[] = {1, 5, 1, 7};
+   int a3[] = {8, 1};
+   sv.add_segment_range(a1, a1 + 3);
+   sv.add_segment_range(a2, a2 + 4);
+   sv.add_segment_range(a3, a3 + 2);
+
+   segmented_replace(sv.begin(), sv.end(), *sv.begin(), 9);
+   test_detail::seg_vector<int>::iterator it = sv.begin();
+   BOOST_TEST_EQ(*it, 9); ++it;
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 3); ++it;
+   BOOST_TEST_EQ(*it, 9); ++it;
+   BOOST_TEST_EQ(*it, 5); ++it;
+   BOOST_TEST_EQ(*it, 9); ++it;
+   BOOST_TEST_EQ(*it, 7); ++it;
+   BOOST_TEST_EQ(*it, 8); ++it;
+   BOOST_TEST_EQ(*it, 9); ++it;
+   BOOST_TEST(it == sv.end());
+
+   boost::container::vector<int> v;
+   v.push_back(3); v.push_back(1); v.push_back(3); v.push_back(2); v.push_back(3);
+   segmented_replace(v.begin(), v.end(), v[0], 0);
+   BOOST_TEST_EQ(v[0], 0);
+   BOOST_TEST_EQ(v[1], 1);
+   BOOST_TEST_EQ(v[2], 0);
+   BOOST_TEST_EQ(v[3], 2);
+   BOOST_TEST_EQ(v[4], 0);
+}
+
 int main()
 {
    test_replace_shape_matrix();
@@ -232,5 +267,6 @@ int main()
    test_replace_seg2();
    test_replace_single_segment_sentinel();
    test_replace_comparison_count();
+   test_replace_value_in_range();
    return boost::report_errors();
 }

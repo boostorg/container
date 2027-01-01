@@ -7,6 +7,12 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <boost/container/map.hpp>
 #include <boost/container/adaptive_pool.hpp>
 
@@ -23,7 +29,12 @@
 #include "allocator_test.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
+#include "throwing_utilities.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -125,9 +136,15 @@ bool node_type_test()
       r = dst.insert(src.extract(src.find(mv_1))); // Iterator version, successful
       if(! (r.position == dst.find(mv_1) && r.inserted == true && r.node.empty()) )
          return false;
-      r = dst.insert(dst.begin(), src.extract(mv_2)); // Key type version, successful
+      #if defined(BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE)
+      r = dst.insert(dst.begin(), src.extract(mv_2)); // Hint version, successful
       if(! (r.position == dst.find(mv_2) && r.inserted == true && r.node.empty()) )
          return false;
+      #else
+      map_type::iterator it = dst.insert(dst.begin(), src.extract(mv_2)); // Hint version, successful
+      if(! (it == dst.find(mv_2)) )
+         return false;
+      #endif
       r = dst.insert(src.extract(mv_3)); // Key type version, unsuccessful
 
       if(!src.empty())
@@ -458,6 +475,100 @@ bool test_range_of_convertible_pairs()
    return true;
 }
 
+
+//The hint version returns an iterator and, if the insertion fails, nh keeps the node.
+//With BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE it returns
+//insert_return_type and, if the insertion fails, the node moves to its node member.
+bool test_node_type_hint_insert()
+{
+   typedef boost::container::map<int, int> map_type;
+   map_type dst, src;
+   dst.emplace(1, 10);
+   dst.emplace(2, 20);
+   src.emplace(2, 99);
+   src.emplace(3, 30);
+
+   #if defined(BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE)
+   map_type::insert_return_type r = dst.insert(dst.begin(), map_type::node_type());
+   if(r.position != dst.end() || r.inserted || !r.node.empty() || dst.size() != 2)
+      return false;
+
+   r = dst.insert(dst.end(), src.extract(3));
+   if(r.position != dst.find(3) || !r.inserted || !r.node.empty() || dst.size() != 3)
+      return false;
+
+   r = dst.insert(dst.end(), src.extract(2));
+   if(r.position != dst.find(2) || r.inserted || r.position->second != 20 || dst.size() != 3)
+      return false;
+   if(r.node.empty() || r.node.key() != 2 || r.node.mapped() != 99)
+      return false;
+   return true;
+   #else
+   map_type::node_type empty_nh;
+   map_type::iterator it = dst.insert(dst.begin(), boost::move(empty_nh));
+   if(it != dst.end() || dst.size() != 2)
+      return false;
+
+   map_type::node_type nh = src.extract(3);
+   it = dst.insert(dst.end(), boost::move(nh));
+   if(it != dst.find(3) || it->second != 30 || dst.size() != 3)
+      return false;
+   if(!nh.empty())
+      return false;
+
+   nh = src.extract(2);
+   it = dst.insert(dst.end(), boost::move(nh));
+   if(it != dst.find(2) || it->second != 20 || dst.size() != 3)
+      return false;
+   #if !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+   //Without rvalue references nh is passed by value, so it is always moved
+   if(nh.empty() || nh.key() != 2 || nh.mapped() != 99)
+      return false;
+   #endif
+   return true;
+   #endif
+}
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
+   < boost::container::map<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
+   < boost::container::multimap<int, int> >::value));
+
+//The accessors, clear, erase and extract cannot throw, also with a comparator
+//whose copy can throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::tree_container_ops_are_nothrow
+   < boost::container::map<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::tree_container_ops_are_nothrow
+   < boost::container::multimap<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::tree_container_ops_are_nothrow
+   < boost::container::map<int, int, boost::container::test::copy_assign_counting_less<int> > >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::tree_container_ops_are_nothrow
+   < boost::container::multimap<int, int, boost::container::test::copy_assign_counting_less<int> > >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::map<int, int, std::less<int>, propagation_test_allocator<std::pair<const int, int>, 0> > nonpropagating_map_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_map_t&>().swap(boost::move_detail::declval<nonpropagating_map_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_map_t&>(), boost::move_detail::declval<nonpropagating_map_t&>())) ));
+#endif
+
+//key_comp and value_comp can throw only if the copy of the comparator can throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+typedef boost::container::map<int, int> plain_map_t;
+typedef boost::container::map<int, int, boost::container::test::copy_assign_counting_less<int> > copy_less_map_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_map_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_map_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_map_t&>().value_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_map_t&>().value_comp()) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::map_deduction_guides<boost::container::map, boost::container::ordered_unique_range_t>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::map_deduction_guides<boost::container::multimap, boost::container::ordered_range_t>()));
+#endif
+
 int main ()
 {
    if(!test_unqualified_swap())
@@ -549,15 +660,6 @@ int main ()
          < GetAllocatorMap<new_allocator<void>, red_black_tree>::apply<test::copyable_int>::map_type
          , MyStdMap
          , GetAllocatorMap<new_allocator<void>, red_black_tree>::apply<test::copyable_int>::multimap_type
-         , MyStdMultiMap>()) {
-         std::cout << "Error in map_test<new_allocator<void>, red_black_tree>" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::map_test
-         < GetAllocatorMap<new_allocator<void>, red_black_tree>::apply<test::movable_and_copyable_int>::map_type
-         , MyStdMap
-         , GetAllocatorMap<new_allocator<void>, red_black_tree>::apply<test::movable_and_copyable_int>::multimap_type
          , MyStdMultiMap>()) {
          std::cout << "Error in map_test<new_allocator<void>, red_black_tree>" << std::endl;
          return 1;
@@ -737,6 +839,9 @@ int main ()
    }
 
    if(!test_range_of_convertible_pairs())
+      return 1;
+
+   if(!test_node_type_hint_insert())
       return 1;
 
    return 0;

@@ -22,6 +22,7 @@
 #endif
 
 #include <boost/intrusive/detail/iterator.hpp>
+#include <boost/move/detail/iterator_utils.hpp>
 #include <boost/move/utility_core.hpp>
 #include <boost/container/detail/mpl.hpp>
 
@@ -33,16 +34,25 @@ using ::boost::intrusive::iter_difference;
 using ::boost::intrusive::iter_category;
 using ::boost::intrusive::iter_value;
 using ::boost::intrusive::iter_size;
-using ::boost::intrusive::iterator_distance;
-using ::boost::intrusive::iterator_udistance;
-using ::boost::intrusive::iterator_advance;
-using ::boost::intrusive::iterator_uadvance;
-using ::boost::intrusive::make_iterator_advance;
-using ::boost::intrusive::make_iterator_uadvance;
+using ::boost::movelib::iterator_distance;
+using ::boost::movelib::iterator_udistance;
+using ::boost::movelib::iterator_advance;
+using ::boost::movelib::iterator_uadvance;
+using ::boost::movelib::make_iterator_advance;
+using ::boost::movelib::make_iterator_uadvance;
 using ::boost::intrusive::iterator;
-using ::boost::intrusive::iterator_enable_if_tag;
-using ::boost::intrusive::iterator_disable_if_tag;
 using ::boost::intrusive::iterator_arrow_result;
+
+//Traversal traits (see boost::movelib::is_input_or_better_iterator)
+using ::boost::movelib::is_input_or_better_iterator;
+using ::boost::movelib::is_input_iterator;
+using ::boost::movelib::is_forward_or_better_iterator;
+using ::boost::movelib::is_forward_iterator;
+using ::boost::movelib::is_bidirectional_or_better_iterator;
+using ::boost::movelib::is_bidirectional_iterator;
+using ::boost::movelib::is_random_access_or_better_iterator;
+using ::boost::movelib::is_random_access_iterator;
+using ::boost::movelib::is_contiguous_iterator;
 
 template <class Container>
 class back_emplacer

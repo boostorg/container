@@ -31,10 +31,13 @@
 #include "default_init_test.hpp"
 #include "comparison_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include <boost/utility/string_view.hpp>
 #include "lightweight_test.hpp"
 #include "unqualified_swap_test.hpp"
 #include "shared_input_iterator.hpp"
+#include "deduction_guides_test.hpp"
 #include <boost/core/lightweight_test_trait.hpp>
 #if BOOST_CXX_VERSION >= 201103L
 #include <boost/functional/hash.hpp>
@@ -2781,6 +2784,132 @@ void test_ctad_with_allocator()
    #endif
 }
 
+//The search functions, compare and the relational operators cannot throw, also
+//the overloads that take a std or boost string view
+template<class S, class SV>
+void test_string_search_noexcept()
+{
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   typedef typename S::value_type CharT;
+   const S s;
+   const CharT *const p = s.c_str();
+   const CharT c = CharT();
+   const SV sv;
+
+   //find family
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find(c))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.rfind(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.rfind(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.rfind(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.rfind(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.rfind(c))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_of(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_of(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_of(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_of(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_of(c))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_of(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_of(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_of(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_of(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_of(c))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_not_of(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_not_of(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_not_of(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_not_of(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_first_not_of(c))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_not_of(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_not_of(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_not_of(p, 0u, 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_not_of(p))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.find_last_not_of(c))));
+
+   //compare
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.compare(s))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.compare(sv))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s.compare(p))));
+
+   //Relational operators
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s == s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s == p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p == s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s == sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv == s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s != s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s != p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p != s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s != sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv != s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s < s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s < p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p < s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s < sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv < s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s > s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s > p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p > s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s > sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv > s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s <= s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s <= p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p <= s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s <= sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv <= s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s >= s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s >= p)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(p >= s)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(s >= sv)));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(sv >= s)));
+
+   (void)s; (void)p; (void)c; (void)sv;
+   #endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+}
+
+void test_string_search_noexcept_all()
+{
+   test_string_search_noexcept<boost::container::string,  boost::string_view>();
+   test_string_search_noexcept<boost::container::wstring, boost::wstring_view>();
+   #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
+   test_string_search_noexcept<boost::container::string,  std::string_view>();
+   test_string_search_noexcept<boost::container::wstring, std::wstring_view>();
+   #endif
+}
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::string >::value));
+
+//The operations that do not allocate memory or move elements cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::string >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::string >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::basic_string
+   < char, std::char_traits<char>
+   , boost::container::test::propagation_test_allocator<char, false, false, false, false, true> > nonpropagating_string_t;
+BOOST_CONTAINER_STATIC_ASSERT(( !boost::container::allocator_traits<nonpropagating_string_t::allocator_type>::propagate_on_container_swap::value ));
+BOOST_CONTAINER_STATIC_ASSERT(( !boost::container::allocator_traits<nonpropagating_string_t::allocator_type>::is_always_equal::value ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_string_t&>().swap(boost::move_detail::declval<nonpropagating_string_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_string_t&>(), boost::move_detail::declval<nonpropagating_string_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::basic_string((const wchar_t*)0, (const wchar_t*)0))
+   , boost::container::basic_string<wchar_t> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::basic_string((const wchar_t*)0, (const wchar_t*)0, std::allocator<wchar_t>()))
+   , boost::container::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > >::value));
+#endif
+
 int main()
 {
    if(!test_unqualified_swap())
@@ -2891,6 +3020,8 @@ int main()
    test_string_view_constructor_allocator();
 
    test_ctad_with_allocator();
+
+   test_string_search_noexcept_all();
 
 return boost::report_errors();
 }

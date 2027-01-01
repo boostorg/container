@@ -252,6 +252,34 @@ void test_replace_if_predicate_count()
    }
 }
 
+//new_val is an element of the range
+void test_replace_if_value_in_range()
+{
+   test_detail::seg_vector<int> sv;
+   int a1[] = {-1, 2, -3};
+   int a2[] = {4, -5};
+   sv.add_segment_range(a1, a1 + 3);
+   sv.add_segment_range(a2, a2 + 2);
+
+   test_detail::seg_vector<int>::iterator it = sv.begin();
+   ++it;
+   segmented_replace_if(sv.begin(), sv.end(), is_negative(), *it);
+   it = sv.begin();
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST_EQ(*it, 4); ++it;
+   BOOST_TEST_EQ(*it, 2); ++it;
+   BOOST_TEST(it == sv.end());
+
+   boost::container::vector<int> v;
+   v.push_back(-1); v.push_back(-2); v.push_back(6);
+   segmented_replace_if(v.begin(), v.end(), is_negative(), v[2]);
+   BOOST_TEST_EQ(v[0], 6);
+   BOOST_TEST_EQ(v[1], 6);
+   BOOST_TEST_EQ(v[2], 6);
+}
+
 int main()
 {
    test_replace_if_shape_matrix();
@@ -263,5 +291,6 @@ int main()
    test_replace_if_seg2();
    test_replace_if_single_segment_sentinel();
    test_replace_if_predicate_count();
+   test_replace_if_value_in_range();
    return boost::report_errors();
 }

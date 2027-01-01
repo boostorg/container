@@ -476,6 +476,25 @@ class small_vector_base
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
+   //! <b>Effects</b>: If the in-place storage is in use, there is no effect. Otherwise, if size()
+   //!   is less than capacity(), the elements are moved to a new dynamically allocated buffer of
+   //!   size() elements. If the container is empty, the dynamic storage is deallocated.
+   //!
+   //! <b>Note</b>: small_vector_base does not know the capacity of the in-place storage, so,
+   //!   unlike small_vector::shrink_to_fit, it never moves the elements back to the in-place
+   //!   storage. After the dynamic storage of an empty container is deallocated, the in-place
+   //!   storage is not used again. If the elements are moved, all iterators, references and
+   //!   pointers to elements are invalidated.
+   //!
+   //! <b>Throws</b>: If memory allocation throws or T's copy/move constructor throws.
+   //!
+   //! <b>Complexity</b>: Linear to size().
+   inline void shrink_to_fit()
+   {
+      if (!this->is_small())
+         this->base_type::shrink_to_fit();
+   }
+
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
    public:
    typedef T                                                                           value_type;
@@ -498,6 +517,7 @@ class small_vector_base
    //! `small_vector_base` publicly derives from `boost::container::vector`, so all of its
    //! member functions are available. They are listed here for convenience.
    //! @{
+
    //! @copydoc ::boost::container::vector::assign(InIt, InIt)
    template <class InIt>
    void assign(InIt first, InIt last
@@ -507,7 +527,7 @@ class small_vector_base
          BOOST_MOVE_I dtl::is_convertible<InIt BOOST_MOVE_I size_type>
          BOOST_MOVE_I dtl::and_
             < dtl::is_different<alloc_version BOOST_MOVE_I version_0>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InIt>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InIt>
             >
          >::type * = 0)
       );
@@ -525,7 +545,7 @@ class small_vector_base
          < void
          BOOST_MOVE_I dtl::is_same<alloc_version BOOST_MOVE_I version_0>
          BOOST_MOVE_I dtl::is_convertible<FwdIt BOOST_MOVE_I size_type>
-         BOOST_MOVE_I dtl::is_input_iterator<FwdIt>
+         BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0)
       );
 
@@ -602,9 +622,6 @@ class small_vector_base
 
    //! @copydoc ::boost::container::vector::reserve(size_type)
    inline void reserve(size_type new_cap);
-
-   //! @copydoc ::boost::container::vector::shrink_to_fit()
-   inline void shrink_to_fit();
 
    //! @copydoc ::boost::container::vector::front()
    BOOST_CONTAINER_NODISCARD inline reference front() BOOST_NOEXCEPT_OR_NOTHROW;
@@ -776,9 +793,9 @@ inline typename small_vector_allocator<T, VoidAlloc, Options>::const_pointer
 {
    const vector_type& v = *static_cast<const vector_type*>(static_cast<const void *>(this));
    BOOST_ASSERT((std::size_t(this) % dtl::alignment_of< small_vector_storage_offset<T, allocator_type, Options> >::value) == 0);
-   const char *addr = reinterpret_cast<const char*>(&v);
+   const char *const addr = reinterpret_cast<const char*>(&v);
    typedef typename boost::intrusive::pointer_traits<pointer>::template rebind_pointer<const char>::type const_char_pointer;
-   const_void_pointer vptr = boost::intrusive::pointer_traits<const_char_pointer>::pointer_to(*addr)
+   const const_void_pointer vptr = boost::intrusive::pointer_traits<const_char_pointer>::pointer_to(*addr)
       + get_small_vector_storage_offset<T, allocator_type, Options>();
    return boost::intrusive::pointer_traits<const_pointer>::static_cast_from(vptr);
 }
@@ -789,9 +806,9 @@ inline typename small_vector_allocator<T, VoidAlloc, Options>::pointer
 {
    vector_type& v = *static_cast<vector_type*>(static_cast<void*>(this));
    BOOST_ASSERT((std::size_t(this) % dtl::alignment_of< small_vector_storage_offset<T, allocator_type, Options> >::value) == 0);
-   char* addr = reinterpret_cast<char*>(&v);
+   char* const addr = reinterpret_cast<char*>(&v);
    typedef typename boost::intrusive::pointer_traits<pointer>::template rebind_pointer<char>::type char_pointer;
-   void_pointer vptr = boost::intrusive::pointer_traits<char_pointer>::pointer_to(*addr)
+   const void_pointer vptr = boost::intrusive::pointer_traits<char_pointer>::pointer_to(*addr)
                      + get_small_vector_storage_offset<T, allocator_type, Options>();
    return boost::intrusive::pointer_traits<pointer>::static_cast_from(vptr);
 }
@@ -811,8 +828,15 @@ inline typename small_vector_allocator<T, VoidAlloc, Options>::pointer
 //!
 //! All `boost::container::vector` member functions are inherited. See `vector` documentation for details.
 //!
-//! Any change to the capacity of the vector, including decreasing its size such as with the shrink_to_fit method, will
-//! cause the vector to permanently switch to dynamically allocated storage.
+//! When the size grows past the capacity of the in-place storage, the elements are moved to dynamically allocated
+//! storage, and they stay there when the size decreases. small_vector::shrink_to_fit can move the elements
+//! back to the in-place storage (see its documentation). Each move between the in-place storage and dynamically
+//! allocated storage invalidates all iterators, references and pointers to elements.
+//!
+//! swap(), the move constructor and move assignment transfer the elements, and the iterators, references
+//! and pointers to them, only if the elements are in dynamically allocated storage and that storage is
+//! transferred. Otherwise the elements are moved one by one, and the iterators, references and pointers
+//! to them are invalidated.
 //!
 //! \tparam T The type of object that is stored in the small_vector
 //! \tparam N The number of preallocated elements stored inside small_vector. It shall be less than Allocator::max_size();
@@ -876,7 +900,7 @@ class small_vector
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   inline explicit small_vector(const allocator_type &a)
+   inline explicit small_vector(const allocator_type &a) BOOST_NOEXCEPT_OR_NOTHROW
       : base_type(initial_capacity_t(), internal_capacity(), a)
    {}
 
@@ -1114,9 +1138,14 @@ class small_vector
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
-   //! <b>Effects</b>: Tries to reduce capacity() to the current size(). Once the capacity
-   //!   changes, the container permanently switches to dynamically allocated storage even if
-   //!   the resulting size would fit in the internal buffer.
+   //! <b>Effects</b>: Tries to reduce capacity() to the current size(). If dynamically allocated
+   //!   storage is in use and size() is not greater than the capacity of the in-place storage,
+   //!   the elements are moved to the in-place storage and the dynamic storage is deallocated.
+   //!   Otherwise, if size() is less than capacity(), the elements are moved to a new dynamically
+   //!   allocated buffer of size() elements. If the in-place storage is in use, there is no effect.
+   //!
+   //! <b>Note</b>: If the elements are moved, all iterators, references and pointers to elements
+   //!   are invalidated.
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy/move constructor throws.
    //!
@@ -1131,6 +1160,7 @@ class small_vector
    //! `boost::container::vector`), so all of its member functions are available. They are
    //! listed here for convenience.
    //! @{
+
    //! @copydoc ::boost::container::vector::assign(InIt, InIt)
    template <class InIt>
    void assign(InIt first, InIt last
@@ -1140,7 +1170,7 @@ class small_vector
          BOOST_MOVE_I dtl::is_convertible<InIt BOOST_MOVE_I size_type>
          BOOST_MOVE_I dtl::and_
             < dtl::is_different<alloc_version BOOST_MOVE_I version_0>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InIt>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InIt>
             >
          >::type * = 0)
       );
@@ -1158,7 +1188,7 @@ class small_vector
          < void
          BOOST_MOVE_I dtl::is_same<alloc_version BOOST_MOVE_I version_0>
          BOOST_MOVE_I dtl::is_convertible<FwdIt BOOST_MOVE_I size_type>
-         BOOST_MOVE_I dtl::is_input_iterator<FwdIt>
+         BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
          >::type * = 0)
       );
 
@@ -1359,9 +1389,7 @@ class small_vector
 template <class T, std::size_t N, class A, class O, class U>
 inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, O>& c, const U& v)
 {
-   typename small_vector<T, N, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1370,30 +1398,10 @@ inline typename small_vector<T, N, A, O>::size_type erase(small_vector<T, N, A, 
 template <class T, std::size_t N, class A, class O, class Pred>
 inline typename small_vector<T, N, A, O>::size_type erase_if(small_vector<T, N, A, O>& c, Pred pred)
 {
-   typename small_vector<T, N, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }}
-
-#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
-/*
-namespace boost {
-
-//!has_trivial_destructor_after_move<> == true_type
-//!specialization for optimizations
-template <class T, class Allocator>
-struct has_trivial_destructor_after_move<boost::container::vector<T, Allocator> >
-{
-   typedef typename boost::container::allocator_traits<Allocator>::pointer pointer;
-   BOOST_STATIC_CONSTEXPR bool value = ::boost::has_trivial_destructor_after_move<Allocator>::value &&
-                             ::boost::has_trivial_destructor_after_move<pointer>::value;
-};
-
-}
-*/
-#endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
 #include <boost/container/detail/config_end.hpp>
 

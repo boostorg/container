@@ -28,31 +28,16 @@
 namespace boost {
 namespace container {
 
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
-OutIter segmented_set_union
-   (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result, Comp comp);
-
-template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
-OutIter segmented_set_union
-   (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result);
-
 namespace detail_algo {
 
-//////////////////////////////////////////////////////////////////////////////
-// set_union_dst_bounded: leaf kernel that unions [first1, last1) and
-// [first2, last2) into [dst_first, dst_last), stopping when source 1,
-// source 2, or destination is exhausted.  When dst_last is
-// unreachable_sentinel_t the destination-full check is optimised away.
-// No residue draining is performed; the caller handles that.
-//////////////////////////////////////////////////////////////////////////////
-
+//Loop of the non-segmented destination. The random-access overload also
+//calls it for the elements that remain after the blocks.
 template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
-          class Comp, class DstTag, class SrcCat>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!DstTag::value, segquartet<Iter1, Iter2, DstIter, bool> >::type
-set_union_dst_bounded
+          class Comp>
+BOOST_CONTAINER_FORCEINLINE segquartet<Iter1, Iter2, DstIter, bool>
+set_union_dst_bounded_loop
    (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
-    DstIter dst_first, DstSent dst_last, Comp comp, DstTag, SrcCat)
+    DstIter dst_first, DstSent dst_last, Comp comp)
 {
    bool src_done = true;
    while(first1 != last1 && first2 != last2) {
@@ -91,275 +76,185 @@ set_union_blocks
    return segtrio<RAIter1, RAIter2, DstIter>(first1, first2, dst_first);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-template <class RAIter1, class RAIter2, class DstIter, class DstSent,
-          class Comp, class DstTag>
+//Leaf: three non-segmented ranges
+template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter, class DstSent,
+          class Comp>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
-   < !DstTag::value && seg_is_ra_iterator<RAIter2>::value
-      && seg_is_ra_iterator<DstIter>::value
+typename dtl::enable_if_c
+   < !seg_is_ra_iter_srcs_dst<Iter1, Sent1, Iter2, Sent2, DstIter>::value
+   , segquartet<Iter1, Iter2, DstIter, bool> >::type
+set_union_bounded
+   ( Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2
+   , DstIter d_first, DstSent d_last, Comp comp
+   , non_segmented_iterator_tag, non_segmented_iterator_tag, non_segmented_iterator_tag)
+{
+   return (set_union_dst_bounded_loop)
+      (first1, last1, first2, last2, d_first, d_last, comp);
+}
+
+//Leaf: three random-access ranges. Blocks of elements are written with no end
+//tests, then the loop writes the elements that remain.
+template <class RAIter1, class RAIter2, class DstIter, class DstSent, class Comp>
+BOOST_CONTAINER_FORCEINLINE
+typename dtl::enable_if_c
+   < seg_is_ra_iter_srcs_dst<RAIter1, RAIter1, RAIter2, RAIter2, DstIter>::value
    , segquartet<RAIter1, RAIter2, DstIter, bool> >::type
-set_union_dst_bounded
-   (RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2,
-    DstIter dst_first, DstSent dst_last, Comp comp, DstTag dst_tag,
-    const std::random_access_iterator_tag &)
+set_union_bounded
+   ( RAIter1 first1, RAIter1 last1, RAIter2 first2, RAIter2 last2
+   , DstIter d_first, DstSent d_last, Comp comp
+   , non_segmented_iterator_tag, non_segmented_iterator_tag, non_segmented_iterator_tag)
 {
-   segtrio<RAIter1, RAIter2, DstIter> r = (set_union_blocks<32>)
-      (first1, last1, first2, last2, dst_first, dst_last, comp);
-   return (set_union_dst_bounded)
-      (r.first, last1, r.second, last2, r.third, dst_last, comp, dst_tag, int());
+   const segtrio<RAIter1, RAIter2, DstIter> r = (set_union_blocks<32>)
+      (first1, last1, first2, last2, d_first, d_last, comp);
+   return (set_union_dst_bounded_loop)
+      (r.first, last1, r.second, last2, r.third, d_last, comp);
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
+//Non-segmented input ranges, segmented output: walks the output segments
 template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp, class SrcCat>
-segquartet<Iter1, Iter2, SegDstIter, bool> set_union_dst_bounded
-   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2,
-    SegDstIter dst_first, SegDstIter dst_last, Comp comp,
-    segmented_iterator_tag, SrcCat)
+          class DstSent, class Comp>
+segquartet<Iter1, Iter2, SegDstIter, bool> set_union_bounded
+   ( Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2
+   , SegDstIter d_first, DstSent d_last, Comp comp
+   , non_segmented_iterator_tag, non_segmented_iterator_tag, segmented_iterator_tag)
 {
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-   typedef segquartet<Iter1, Iter2, dst_local_iterator, bool>  local_result_t;
-   typedef segquartet<Iter1, Iter2, SegDstIter, bool>          result_t;
+   typedef segmented_iterator_traits<SegDstIter>  traits_d;
+   typedef typename traits_d::local_iterator      local_iterator_d;
+   typedef typename traits_d::segment_iterator    segment_iterator_d;
+   typedef typename segmented_iterator_traits<local_iterator_d>::is_segmented_iterator is_local_seg_d_t;
+   typedef seg_dst_bound<traits_d, DstSent>       bound_d_t;
+   typedef segquartet<Iter1, Iter2, local_iterator_d, bool>  local_result_t;
+   typedef segquartet<Iter1, Iter2, SegDstIter, bool>        result_t;
 
-   dst_segment_iterator       sfirst = dst_traits::segment(dst_first);
-   const dst_segment_iterator slast  = dst_traits::segment(dst_last);
+   //With nothing to write, the segment of d_first can be singular (e.g. end() of an empty deque)
+   {
+      const bool src_done = first1 == last1 || first2 == last2;
+      if(BOOST_UNLIKELY(src_done || d_first == d_last))
+         return result_t(first1, first2, d_first, src_done);
+   }
 
-   dst_local_iterator db = dst_traits::local(dst_first);
+   segment_iterator_d sfirst = traits_d::segment(d_first);
+   const typename bound_d_t::segment_type slast = bound_d_t::segment(d_last);
+   local_iterator_d lb = traits_d::local(d_first);
 
-   for(;;) {
-      //Partial segments (first and last) share this call site
+   //One loop for both cases, so the leaf is inlined only once
+   while(true) {
       const bool last_seg = sfirst == slast;
-      const dst_local_iterator de = last_seg ? dst_traits::local(dst_last) : dst_traits::end(sfirst);
+      const local_result_t r = (set_union_bounded)
+         ( first1, last1, first2, last2, lb, bound_d_t::local_end(sfirst, last_seg, d_last), comp
+         , non_segmented_iterator_tag(), non_segmented_iterator_tag(), is_local_seg_d_t());
+      first1 = r.first;
+      first2 = r.second;
+      //Stop on source exhaustion (fourth), not on "the segment did not fill":
+      //when the output ends exactly on a segment boundary both hold at once,
+      //and stepping sfirst would walk past the output. compose() handles a
+      //local iterator on the segment end.
+      if(last_seg || BOOST_UNLIKELY(r.fourth))
+         return result_t(first1, first2, traits_d::compose(sfirst, r.third), r.fourth);
+      ++sfirst;
+      lb = traits_d::begin(sfirst);
+   }
+}
+
+//Non-segmented first range, segmented second range: walks the segments of
+//the second range until the first range or the output ends
+template <class Iter1, class Sent1, class SegIter2, class DstIter, class DstSent,
+          class Comp, class SegD>
+segquartet<Iter1, SegIter2, DstIter, bool> set_union_bounded
+   ( Iter1 first1, Sent1 last1, SegIter2 first2, SegIter2 last2
+   , DstIter d_first, DstSent d_last, Comp comp
+   , non_segmented_iterator_tag, segmented_iterator_tag, SegD)
+{
+   typedef segmented_iterator_traits<SegIter2>    traits2;
+   typedef typename traits2::local_iterator       local_iterator2;
+   typedef typename traits2::segment_iterator     segment_iterator2;
+   typedef typename segmented_iterator_traits<local_iterator2>::is_segmented_iterator is_local_seg2_t;
+   typedef segquartet<Iter1, local_iterator2, DstIter, bool>  local_result_t;
+   typedef segquartet<Iter1, SegIter2, DstIter, bool>         result_t;
+
+   //With nothing to read, the segment of first2 can be singular (e.g. end() of an empty deque)
+   if(BOOST_UNLIKELY(first1 == last1 || first2 == last2))
+      return result_t(first1, first2, d_first, true);
+
+   segment_iterator2       sfirst = traits2::segment(first2);
+   const segment_iterator2 slast  = traits2::segment(last2);
+   local_iterator2         lb     = traits2::local(first2);
+
+   //A local range is consumed unless the first range or the output ends
+   while(true) {
+      const bool last_seg = sfirst == slast;
+      const local_iterator2 le = last_seg ? traits2::local(last2) : traits2::end(sfirst);
       {
-         const local_result_t r = (set_union_dst_bounded)
-            ( first1, last1, first2, last2, db
-            , de, comp, dst_is_local_seg_t(), SrcCat());
-         first1 = r.first;
-         first2 = r.second;
-         if(last_seg || BOOST_UNLIKELY(r.fourth))
-            return result_t(first1, first2, dst_traits::compose(sfirst, r.third), r.fourth);
+         const local_result_t r = (set_union_bounded)
+            ( first1, last1, lb, le, d_first, d_last, comp
+            , non_segmented_iterator_tag(), is_local_seg2_t(), SegD());
+         first1  = r.first;
+         d_first = r.third;
+         if(last_seg || !r.fourth || first1 == last1)
+            return result_t(first1, traits2::compose(sfirst, r.second), d_first, r.fourth);
       }
 
-      //Middle segments keep their own call site: begin/end both come from
-      //sfirst, so the leaf can be specialised for full segments
       for(++sfirst; sfirst != slast; ++sfirst) {
-         const local_result_t r = (set_union_dst_bounded)
-            ( first1, last1, first2, last2, dst_traits::begin(sfirst)
-            , dst_traits::end(sfirst), comp, dst_is_local_seg_t(), SrcCat());
-         first1 = r.first;
-         first2 = r.second;
-         if(BOOST_UNLIKELY(r.fourth))
-            return result_t(first1, first2, dst_traits::compose(sfirst, r.third), true);
+         const local_result_t r = (set_union_bounded)
+            ( first1, last1, traits2::begin(sfirst), traits2::end(sfirst), d_first, d_last, comp
+            , non_segmented_iterator_tag(), is_local_seg2_t(), SegD());
+         first1  = r.first;
+         d_first = r.third;
+         if(!r.fourth || first1 == last1)
+            return result_t(first1, traits2::compose(sfirst, r.second), d_first, r.fourth);
       }
 
-      db = dst_traits::begin(sfirst);
+      lb = traits2::begin(sfirst);
    }
 }
 
-//////////////////////////////////////////////////////////////////////////////
-// set_union_until_exhausts: writes the union into result until src1 or src2
-// is exhausted.  No residue draining.
-//
-// Non-segmented destination: single bounded call with unreachable_sentinel.
-// Segmented destination: walk dst segments, calling dst_bounded per segment.
-//////////////////////////////////////////////////////////////////////////////
-
-template <class Iter1, class Sent1, class Iter2, class Sent2, class DstIter,
-          class Comp, class Cat, class Tag>
-BOOST_CONTAINER_FORCEINLINE
-segtrio<Iter1, Iter2, DstIter> set_union_until_exhausts
-   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, DstIter result, Comp comp,
-    const Tag &, const Cat &src1_cat)
+//Segmented first range: each local range is processed with the second range
+//and the output, segmented or not, until the second range or the output ends
+template <class SegIter1, class Iter2, class Sent2, class DstIter, class DstSent,
+          class Comp, class Seg2, class SegD>
+segquartet<SegIter1, Iter2, DstIter, bool> set_union_bounded
+   ( SegIter1 first1, SegIter1 last1, Iter2 first2, Sent2 last2
+   , DstIter d_first, DstSent d_last, Comp comp
+   , segmented_iterator_tag, Seg2, SegD)
 {
-   //An unbounded destination can only stop on source exhaustion, so the leaf's
-   //flag is a constant here and drops out.
-   const segquartet<Iter1, Iter2, DstIter, bool> r = (set_union_dst_bounded)
-      (first1, last1, first2, last2, result, unreachable_sentinel_t(),
-       comp, non_segmented_iterator_tag(), src1_cat);
-   return segtrio<Iter1, Iter2, DstIter>(r.first, r.second, r.third);
-}
-
-template <class Iter1, class Sent1, class Iter2, class Sent2, class SegDstIter,
-          class Comp, class Cat>
-segtrio<Iter1, Iter2, SegDstIter> set_union_until_exhausts
-   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, SegDstIter result, Comp comp,
-    const segmented_iterator_tag &, const Cat &src1_cat)
-{
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-   typedef segquartet<Iter1, Iter2, dst_local_iterator, bool>  bounded_t;
-   typedef segtrio<Iter1, Iter2, SegDstIter>          result_t;
+   typedef segmented_iterator_traits<SegIter1>    traits;
+   typedef typename traits::local_iterator        local_iterator;
+   typedef typename traits::segment_iterator      segment_iterator;
+   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
+   typedef segquartet<local_iterator, Iter2, DstIter, bool>  local_result_t;
+   typedef segquartet<SegIter1, Iter2, DstIter, bool>        result_t;
 
    if(BOOST_UNLIKELY(first1 == last1 || first2 == last2))
-      return result_t(first1, first2, result);
+      return result_t(first1, first2, d_first, true);
 
-   dst_segment_iterator dst_seg   = dst_traits::segment(result);
-   dst_local_iterator   dst_local = dst_traits::local(result);
+   segment_iterator       sfirst = traits::segment(first1);
+   const segment_iterator slast  = traits::segment(last1);
+   local_iterator         lb     = traits::local(first1);
 
-   while(1) {
-      const dst_local_iterator dst_end = dst_traits::end(dst_seg);
-      const bounded_t r = (set_union_dst_bounded)
-         (first1, last1, first2, last2, dst_local, dst_end, comp,
-          dst_is_local_seg_t(), src1_cat);
-      first1    = r.first;
-      first2    = r.second;
-      dst_local = r.third;
-
-      // Stop on source exhaustion, not on "the segment did not fill": when
-      // the output ends exactly on a segment boundary both hold at once, and
-      // stepping dst_seg then walks off the end of the destination.  compose()
-      // normalises a local iterator sitting on the segment end, the same way
-      // segmented_copy_dst_dispatch relies on.  fourth already answers that
-      // question, and gives source exhaustion priority on such a tie.
-      if(BOOST_UNLIKELY(r.fourth)) {
-         return result_t(first1, first2, dst_traits::compose(dst_seg, dst_local));
-      }
-      // dst segment full and both sources still live; advance to the next.
-      ++dst_seg;
-      dst_local = dst_traits::begin(dst_seg);
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// set_union_seg2_dispatch: exploits segmentation of range 2.
-//
-// Non-segmented src2: dispatches on output segmentation (guarded).
-// Segmented src2: walks src2 segments, recurses on local src2.
-//////////////////////////////////////////////////////////////////////////////
-
-template <class Iter1, class Sent1, class Iter2, class Sent2, class OutIter, class Comp, class Cat>
-BOOST_CONTAINER_FORCEINLINE segtrio<Iter1, Iter2, OutIter> set_union_seg2_dispatch
-   (Iter1 first1, Sent1 last1, Iter2 first2, Sent2 last2, OutIter result, Comp comp,
-    non_segmented_iterator_tag, const Cat& src1_cat)
-{
-   typedef segmented_iterator_traits<OutIter>  out_traits;
-   typedef typename out_traits::is_segmented_iterator is_out_seg_t;
-   return (set_union_until_exhausts)
-      (first1, last1, first2, last2, result, comp, is_out_seg_t(), src1_cat);
-}
-
-template <class Iter1, class Sent1, class SegIter2, class OutIter, class Comp, class Cat>
-segtrio<Iter1, SegIter2, OutIter> set_union_seg2_dispatch
-   (Iter1 first1, Sent1 last1, SegIter2 first2, SegIter2 last2, OutIter result, Comp comp,
-    segmented_iterator_tag, const Cat & cat)
-{
-   typedef segmented_iterator_traits<SegIter2>          src2_traits;
-   typedef typename src2_traits::local_iterator         src2_local_iterator;
-   typedef typename src2_traits::segment_iterator       src2_segment_iterator;
-   typedef typename segmented_iterator_traits
-      <src2_local_iterator>::is_segmented_iterator      src2_is_local_seg_t;
-   typedef segtrio<Iter1, src2_local_iterator, OutIter> local_result_t;
-   typedef segtrio<Iter1, SegIter2, OutIter>            result_t;
-
-   if(BOOST_UNLIKELY(first1 == last1 || first2 == last2))
-      return result_t(first1, first2, result);
-
-   src2_segment_iterator       sf2 = src2_traits::segment(first2);
-   const src2_segment_iterator sl2 = src2_traits::segment(last2);
-   src2_local_iterator         lf2 = src2_traits::local(first2);
-
-   for(;;) {
-      //Partial segments (first and last) share this call site
-      const bool last_seg = sf2 == sl2;
-      const src2_local_iterator le2 = last_seg ? src2_traits::local(last2) : src2_traits::end(sf2);
+   //A local range is consumed unless the second range or the output ends
+   while(true) {
+      const bool last_seg = sfirst == slast;
+      const local_iterator le = last_seg ? traits::local(last1) : traits::end(sfirst);
       {
-         const local_result_t r = (set_union_seg2_dispatch)
-            (first1, last1, lf2, le2, result, comp,
-             src2_is_local_seg_t(), cat);
-         first1 = r.first;
-         result = r.third;
-         if (last_seg || BOOST_UNLIKELY(first1 == last1))
-            return result_t(first1, src2_traits::compose(sf2, r.second), result);
+         const local_result_t r = (set_union_bounded)
+            (lb, le, first2, last2, d_first, d_last, comp, is_local_seg_t(), Seg2(), SegD());
+         first2  = r.second;
+         d_first = r.third;
+         if(last_seg || !r.fourth || first2 == last2)
+            return result_t(traits::compose(sfirst, r.first), first2, d_first, r.fourth);
       }
 
-      //Middle segments keep their own call site: begin/end both come from
-      //sf2, so the leaf can be specialised for full segments
-      for(++sf2; sf2 != sl2; ++sf2) {
-         const local_result_t r = (set_union_seg2_dispatch)
-            (first1, last1, src2_traits::begin(sf2), src2_traits::end(sf2),
-             result, comp, src2_is_local_seg_t(), cat);
-         first1 = r.first;
-         result = r.third;
-         if(BOOST_UNLIKELY(first1 == last1))
-            return result_t(first1, src2_traits::compose(sf2, r.second), result);
+      for(++sfirst; sfirst != slast; ++sfirst) {
+         const local_result_t r = (set_union_bounded)
+            ( traits::begin(sfirst), traits::end(sfirst), first2, last2, d_first, d_last, comp
+            , is_local_seg_t(), Seg2(), SegD());
+         first2  = r.second;
+         d_first = r.third;
+         if(!r.fourth || first2 == last2)
+            return result_t(traits::compose(sfirst, r.first), first2, d_first, r.fourth);
       }
 
-      lf2 = src2_traits::begin(sf2);
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// set_union_scan: exploits segmentation of range 1.
-//
-// Non-segmented src1: dispatches on src2 segmentation (guarded).
-// Segmented src1: walks src1 segments, recurses on local src1.
-//////////////////////////////////////////////////////////////////////////////
-
-template <class FwdIt, class Sent, class InIter2, class Sent2, class OutIter, class Comp>
-BOOST_CONTAINER_FORCEINLINE segtrio<FwdIt, InIter2, OutIter> set_union_scan
-   (FwdIt first1, Sent last1, InIter2 first2, Sent2 last2, OutIter result, Comp comp,
-    non_segmented_iterator_tag)
-{
-   typedef sent_filter<FwdIt, Sent> sf1;
-   typedef sent_filter<InIter2, Sent2> sf2;
-
-   return (set_union_seg2_dispatch)
-      (first1, last1, first2, last2, result, comp,
-       typename sf2::seg_t(),
-       typename sf1::cat_t());
-}
-
-template <class SegIt, class InIter2, class Sent2, class OutIter, class Comp>
-segtrio<SegIt, InIter2, OutIter> set_union_scan
-   (SegIt first, SegIt last, InIter2 first2, Sent2 last2, OutIter result, Comp comp,
-    segmented_iterator_tag)
-{
-   typedef segmented_iterator_traits<SegIt>   traits;
-   typedef typename traits::local_iterator    local_iterator;
-   typedef typename traits::segment_iterator  segment_iterator;
-   typedef typename segmented_iterator_traits
-      <local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef segtrio<local_iterator, InIter2, OutIter> local_result_t;
-   typedef segtrio<SegIt, InIter2, OutIter>          result_t;
-
-   if(BOOST_UNLIKELY(first == last || first2 == last2))
-      return result_t(first, first2, result);
-
-   segment_iterator       scur  = traits::segment(first);
-   segment_iterator const slast = traits::segment(last);
-   local_iterator         lcur  = traits::local(first);
-
-   for(;;) {
-      //Partial segments (first and last) share this call site
-      const bool last_seg = scur == slast;
-      const local_iterator le = last_seg ? traits::local(last) : traits::end(scur);
-      {
-         const local_result_t r = set_union_scan
-            (lcur, le, first2, last2, result, comp, is_local_seg_t());
-         first2 = r.second;
-         result = r.third;
-         if(last_seg || BOOST_UNLIKELY(first2 == last2))
-            return result_t(traits::compose(scur, r.first), first2, result);
-      }
-
-      //Middle segments keep their own call site: begin/end both come from
-      //scur, so the leaf can be specialised for full segments
-      for(++scur; scur != slast; ++scur) {
-         const local_result_t r = set_union_scan
-            (traits::begin(scur), traits::end(scur), first2, last2, result, comp, is_local_seg_t());
-         first2 = r.second;
-         result = r.third;
-         if(BOOST_UNLIKELY(first2 == last2))
-            return result_t(traits::compose(scur, r.first), first2, result);
-      }
-
-      lcur = traits::begin(scur);
+      lb = traits::begin(sfirst);
    }
 }
 
@@ -369,9 +264,12 @@ template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter,
 inline OutIter segmented_set_union
    (InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2, OutIter result, Comp comp)
 {
-   typedef detail_algo::sent_filter<InIter1, Sent1> sf;
-   segtrio<InIter1, InIter2, OutIter> r = detail_algo::set_union_scan
-      (first1, last1, first2, last2, result, comp, typename sf::seg_t());
+   typedef detail_algo::sent_filter<InIter1, Sent1> sf1;
+   typedef detail_algo::sent_filter<InIter2, Sent2> sf2;
+   const segquartet<InIter1, InIter2, OutIter, bool> r = detail_algo::set_union_bounded
+      ( first1, last1, first2, last2, result, unreachable_sentinel_t(), comp
+      , typename sf1::seg_t(), typename sf2::seg_t()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator());
    // Drain both source residues; at most one of these is non-empty.
    result = r.third;
    if(r.first != last1)
@@ -385,6 +283,43 @@ inline OutIter segmented_set_union
 {
    return boost::container::segmented_set_union
       (first1, last1, first2, last2, result, detail_algo::segmented_default_less());
+}
+
+//! Writes the union of [first1, last1) and [first2, last2) into
+//! [dst_first, dst_last) until both sources end or the destination is full.
+//! Returns the positions after the last processed element of both sources
+//! and after the last written element. A call with the returned positions
+//! and a new destination continues the union.
+//!
+//! Note: \c dst_last must have the type of \c dst_first.
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter, class Comp>
+inline segtrio<InIter1, InIter2, OutIter> segmented_set_union
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last, Comp comp)
+{
+   typedef detail_algo::sent_filter<InIter1, Sent1> sf1;
+   typedef detail_algo::sent_filter<InIter2, Sent2> sf2;
+   const segquartet<InIter1, InIter2, OutIter, bool> r = detail_algo::set_union_bounded
+      ( first1, last1, first2, last2, dst_first, dst_last, comp
+      , typename sf1::seg_t(), typename sf2::seg_t()
+      , typename segmented_iterator_traits<OutIter>::is_segmented_iterator());
+   //At most one source has elements left when the destination is not full.
+   //When it is full, the copy writes no element.
+   if(r.first != last1) {
+      const std::pair<InIter1, OutIter> p = (segmented_copy)(r.first, last1, r.third, dst_last);
+      return segtrio<InIter1, InIter2, OutIter>(p.first, r.second, p.second);
+   }
+   const std::pair<InIter2, OutIter> p = (segmented_copy)(r.second, last2, r.third, dst_last);
+   return segtrio<InIter1, InIter2, OutIter>(r.first, p.first, p.second);
+}
+
+template <class InIter1, class Sent1, class InIter2, class Sent2, class OutIter>
+inline segtrio<InIter1, InIter2, OutIter> segmented_set_union
+   ( InIter1 first1, Sent1 last1, InIter2 first2, Sent2 last2
+   , OutIter dst_first, OutIter dst_last)
+{
+   return boost::container::segmented_set_union
+      (first1, last1, first2, last2, dst_first, dst_last, detail_algo::segmented_default_less());
 }
 
 } // namespace container

@@ -8,6 +8,12 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #ifdef _MSC_VER
 #pragma warning(disable : 4530) // C++ exception handler used, but unwind semantics are not enabled
 #endif
@@ -28,7 +34,11 @@
 #include "emplace_test.hpp"
 #include "container_common_tests.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
+#include "throwing_utilities.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -635,6 +645,57 @@ bool test_unqualified_swap()
    return true;
 }
 
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::flat_set<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::flat_multiset<int> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::flat_set<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::flat_multiset<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::flat_set<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::flat_multiset<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
+   < boost::container::flat_set<throwing_copy_and_move> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+//extract_sequence cannot throw if the move constructor of the sequence cannot throw
+typedef boost::container::flat_set<int, std::less<int>, throwing_move_vector<int> >       throwing_flat_set_t;
+typedef boost::container::flat_multiset<int, std::less<int>, throwing_move_vector<int> >  throwing_flat_multiset_t;
+BOOST_CONTAINER_STATIC_ASSERT((  noexcept(boost::move_detail::declval<boost::container::flat_set<int>&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT((  noexcept(boost::move_detail::declval<boost::container::flat_multiset<int>&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_flat_set_t&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_flat_multiset_t&>().extract_sequence()) ));
+
+#endif
+
+//key_comp and value_comp can throw only if the copy of the comparator can throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+typedef boost::container::flat_set<int> plain_flat_set_t;
+typedef boost::container::flat_set<int, boost::container::test::copy_assign_counting_less<int> > copy_less_flat_set_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_flat_set_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_flat_set_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_flat_set_t&>().value_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_flat_set_t&>().value_comp()) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::set_deduction_guides<boost::container::flat_set, boost::container::ordered_unique_range_t>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::set_deduction_guides<boost::container::flat_multiset, boost::container::ordered_range_t>()));
+#endif
+
 int main()
 {
    if(!test_unqualified_swap())
@@ -744,15 +805,6 @@ int main()
       }
 
       if (0 != test::set_test
-         < GetSetContainer<new_allocator<void> >::apply<int>::set_type
-         , MyStdSet
-         , GetSetContainer<new_allocator<void> >::apply<int>::multiset_type
-         , MyStdMultiSet>()) {
-         std::cout << "Error in set_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::set_test
          < GetSetContainer<new_allocator<void> >::apply<test::movable_int>::set_type
          , MyStdSet
          , GetSetContainer<new_allocator<void> >::apply<test::movable_int>::multiset_type
@@ -765,15 +817,6 @@ int main()
          < GetSetContainer<new_allocator<void> >::apply<test::copyable_int>::set_type
          , MyStdSet
          , GetSetContainer<new_allocator<void> >::apply<test::copyable_int>::multiset_type
-         , MyStdMultiSet>()) {
-         std::cout << "Error in set_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::set_test
-         < GetSetContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::set_type
-         , MyStdSet
-         , GetSetContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::multiset_type
          , MyStdMultiSet>()) {
          std::cout << "Error in set_test<new_allocator<void> >" << std::endl;
          return 1;

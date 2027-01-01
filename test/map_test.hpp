@@ -17,6 +17,7 @@
 #include "movable_int.hpp"
 #include "throwing_utilities.hpp"
 #include "shared_input_iterator.hpp"
+#include "container_zero_size_test.hpp"
 #include <boost/container/container_fwd.hpp>
 #include <boost/move/detail/meta_utils.hpp>   //declval
 #include <boost/container/detail/pair.hpp>
@@ -200,6 +201,113 @@ int map_test_copyable(boost::container::dtl::true_type)
 
    if(!CheckEqualContainers(boostmap, stdmap)) return 1;
    if(!CheckEqualContainers(boostmultimap, stdmultimap)) return 1;
+
+   //insert and emplace with arguments that give the key without a conversion
+   //(direct key: a pair whose first member is the key type, or a key and a
+   //mapped value) and with arguments that need a conversion (non-direct key).
+   //When the key exists, the insertion fails and direct key arguments are not
+   //moved from.
+   {
+      typedef std::pair<IntType, IntType>                direct_pair_t;
+      typedef std::pair<const IntType, IntType>          const_direct_pair_t;
+      typedef std::pair<signed short, signed short>      convertible_pair_t;
+      boostmap.clear();
+      stdmap.clear();
+      boostmultimap.clear();
+      stdmultimap.clear();
+      for(i = 0; i < MaxElem; ++i){
+         //New keys: each kind of call inserts a sixth of the keys
+         switch(i % 6){
+            case 0:{
+               IntType i1(i), i2(i), i3(i), i4(i);
+               direct_pair_t d(boost::move(i1), boost::move(i2));
+               if(!boostmap.insert(boost::move(d)).second) return 1;
+               direct_pair_t d2(boost::move(i3), boost::move(i4));
+               boostmultimap.insert(boost::move(d2));
+            }
+            break;
+            case 1:{
+               IntType i1(i), i2(i), i3(i), i4(i);
+               const_direct_pair_t d(boost::move(i1), boost::move(i2));
+               if(!boostmap.insert(boost::move(d)).second) return 1;
+               const_direct_pair_t d2(boost::move(i3), boost::move(i4));
+               boostmultimap.insert(boost::move(d2));
+            }
+            break;
+            case 2:{
+               convertible_pair_t c((signed short)i, (signed short)i);
+               if(!boostmap.insert(c).second) return 1;
+               boostmultimap.insert(c);
+            }
+            break;
+            case 3:{
+               IntType i1(i), i2(i), i3(i), i4(i);
+               direct_pair_t d(boost::move(i1), boost::move(i2));
+               if(!boostmap.emplace(boost::move(d)).second) return 1;
+               direct_pair_t d2(boost::move(i3), boost::move(i4));
+               boostmultimap.emplace(boost::move(d2));
+            }
+            break;
+            case 4:{
+               IntType i1(i), i2(i), i3(i), i4(i);
+               if(!boostmap.emplace(boost::move(i1), boost::move(i2)).second) return 1;
+               boostmultimap.emplace(boost::move(i3), boost::move(i4));
+            }
+            break;
+            default:{
+               if(!boostmap.emplace((signed short)i, (signed short)i).second) return 1;
+               boostmultimap.emplace((signed short)i, (signed short)i);
+            }
+            break;
+         }
+         stdmap.insert(StdPairType(i, i));
+         stdmultimap.insert(StdPairType(i, i));
+      }
+      if(!CheckEqualContainers(boostmap, stdmap)) return 1;
+      if(!CheckEqualContainers(boostmultimap, stdmultimap)) return 1;
+
+      //Existing keys: insert, hint insert, emplace and emplace_hint fail
+      for(i = 0; i < MaxElem; ++i){
+         const int other = i + MaxElem;
+         {
+            IntType i1(i), i2(other);
+            direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(boostmap.insert(boost::move(d)).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), boost::move(d))->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), boost::move(d))->second == i)) return 1;
+            if(boostmap.emplace(boost::move(d)).second) return 1;
+            if(!(boostmap.emplace_hint(boostmap.end(), boost::move(d))->second == i)) return 1;
+            if(!(d.first == i) || !(d.second == other)) return 1;
+         }
+         {
+            IntType i1(i), i2(other);
+            const_direct_pair_t d(boost::move(i1), boost::move(i2));
+            if(boostmap.insert(boost::move(d)).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), boost::move(d))->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), boost::move(d))->second == i)) return 1;
+            if(boostmap.emplace(boost::move(d)).second) return 1;
+            if(!(boostmap.emplace_hint(boostmap.begin(), boost::move(d))->second == i)) return 1;
+            if(!(d.first == i) || !(d.second == other)) return 1;
+         }
+         {
+            IntType k(i), m(other);
+            if(boostmap.emplace(boost::move(k), boost::move(m)).second) return 1;
+            if(!(boostmap.emplace_hint(boostmap.end(), boost::move(k), boost::move(m))->second == i)) return 1;
+            if(!(boostmap.emplace_hint(boostmap.begin(), boost::move(k), boost::move(m))->second == i)) return 1;
+            if(!(k == i) || !(m == other)) return 1;
+         }
+         {
+            convertible_pair_t c((signed short)i, (signed short)other);
+            if(boostmap.insert(c).second) return 1;
+            if(!(boostmap.insert(boostmap.end(), c)->second == i)) return 1;
+            if(!(boostmap.insert(boostmap.begin(), c)->second == i)) return 1;
+            if(boostmap.emplace(c).second) return 1;
+            if(boostmap.emplace((signed short)i, (signed short)other).second) return 1;
+            if(!(boostmap.emplace_hint(boostmap.end(), (signed short)i, (signed short)other)->second == i)) return 1;
+         }
+      }
+      if(!CheckEqualContainers(boostmap, stdmap)) return 1;
+   }
 
    #if !defined BOOST_NO_CXX11_HDR_INITIALIZER_LIST
    boostmap.clear();
@@ -1598,6 +1706,12 @@ int map_test()
 
    if(map_single_pass_test<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap>())
       return 1;
+
+   if(!associative_zero_size_test<MyBoostMap, dtl::pair<IntType, IntType>, true>(ordered_unique_range))
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostMultiMap, dtl::pair<IntType, IntType>, true>(ordered_range))
+      return 1;
    return 0;
 }
 
@@ -2127,11 +2241,22 @@ bool test_comparator_operations_for()
       compare_t::throw_on_copy = false;
       if(thrown || a.key_comp().tag_ != 2 || b.key_comp().tag_ != 1 || !a.empty() || b.size() != 1u)
          return false;
-      #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+      #if defined(BOOST_MOVE_TT_CXX11_IS_NOTHROW_SWAPPABLE)
       BOOST_CONTAINER_STATIC_ASSERT(( noexcept(a.swap(b)) ));
       #endif
    }
    #endif
+   {
+      //The allocator-extended move constructor copy-constructs the comparator
+      typedef copy_assign_counting_less<int> compare_t;
+      typedef typename rebind_map_compare<MapType, compare_t>::type C;
+      C src;
+      src.insert(typename C::value_type(1, 1));
+      compare_t::copy_assignments = 0;
+      C c(boost::move(src), src.get_allocator());
+      if(c.size() != 1u || compare_t::copy_assignments != 0)
+         return false;
+   }
    #if !defined(BOOST_NO_CXX11_NOEXCEPT)
    {
       using boost::move_detail::declval;

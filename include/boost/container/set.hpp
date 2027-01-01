@@ -57,6 +57,12 @@ namespace container {
 //! , and of an associative container. A set also provides most operations described in
 //! for unique keys.
 //!
+//! Iterator validity: an insertion invalidates no iterator, reference or pointer. An erasure
+//! invalidates only the iterators, references and pointers to the erased elements. extract()
+//! invalidates the iterators to the extracted element, but the references and pointers to it
+//! stay valid. swap(), and a move that transfers the nodes, keep the iterators, references and
+//! pointers to the elements valid: they refer to the same elements in the other container.
+//!
 //! \tparam Key is the type to be inserted in the set, which is also the key_type
 //! \tparam Compare is the comparison functor used to order keys
 //! \tparam Allocator is the allocator to be used to allocate memory for this container.
@@ -115,7 +121,7 @@ class set
    //!
    //! <b>Complexity</b>: Constant.
    
-   inline set()
+   BOOST_CONTAINER_FORCEINLINE set()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<allocator_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value &&
                         dtl::is_nothrow_copy_constructible<Compare>::value)
@@ -125,14 +131,14 @@ class set
    //! <b>Effects</b>: Constructs an empty set using the specified allocator object.
    //!
    //! <b>Complexity</b>: Constant.
-   inline explicit set(const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit set(const allocator_type& a)
       : base_t(a)
    {}
 
    //! <b>Effects</b>: Constructs an empty set using the specified comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   inline explicit set(const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE explicit set(const Compare& comp)
       : base_t(comp)
    {}
 
@@ -140,7 +146,7 @@ class set
    //! and allocator.
    //!
    //! <b>Complexity</b>: Constant.
-   inline set(const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(const Compare& comp, const allocator_type& a)
       : base_t(comp, a)
    {}
 
@@ -150,7 +156,7 @@ class set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline set(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE set(InputIterator first, InputIterator last)
       : base_t(true, first, last)
    {}
 
@@ -160,7 +166,7 @@ class set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline set(InputIterator first, InputIterator last, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(InputIterator first, InputIterator last, const allocator_type& a)
       : base_t(true, first, last, key_compare(), a)
    {}
 
@@ -170,7 +176,7 @@ class set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline set(InputIterator first, InputIterator last, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE set(InputIterator first, InputIterator last, const Compare& comp)
       : base_t(true, first, last, comp)
    {}
 
@@ -180,7 +186,7 @@ class set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! the predicate and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline set(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : base_t(true, first, last, comp, a)
    {}
 
@@ -195,7 +201,7 @@ class set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline set( ordered_unique_range_t, InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, InputIterator first, InputIterator last)
       : base_t(ordered_range, first, last)
    {}
 
@@ -210,7 +216,7 @@ class set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline set( ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp )
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp )
       : base_t(ordered_range, first, last, comp)
    {}
 
@@ -225,7 +231,7 @@ class set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline set( ordered_unique_range_t, InputIterator first, InputIterator last
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, InputIterator first, InputIterator last
       , const Compare& comp, const allocator_type& a)
       : base_t(ordered_range, first, last, comp, a)
    {}
@@ -241,7 +247,7 @@ class set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline set(ordered_unique_range_t, InputIterator first, InputIterator last, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(ordered_unique_range_t, InputIterator first, InputIterator last, const allocator_type& a)
       : base_t(ordered_range, first, last, Compare(), a)
    {}
 
@@ -251,7 +257,7 @@ class set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is il.begin() - il.end().
-   inline set(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE set(std::initializer_list<value_type> il)
       : base_t(true, il.begin(), il.end())
    {}
 
@@ -260,7 +266,7 @@ class set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is il.begin() - il.end().
-   inline set(std::initializer_list<value_type> il, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(std::initializer_list<value_type> il, const allocator_type& a)
       : base_t(true, il.begin(), il.end(), Compare(), a)
    {}
 
@@ -269,7 +275,7 @@ class set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is il.begin() - il.end().
-   inline set(std::initializer_list<value_type> il, const Compare& comp )
+   BOOST_CONTAINER_FORCEINLINE set(std::initializer_list<value_type> il, const Compare& comp )
       : base_t(true, il.begin(), il.end(), comp)
    {}
 
@@ -278,7 +284,7 @@ class set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! the predicate and otherwise N logN, where N is il.begin() - il.end().
-   inline set(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : base_t(true, il.begin(), il.end(), comp, a)
    {}
 
@@ -292,7 +298,7 @@ class set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline set( ordered_unique_range_t, std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, std::initializer_list<value_type> il)
       : base_t(ordered_range, il.begin(), il.end())
    {}
 
@@ -306,7 +312,7 @@ class set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline set( ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp)
       : base_t(ordered_range, il.begin(), il.end(), comp)
    {}
 
@@ -320,7 +326,7 @@ class set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline set( ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE set( ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : base_t(ordered_range, il.begin(), il.end(), comp, a)
    {}
 #endif
@@ -328,7 +334,7 @@ class set
    //! <b>Effects</b>: Copy constructs a set.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline set(const set& x)
+   BOOST_CONTAINER_FORCEINLINE set(const set& x)
       : base_t(static_cast<const base_t&>(x))
    {}
 
@@ -337,7 +343,7 @@ class set
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Postcondition</b>: x is emptied.
-   inline set(BOOST_RV_REF(set) x)
+   BOOST_CONTAINER_FORCEINLINE set(BOOST_RV_REF(set) x)
       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_copy_constructible<Compare>::value)
       : base_t(BOOST_MOVE_BASE(base_t, x))
    {}
@@ -345,7 +351,7 @@ class set
    //! <b>Effects</b>: Copy constructs a set using the specified allocator.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline set(const set& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE set(const set& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : base_t(static_cast<const base_t&>(x), a)
    {}
 
@@ -353,32 +359,33 @@ class set
    //!                 Constructs *this using x's resources.
    //!
    //! <b>Throws</b>: Nothing if allocator_traits_type::is_always_equal::value is true and the
-   //!   copy constructor and swap of Compare do not throw. Otherwise, if allocation or
+   //!   copy constructor of Compare does not throw. Otherwise, if allocation or
    //!   value_type's move constructor throws.
    //!
    //! <b>Complexity</b>: Constant if a == x.get_allocator(), linear otherwise.
-   inline set(BOOST_RV_REF(set) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE set(BOOST_RV_REF(set) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       BOOST_NOEXCEPT_IF(allocator_traits_type::is_always_equal::value &&
-                       dtl::is_nothrow_copy_constructible<Compare>::value &&
-                       dtl::is_nothrow_swappable<Compare>::value)
+                       dtl::is_nothrow_copy_constructible<Compare>::value)
       : base_t(BOOST_MOVE_BASE(base_t, x), a)
    {}
 
    //! <b>Effects</b>: Makes *this a copy of x.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline set& operator=(BOOST_COPY_ASSIGN_REF(set) x)
+   BOOST_CONTAINER_FORCEINLINE set& operator=(BOOST_COPY_ASSIGN_REF(set) x)
    {  return static_cast<set&>(this->base_t::operator=(static_cast<const base_t&>(x)));  }
 
-   //! <b>Effects</b>: this->swap(x.get()).
+   //! <b>Effects</b>: Move assignment. If allocator_traits_type::propagate_on_container_move_assignment
+   //!   is true or this->get_allocator() == x.get_allocator(), the elements of x are transferred
+   //!   to *this. Otherwise, each element of x is moved to *this.
    //!
    //! <b>Throws</b>: If allocator_traits_type::propagate_on_container_move_assignment
    //!   is false and (allocation throws or value_type's move constructor throws)
    //!
    //! <b>Complexity</b>: Constant if allocator_traits_type::
    //!   propagate_on_container_move_assignment is true or
-   //!   this->get>allocator() == x.get_allocator(). Linear otherwise.
-   inline set& operator=(BOOST_RV_REF(set) x)
+   //!   this->get_allocator() == x.get_allocator(). Linear otherwise.
+   BOOST_CONTAINER_FORCEINLINE set& operator=(BOOST_RV_REF(set) x)
       BOOST_NOEXCEPT_IF( (allocator_traits_type::propagate_on_container_move_assignment::value ||
                           allocator_traits_type::is_always_equal::value) &&
                            boost::container::dtl::is_nothrow_copy_assignable<Compare>::value)
@@ -389,7 +396,7 @@ class set
    //! <b>Throws</b>: If x.swap(y) throws. It is noexcept if x.swap(y) is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(set& x, set& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(set& x, set& y)
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
@@ -411,7 +418,7 @@ class set
    //!   was passed to the object's constructor.
    //!
    //! <b>Complexity</b>: Constant.
-   allocator_type get_allocator() const;
+   allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
@@ -420,7 +427,7 @@ class set
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   stored_allocator_type &get_stored_allocator();
+   stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
@@ -429,49 +436,49 @@ class set
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Note</b>: Non-standard extension.
-   const stored_allocator_type &get_stored_allocator() const;
+   const stored_allocator_type &get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns an iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant
-   iterator begin();
+   iterator begin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_iterator begin() const;
+   const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the first element contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_iterator cbegin() const;
+   const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns an iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   iterator end();
+   iterator end() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_iterator end() const;
+   const_iterator end() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_iterator to the end of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_iterator cend() const;
+   const_iterator cend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -479,7 +486,7 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   reverse_iterator rbegin();
+   reverse_iterator rbegin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -487,7 +494,7 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_reverse_iterator rbegin() const;
+   const_reverse_iterator rbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the beginning
    //! of the reversed container.
@@ -495,7 +502,7 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_reverse_iterator crbegin() const;
+   const_reverse_iterator crbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a reverse_iterator pointing to the end
    //! of the reversed container.
@@ -503,7 +510,7 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   reverse_iterator rend();
+   reverse_iterator rend() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -511,7 +518,7 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_reverse_iterator rend() const;
+   const_reverse_iterator rend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns a const_reverse_iterator pointing to the end
    //! of the reversed container.
@@ -519,28 +526,28 @@ class set
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   const_reverse_iterator crend() const;
+   const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns true if the container contains no elements.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   bool empty() const;
+   bool empty() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the number of the elements contained in the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   size_type size() const;
+   size_type size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the largest possible size of the container.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   size_type max_size() const;
+   size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
@@ -561,7 +568,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    template <class... Args>
-   inline std::pair<iterator,bool> emplace(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_FWD_REF(Args)... args)
    {  return this->base_t::emplace_unique(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>:  Inserts an object of type Key constructed with
@@ -577,18 +584,18 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    template <class... Args>
-   inline iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
    {  return this->base_t::emplace_hint_unique(p, boost::forward<Args>(args)...); }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_SET_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline std::pair<iterator,bool> emplace(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_MOVE_UREF##N)\
    {  return this->base_t::emplace_unique(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->base_t::emplace_hint_unique(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N); }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_SET_EMPLACE_CODE)
@@ -609,7 +616,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    std::pair<iterator, bool> insert(const value_type &x)
-   {  return this->base_t::insert_unique_convertible(x); }
+   {  return this->base_t::emplace_unique(x); }
 
    //! <b>Effects</b>: Move constructs a new value from x if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -623,7 +630,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    std::pair<iterator, bool> insert(value_type &&x)
-   {  return this->base_t::insert_unique_convertible(boost::move(x)); }
+   {  return this->base_t::emplace_unique(boost::move(x)); }
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -640,16 +647,11 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    template <class K>
-   inline BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<set BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert(K &&x)
-   {  return this->base_t::insert_unique_convertible(boost::forward<K>(x)); }
+   {  return this->base_t::insert_unique_key_first(boost::forward<K>(x)); }
 
    //! <b>Effects</b>: Inserts a copy of x in the container if and only if there is
    //!   no element in the container with key equivalent to the key of x.
@@ -664,7 +666,7 @@ class set
    //! <b>Complexity</b>: Logarithmic in general, but amortized constant if t
    //!   is inserted right before p.
    iterator insert(const_iterator p, const value_type &x)
-   {  return this->base_t::insert_unique_hint_convertible(p, x); }
+   {  return this->base_t::emplace_hint_unique(p, x); }
 
    //! <b>Effects</b>: Inserts an element move constructed from x in the container.
    //!   p is a hint pointing to where the insert should start to search.
@@ -676,7 +678,7 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    iterator insert(const_iterator p, value_type &&x)
-   {  return this->base_t::insert_unique_hint_convertible(p, boost::move(x)); }
+   {  return this->base_t::emplace_hint_unique(p, boost::move(x)); }
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -694,26 +696,21 @@ class set
    //!
    //! <b>Complexity</b>: Logarithmic.
    template <class K>
-   inline BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       ( iterator
-      , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I iterator
-         >::type)
+      , typename dtl::enable_if_transparent_key<set BOOST_MOVE_I K BOOST_MOVE_I iterator>::type)
       insert(const_iterator p, K &&x)
-   {  return this->base_t::insert_unique_hint_convertible(p, boost::forward<K>(x)); }
+   {  return this->base_t::insert_unique_hint_key_first(p, boost::forward<K>(x)); }
 
    #else
    private:
    typedef std::pair<iterator, bool> insert_return_pair;
    public:
    BOOST_MOVE_CONVERSION_AWARE_CATCH
-      (insert, value_type, insert_return_pair, this->base_t::insert_unique_convertible)
+      (insert, value_type, insert_return_pair, this->base_t::emplace_unique)
 
    BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG
-      (insert, value_type, iterator, this->base_t::insert_unique_hint_convertible, const_iterator, const_iterator)
+      (insert, value_type, iterator, this->base_t::emplace_hint_unique, const_iterator, const_iterator)
    #endif
 
    //! <b>Requires</b>: first, last are not iterators into *this.
@@ -723,7 +720,7 @@ class set
    //!
    //! <b>Complexity</b>: At most N log(size()+N) (N is the distance from first to last)
    template <class InputIterator>
-   inline void insert(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
    {  this->base_t::insert_unique_range(first, last);  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -731,7 +728,7 @@ class set
    //!   if there is no element with key equivalent to the key of that element.
    //!
    //! <b>Complexity</b>: At most N log(size()+N) (N is the distance from il.begin() to il.end())
-   inline void insert(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
    {  this->base_t::insert_unique_range(il.begin(), il.end()); }
 #endif
 
@@ -739,19 +736,25 @@ class set
    //!
    //! <b>Throws</b>: If the comparison throws.
    //!   If an exception is thrown, there are no effects.
-   inline insert_return_type insert(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
+   BOOST_CONTAINER_FORCEINLINE insert_return_type insert(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {  return this->base_t::insert_unique_node(boost::move(nh));  }
 
    //! @copydoc ::boost::container::map::insert(const_iterator, node_type&&)
    //!
    //! <b>Throws</b>: If the comparison throws.
    //!   If an exception is thrown, there are no effects.
-   inline insert_return_type insert(const_iterator hint, BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
+   BOOST_CONTAINER_FORCEINLINE
+   #if defined(BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE) && !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+      insert_return_type
+   #else
+      iterator
+   #endif
+      insert(const_iterator hint, BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {  return this->base_t::insert_unique_node(hint, boost::move(nh));  }
 
    //! @copydoc ::boost::container::map::merge(map<Key, T, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(set<Key, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge(set<Key, C2, Allocator, Options>& source)
    {
       typedef dtl::tree
          <Key, void, C2, Allocator, Options> base2_t;
@@ -760,12 +763,12 @@ class set
 
    //! @copydoc ::boost::container::set::merge(set<Key, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG set<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG set<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<set<Key, C2, Allocator, Options>&>(source));   }
 
    //! @copydoc ::boost::container::map::merge(multimap<Key, T, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(multiset<Key, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge(multiset<Key, C2, Allocator, Options>& source)
    {
       typedef dtl::tree
          <Key, void, C2, Allocator, Options> base2_t;
@@ -774,7 +777,7 @@ class set
 
    //! @copydoc ::boost::container::set::merge(multiset<Key, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG multiset<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG multiset<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<multiset<Key, C2, Allocator, Options>&>(source));   }
 
    //! <b>Effects</b>: If present, erases the elements in the container with key equivalent to x.
@@ -782,7 +785,7 @@ class set
    //! <b>Returns</b>: Returns the number of erased elements.
    //!
    //! <b>Complexity</b>: log(size()) + count(k)
-   inline size_type erase(const key_type& x)
+   BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
    {  return this->base_t::erase_unique(x);   }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
@@ -794,14 +797,14 @@ class set
    //!   returns end().
    //!
    //! <b>Complexity</b>: Amortized constant time
-   iterator erase(const_iterator p);
+   iterator erase(const_iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).
    //!
    //! <b>Returns</b>: Returns last.
    //!
    //! <b>Complexity</b>: log(size())+N where N is the distance from first to last.
-   iterator erase(const_iterator first, const_iterator last);
+   iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -813,7 +816,7 @@ class set
    size_type erase(K && k);
 
    //! @copydoc ::boost::container::map::extract(const_iterator)
-   node_type extract(const_iterator p);
+   node_type extract(const_iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::map::extract(const key_type&)
    node_type extract(const key_type& x);
@@ -822,35 +825,40 @@ class set
    template <class K>
    node_type extract(BOOST_FWD_REF(K) x);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: If the swap of the comparison objects throws. It is noexcept
-   //!   if allocator_traits_type::is_always_equal::value is true and the swap of
-   //!   Compare is noexcept.
+   //!   if the swap of Compare is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(set& x)
-      BOOST_NOEXCEPT_IF(  allocator_traits_type::is_always_equal::value
-                                 && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(set& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
    //! <b>Postcondition</b>: size() == 0.
    //!
    //! <b>Complexity</b>: linear in size().
-   void clear();
+   void clear() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Returns the comparison object out
    //!   of which a was constructed.
    //!
    //! <b>Complexity</b>: Constant.
-   key_compare key_comp() const;
+   key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Effects</b>: Returns an object of value_compare constructed out
    //!   of the comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   value_compare value_comp() const;
+   value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Returns</b>: An iterator pointing to an element with the key
    //!   equivalent to x, or end() if such an element is not found.
@@ -888,12 +896,19 @@ class set
    using base_t::erase;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using base_t::count;
+   #endif
+
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    BOOST_CONTAINER_NODISCARD inline
       size_type count(const key_type& x) const
    {  return static_cast<size_type>(this->base_t::find(x) != this->base_t::cend());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -903,12 +918,7 @@ class set
    //! <b>Complexity</b>: log(size())+count(k)
    template<typename K>
    BOOST_CONTAINER_NODISCARD inline
-      size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::count(x);  }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+      size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
@@ -992,43 +1002,42 @@ class set
 
    #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using base_t::equal_range;
+   #endif
+
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   inline std::pair<iterator,iterator> equal_range(const key_type& x)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,iterator> equal_range(const key_type& x)
    {  return this->base_t::lower_bound_range(x);  }
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   inline std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
+   BOOST_CONTAINER_FORCEINLINE std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
    {  return this->base_t::lower_bound_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   inline std::pair<iterator,iterator> equal_range(const K& x)
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::equal_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   inline std::pair<const_iterator,const_iterator> equal_range(const K& x) const
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->base_t::equal_range(x);  }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<iterator,iterator> equal_range(const K& x);
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<const_iterator,const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Rebalances the tree. It's a no-op for Red-Black and AVL trees.
    //!
@@ -1073,7 +1082,7 @@ class set
 //!
 //! <b>Complexity</b>: Linear.
 template <class K, class C, class A, class O, class Pred>
-inline typename set<K, C, A, O>::size_type erase_if(set<K, C, A, O>& c, Pred pred)
+BOOST_CONTAINER_FORCEINLINE typename set<K, C, A, O>::size_type erase_if(set<K, C, A, O>& c, Pred pred)
 {
    return container_erase_if(c, pred);
 }
@@ -1092,19 +1101,10 @@ set(InputIterator, InputIterator) ->
 //! trailing argument is used as the allocator if it is an allocator type, otherwise
 //! it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `set` to be constructed from the iterator range
 //! <code>[first, last)</code>, deducing the key type from `InputIterator` and taking
@@ -1130,19 +1130,10 @@ set(ordered_unique_range_t, InputIterator, InputIterator) ->
 //! `InputIterator`. The trailing argument is used as the allocator if it is an
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `set` to be constructed from an already ordered,
 //! unique iterator range <code>[first, last)</code>, deducing the key type from
@@ -1184,6 +1175,12 @@ namespace container {
 //! A multiset satisfies all of the requirements of a container and of a reversible
 //! container, and of an associative container). multiset also provides most operations
 //! described for duplicate keys.
+//!
+//! Iterator validity: an insertion invalidates no iterator, reference or pointer. An erasure
+//! invalidates only the iterators, references and pointers to the erased elements. extract()
+//! invalidates the iterators to the extracted element, but the references and pointers to it
+//! stay valid. swap(), and a move that transfers the nodes, keep the iterators, references and
+//! pointers to the elements valid: they refer to the same elements in the other container.
 //!
 //! \tparam Key is the type to be inserted in the set, which is also the key_type
 //! \tparam Compare is the comparison functor used to order keys
@@ -1240,7 +1237,7 @@ class multiset
    //////////////////////////////////////////////
 
    //! @copydoc ::boost::container::set::set()
-   inline multiset()
+   BOOST_CONTAINER_FORCEINLINE multiset()
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<allocator_type>::value &&
                         dtl::is_nothrow_default_constructible<Compare>::value &&
                         dtl::is_nothrow_copy_constructible<Compare>::value)
@@ -1248,41 +1245,41 @@ class multiset
    {}
 
    //! @copydoc ::boost::container::set::set(const allocator_type&)
-   inline explicit multiset(const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit multiset(const allocator_type& a)
       : base_t(a)
    {}
 
    //! @copydoc ::boost::container::set::set(const Compare&)
-   inline explicit multiset(const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE explicit multiset(const Compare& comp)
       : base_t(comp)
    {}
 
    //! @copydoc ::boost::container::set::set(const Compare&, const allocator_type&)
-   inline multiset(const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(const Compare& comp, const allocator_type& a)
       : base_t(comp, a)
    {}
 
    //! @copydoc ::boost::container::set::set(InputIterator, InputIterator)
    template <class InputIterator>
-   inline multiset(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE multiset(InputIterator first, InputIterator last)
       : base_t(false, first, last)
    {}
 
    //! @copydoc ::boost::container::set::set(InputIterator, InputIterator, const allocator_type&)
    template <class InputIterator>
-   inline multiset(InputIterator first, InputIterator last, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(InputIterator first, InputIterator last, const allocator_type& a)
       : base_t(false, first, last, key_compare(), a)
    {}
 
    //! @copydoc ::boost::container::set::set(InputIterator, InputIterator, const Compare&)
    template <class InputIterator>
-   inline multiset(InputIterator first, InputIterator last, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE multiset(InputIterator first, InputIterator last, const Compare& comp)
       : base_t(false, first, last, comp)
    {}
 
    //! @copydoc ::boost::container::set::set(InputIterator, InputIterator, const Compare&, const allocator_type&)
    template <class InputIterator>
-   inline multiset(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : base_t(false, first, last, comp, a)
    {}
 
@@ -1296,7 +1293,7 @@ class multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline multiset( ordered_range_t, InputIterator first, InputIterator last )
+   BOOST_CONTAINER_FORCEINLINE multiset( ordered_range_t, InputIterator first, InputIterator last )
       : base_t(ordered_range, first, last)
    {}
 
@@ -1310,7 +1307,7 @@ class multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline multiset( ordered_range_t, InputIterator first, InputIterator last, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE multiset( ordered_range_t, InputIterator first, InputIterator last, const Compare& comp)
       : base_t(ordered_range, first, last, comp)
    {}
 
@@ -1324,7 +1321,7 @@ class multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline multiset( ordered_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset( ordered_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : base_t(ordered_range, first, last, comp, a)
    {}
 
@@ -1338,77 +1335,76 @@ class multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline multiset(ordered_range_t, InputIterator first, InputIterator last, const allocator_type &a)
+   BOOST_CONTAINER_FORCEINLINE multiset(ordered_range_t, InputIterator first, InputIterator last, const allocator_type &a)
       : base_t(ordered_range, first, last, Compare(), a)
    {}
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! @copydoc ::boost::container::set::set(std::initializer_list<value_type>)
-   inline multiset(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE multiset(std::initializer_list<value_type> il)
       : base_t(false, il.begin(), il.end())
    {}
 
    //! @copydoc ::boost::container::set::set(std::initializer_list<value_type>, const allocator_type&)
-   inline multiset(std::initializer_list<value_type> il, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(std::initializer_list<value_type> il, const allocator_type& a)
       : base_t(false, il.begin(), il.end(), Compare(), a)
    {}
 
    //! @copydoc ::boost::container::set::set(std::initializer_list<value_type>, const Compare&)
-   inline multiset(std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE multiset(std::initializer_list<value_type> il, const Compare& comp)
       : base_t(false, il.begin(), il.end(), comp)
    {}
 
    //! @copydoc ::boost::container::set::set(std::initializer_list<value_type>, const Compare&, const allocator_type&)
-   inline multiset(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : base_t(false, il.begin(), il.end(), comp, a)
    {}
 
    //! @copydoc ::boost::container::set::set(ordered_unique_range_t, std::initializer_list<value_type>)
-   inline multiset(ordered_range_t, std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE multiset(ordered_range_t, std::initializer_list<value_type> il)
       : base_t(ordered_range, il.begin(), il.end())
    {}
 
    //! @copydoc ::boost::container::set::set(ordered_unique_range_t, std::initializer_list<value_type>, const Compare&)
-   inline multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp)
       : base_t(ordered_range, il.begin(), il.end(), comp)
    {}
 
    //! @copydoc ::boost::container::set::set(ordered_unique_range_t, std::initializer_list<value_type>, const Compare&, const allocator_type&)
-   inline multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : base_t(ordered_range, il.begin(), il.end(), comp, a)
    {}
 #endif
 
    //! @copydoc ::boost::container::set::set(const set &)
-   inline multiset(const multiset& x)
+   BOOST_CONTAINER_FORCEINLINE multiset(const multiset& x)
       : base_t(static_cast<const base_t&>(x))
    {}
 
    //! @copydoc ::boost::container::set::set(set &&)
-   inline multiset(BOOST_RV_REF(multiset) x)
+   BOOST_CONTAINER_FORCEINLINE multiset(BOOST_RV_REF(multiset) x)
       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_copy_constructible<Compare>::value)
       : base_t(BOOST_MOVE_BASE(base_t, x))
    {}
 
    //! @copydoc ::boost::container::set::set(const set &, const allocator_type &)
-   inline multiset(const multiset& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE multiset(const multiset& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : base_t(static_cast<const base_t&>(x), a)
    {}
 
    //! @copydoc ::boost::container::set::set(set &&, const allocator_type &)
-   inline multiset(BOOST_RV_REF(multiset) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE multiset(BOOST_RV_REF(multiset) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       BOOST_NOEXCEPT_IF(allocator_traits_type::is_always_equal::value &&
-                       dtl::is_nothrow_copy_constructible<Compare>::value &&
-                       dtl::is_nothrow_swappable<Compare>::value)
+                       dtl::is_nothrow_copy_constructible<Compare>::value)
       : base_t(BOOST_MOVE_BASE(base_t, x), a)
    {}
 
    //! @copydoc ::boost::container::set::operator=(const set &)
-   inline multiset& operator=(BOOST_COPY_ASSIGN_REF(multiset) x)
+   BOOST_CONTAINER_FORCEINLINE multiset& operator=(BOOST_COPY_ASSIGN_REF(multiset) x)
    {  return static_cast<multiset&>(this->base_t::operator=(static_cast<const base_t&>(x)));  }
 
    //! @copydoc ::boost::container::set::operator=(set &&)
-   inline multiset& operator=(BOOST_RV_REF(multiset) x)
+   BOOST_CONTAINER_FORCEINLINE multiset& operator=(BOOST_RV_REF(multiset) x)
       BOOST_NOEXCEPT_IF( (allocator_traits_type::propagate_on_container_move_assignment::value ||
                           allocator_traits_type::is_always_equal::value) &&
                            boost::container::dtl::is_nothrow_copy_assignable<Compare>::value)
@@ -1419,7 +1415,7 @@ class multiset
    //! <b>Throws</b>: If x.swap(y) throws. It is noexcept if x.swap(y) is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(multiset& x, multiset& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(multiset& x, multiset& y)
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
@@ -1435,22 +1431,22 @@ class multiset
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::set::get_allocator()
-   allocator_type get_allocator() const;
+   allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::get_stored_allocator()
-   stored_allocator_type &get_stored_allocator();
+   stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::get_stored_allocator() const
-   const stored_allocator_type &get_stored_allocator() const;
+   const stored_allocator_type &get_stored_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::begin()
-   iterator begin();
+   iterator begin() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::begin() const
-   const_iterator begin() const;
+   const_iterator begin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::cbegin() const
-   const_iterator cbegin() const;
+   const_iterator cbegin() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::end()
    iterator end() BOOST_NOEXCEPT_OR_NOTHROW;
@@ -1480,13 +1476,13 @@ class multiset
    const_reverse_iterator crend() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::empty() const
-   bool empty() const;
+   bool empty() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::size() const
-   size_type size() const;
+   size_type size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::max_size() const
-   size_type max_size() const;
+   size_type max_size() const BOOST_NOEXCEPT_OR_NOTHROW;
 
    #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
@@ -1501,7 +1497,7 @@ class multiset
    //!
    //! <b>Complexity</b>: Logarithmic.
    template <class... Args>
-   inline iterator emplace(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace(BOOST_FWD_REF(Args)... args)
    {  return this->base_t::emplace_equal(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>: Inserts an object of type Key constructed with
@@ -1516,18 +1512,18 @@ class multiset
    //! <b>Complexity</b>: Logarithmic in general, but amortized constant if t
    //!   is inserted right before p.
    template <class... Args>
-   inline iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
    {  return this->base_t::emplace_hint_equal(p, boost::forward<Args>(args)...); }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_MULTISET_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace(BOOST_MOVE_UREF##N)\
    {  return this->base_t::emplace_equal(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->base_t::emplace_hint_equal(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N); }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_MULTISET_EMPLACE_CODE)
@@ -1557,7 +1553,7 @@ class multiset
    //!   is inserted right before p.
    iterator insert(value_type &&x);
    #else
-   BOOST_MOVE_CONVERSION_AWARE_CATCH(insert, value_type, iterator, this->base_t::insert_equal_convertible)
+   BOOST_MOVE_CONVERSION_AWARE_CATCH(insert, value_type, iterator, this->base_t::emplace_equal)
    #endif
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
@@ -1588,7 +1584,7 @@ class multiset
    iterator insert(const_iterator p, value_type &&x);
    #else
    BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG
-      (insert, value_type, iterator, this->base_t::insert_equal_hint_convertible, const_iterator, const_iterator)
+      (insert, value_type, iterator, this->base_t::emplace_hint_equal, const_iterator, const_iterator)
    #endif
 
    //! <b>Requires</b>: first, last are not iterators into *this.
@@ -1597,12 +1593,12 @@ class multiset
    //!
    //! <b>Complexity</b>: At most N log(size()+N) (N is the distance from first to last)
    template <class InputIterator>
-   inline void insert(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
    {  this->base_t::insert_equal_range(first, last);  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! @copydoc ::boost::container::set::insert(std::initializer_list<value_type>)
-   inline void insert(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
    {  this->base_t::insert_equal_range(il.begin(), il.end());  }
 #endif
 
@@ -1610,19 +1606,19 @@ class multiset
    //!
    //! <b>Throws</b>: If the comparison throws.
    //!   If an exception is thrown, there are no effects.
-   inline iterator insert(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
+   BOOST_CONTAINER_FORCEINLINE iterator insert(BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {  return this->base_t::insert_equal_node(boost::move(nh));  }
 
    //! @copydoc ::boost::container::multimap::insert(const_iterator, node_type&&)
    //!
    //! <b>Throws</b>: If the comparison throws.
    //!   If an exception is thrown, there are no effects.
-   inline iterator insert(const_iterator hint, BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
+   BOOST_CONTAINER_FORCEINLINE iterator insert(const_iterator hint, BOOST_RV_REF_BEG_IF_CXX11 node_type BOOST_RV_REF_END_IF_CXX11 nh)
    {  return this->base_t::insert_equal_node(hint, boost::move(nh));  }
 
    //! @copydoc ::boost::container::multimap::merge(multimap<Key, T, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(multiset<Key, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge(multiset<Key, C2, Allocator, Options>& source)
    {
       typedef dtl::tree
          <Key, void, C2, Allocator, Options> base2_t;
@@ -1631,12 +1627,12 @@ class multiset
 
    //! @copydoc ::boost::container::multiset::merge(multiset<Key, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG multiset<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG multiset<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<multiset<Key, C2, Allocator, Options>&>(source));   }
 
    //! @copydoc ::boost::container::multimap::merge(map<Key, T, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(set<Key, C2, Allocator, Options>& source)
+   BOOST_CONTAINER_FORCEINLINE void merge(set<Key, C2, Allocator, Options>& source)
    {
       typedef dtl::tree
          <Key, void, C2, Allocator, Options> base2_t;
@@ -1645,26 +1641,26 @@ class multiset
 
    //! @copydoc ::boost::container::multiset::merge(set<Key, C2, Allocator, Options>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG set<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG set<Key, C2, Allocator, Options> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<set<Key, C2, Allocator, Options>&>(source));   }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::set::erase(const_iterator)
-   iterator erase(const_iterator p);
+   iterator erase(const_iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::erase(const key_type&)
    size_type erase(const key_type& x);
 
    //! @copydoc ::boost::container::set::erase(const_iterator,const_iterator)
-   iterator erase(const_iterator first, const_iterator last);
+   iterator erase(const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::erase(K&&)
    template<class K>
    size_type erase(K && k);
 
    //! @copydoc ::boost::container::multimap::extract(const_iterator)
-   node_type extract(const_iterator p);
+   node_type extract(const_iterator p) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::multimap::extract(const key_type&)
    node_type extract(const key_type& x);
@@ -1673,19 +1669,25 @@ class multiset
    template <class K>
    node_type extract(BOOST_FWD_REF(K) x);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! @copydoc ::boost::container::set::swap
-   void swap(multiset& x)
-      BOOST_NOEXCEPT_IF(  allocator_traits_type::is_always_equal::value
-                                 && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+   BOOST_CONTAINER_FORCEINLINE void swap(multiset& x)
+      BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->base_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::set::clear
    void clear() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::set::key_comp
-   key_compare key_comp() const;
+   key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! @copydoc ::boost::container::set::value_comp
-   value_compare value_comp() const;
+   value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! @copydoc ::boost::container::set::find(const key_type& )
    iterator find(const key_type& x);
@@ -1798,7 +1800,7 @@ class multiset
 //!
 //! <b>Complexity</b>: Linear.
 template <class K, class C, class A, class O, class Pred>
-inline typename multiset<K, C, A, O>::size_type erase_if(multiset<K, C, A, O>& c, Pred pred)
+BOOST_CONTAINER_FORCEINLINE typename multiset<K, C, A, O>::size_type erase_if(multiset<K, C, A, O>& c, Pred pred)
 {
    return container_erase_if(c, pred);
 }
@@ -1819,18 +1821,9 @@ multiset(InputIterator, InputIterator) ->
 //! it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 multiset(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `multiset` to be constructed from the iterator
 //! range <code>[first, last)</code>, deducing the key type from `InputIterator` and
@@ -1856,18 +1849,9 @@ multiset(ordered_range_t, InputIterator, InputIterator) ->
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 multiset(ordered_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `multiset` to be constructed from an already
 //! ordered iterator range <code>[first, last)</code>, deducing the key type from

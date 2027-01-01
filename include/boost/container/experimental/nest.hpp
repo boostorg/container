@@ -34,7 +34,7 @@
 #include <boost/container/detail/aligned_allocation.hpp> //portable (over)aligned nothrow alloc
 #include <boost/container/detail/bit_utilities.hpp>
 #include <boost/container/detail/compare_functors.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/container/detail/mpl.hpp>
@@ -457,7 +457,8 @@ struct block_base
    //    last:  [ partial ... partial | empty ... empty ]. This lets
    //    `trim_capacity` walk the list backwards from `prev_available`
    //    and stop at the first non-empty block, making it linear on the
-   //    number of reserved blocks rather than on the whole list.
+   //    number of reserved blocks rather than on the whole list. For the
+   //    same reason `splice` walks it forward only on the partial blocks.
    //
    //    Insertion-order policy that preserves the partition:
    //      * empty blocks (freshly allocated, or just drained by an
@@ -554,13 +555,8 @@ struct block<ValuePointer, true>
    BOOST_CONTAINER_FORCEINLINE static const void*
       prefetch_address(block_base_type& b, std::size_t n) BOOST_NOEXCEPT
    {
-      #if defined(BOOST_HAS_INTPTR_T)
       return reinterpret_cast<const void*>
          (reinterpret_cast<boost::uintptr_t>(&b) + data_offset + n*sizeof(value_type));
-      #else
-      (void)n;
-      return &b;
-      #endif
    }
 
    block()
@@ -1086,6 +1082,15 @@ struct get_nest_opt<nest_opt<B, P> >
 //! and bitmask-based slot management. It provides stable iterators and
 //! efficient insertion and erasure operations in constant time.
 //!
+//! Iterator validity: the container chooses the insertion position, and it does not move
+//! elements when it inserts or erases. References, pointers and iterators to an element stay
+//! valid until the element is erased, and the past-the-end iterator stays valid until the nest
+//! is destroyed. The exceptions are shrink_to_fit() and sort(), which can invalidate all
+//! iterators, references and pointers to elements, and a move with unequal allocators (see the
+//! notes of each function). swap(), splice(), and a move that transfers the blocks, keep the
+//! iterators, references and pointers to the elements valid: they refer to the same elements in
+//! the other nest.
+//!
 //! \tparam T The type of object stored in the nest
 //! \tparam Allocator The allocator used for all internal memory management. Use void
 //!   for the default allocator. An allocator whose \c value_type is \c void
@@ -1150,7 +1155,7 @@ class nest
    class priv_restore_capacity_guard
    {
       nest *m_p;
-      block_base_pointer m_pbb_prev;
+      const block_base_pointer m_pbb_prev;
 
       public:
       priv_restore_capacity_guard(nest &n, block_base_pointer pbb_prev)
@@ -1332,6 +1337,10 @@ class nest
    //!   Otherwise, if allocation or value_type's copy constructor throws.
    //!
    //! <b>Complexity</b>: Constant if a == x.get_allocator(), linear otherwise.
+   //!
+   //! <b>Note</b>: If a == x.get_allocator(), iterators, references and pointers to the elements
+   //!   of x stay valid and refer to the elements of *this. Otherwise each element is moved, and
+   //!   iterators, references and pointers to the elements of x are invalidated.
    nest(BOOST_RV_REF(nest) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type)& a)
       BOOST_NOEXCEPT_IF(allocator_traits_type::is_always_equal::value)
       : allocator_base(block_allocator(a))
@@ -1412,6 +1421,11 @@ class nest
    //! <b>Complexity</b>: Constant if allocator_traits_type::
    //!   propagate_on_container_move_assignment is true or
    //!   this->get_allocator() == x.get_allocator(). Linear otherwise.
+   //!
+   //! <b>Note</b>: If the elements are transferred (propagate_on_container_move_assignment is true
+   //!   or the allocators compare equal), iterators, references and pointers to the elements of x
+   //!   stay valid and refer to the elements of *this. Otherwise each element is moved, and
+   //!   iterators, references and pointers to the elements of x are invalidated.
    nest& operator=(BOOST_RV_REF(nest) x)
       BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_move_assignment::value
                                   || allocator_traits_type::is_always_equal::value)
@@ -1530,7 +1544,7 @@ class nest
       //Saturated, so that nothing wraps or is truncated: the byte counts at
       //SIZE_MAX and the result at the maximum of size_type, which can be
       //narrower than std::size_t
-      allocator_type val_al(al());
+      const allocator_type val_al(al());
       const std::size_t
          smax  = (std::size_t)-1,
          bm    = (std::size_t)block_alloc_traits::max_size(al()),
@@ -1561,20 +1575,27 @@ class nest
    //! <b>Effects</b>: Compacts elements and removes unused blocks.
    //!
    //! <b>Complexity</b>: Linear.
+   //!
+   //! <b>Note</b>: Can move elements: invalidates all iterators, references and pointers to
+   //!   elements. The past-the-end iterator stays valid.
    void shrink_to_fit()
    {
-      priv_compact_noop_track();
+      priv_compact(compact_no_track());
       trim_capacity();
    }
 
    //! <b>Effects</b>: Releases all reserved (empty) blocks.
    //!
    //! <b>Complexity</b>: Linear on the number of reserved (empty) blocks.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void trim_capacity() BOOST_NOEXCEPT { trim_capacity(0); }
 
    //! <b>Effects</b>: Releases reserved blocks until capacity() <= n.
    //!
    //! <b>Complexity</b>: Linear on the number of reserved (empty) blocks released.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void trim_capacity(size_type n) BOOST_NOEXCEPT
    {
       if(capacity() <= n) return;
@@ -1586,7 +1607,7 @@ class nest
       //available list.
       block_base_pointer pbb = blist.header()->prev_available;
       while((capacity() - n >= N) && pbb != blist.header() && pbb->mask == 0) {
-         block_pointer pb = static_cast_block_pointer(pbb);
+         const block_pointer pb = static_cast_block_pointer(pbb);
          pbb = pbb->prev_available;
          blist.unlink_available(pb);
          priv_delete_block(pb);
@@ -1606,9 +1627,7 @@ class nest
    //!
    //! <b>Returns</b>: An iterator to the inserted element.
    //!
-   //! <b>Throws</b>: Nothing unless the element's constructor throws. If it does,
-   //!   the container is left in its original state (strong exception guarantee):
-   //!   any block speculatively allocated for the new element is freed.
+   //! <b>Throws</b>: If memory allocation or the construction of the element throws.
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Constant (amortized).
@@ -1654,8 +1673,9 @@ class nest
    //!
    //! <b>Returns</b>: An iterator to the inserted element.
    //!
-   //! <b>Throws</b>: Nothing unless the element's constructor throws.
-   //!   Basic exception guarantee.
+   //! <b>Throws</b>: If memory allocation or the construction of the element throws.
+   //!   If the construction throws, the elements are unchanged, but a block allocated for
+   //!   the new element can stay as reserved capacity.
    //!
    //! <b>Complexity</b>: Constant (amortized).
    //! 
@@ -1840,8 +1860,8 @@ class nest
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_FORCEINLINE iterator erase(const_iterator pos)
    {
-      block_base_pointer pbb = pos.pbb;
-      int n = pos.n;
+      const block_base_pointer pbb = pos.pbb;
+      const int n = pos.n;
       ++pos;
       priv_erase_impl(pbb, n);
       return iterator(pos.pbb, pos.n);
@@ -1864,7 +1884,7 @@ class nest
    iterator erase(const_iterator first, const_iterator last)
    {
       {
-         block_base_pointer pbb_first = first.pbb;
+         const block_base_pointer pbb_first = first.pbb;
          while(first != last) {
             first = erase(first);
             if(first.pbb != pbb_first) break;
@@ -1880,7 +1900,7 @@ class nest
             BOOST_IF_CONSTEXPR(prefetch_enabled) {
                BOOST_CONTAINER_NEST_PREFETCH_BLOCK(pbb);
             }
-            size_ -= priv_destroy_all_in_nonempty_block(boost::movelib::to_raw_pointer(pb->data()), m);
+            size_ -= priv_destroy_all_in_block(boost::movelib::to_raw_pointer(pb->data()), m);
             blist.unlink(pb);
             //Block is being fully emptied. If it was partial it is already in
             //the available list, so take it out first; then (re)link it at the
@@ -1897,28 +1917,30 @@ class nest
       return iterator(last.pbb, last.n);
    }
 
+   //! <b>Requires</b>: allocator_traits_type::propagate_on_container_swap::value is true or
+   //!   get_allocator() == x.get_allocator().
+   //!
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(nest& x)
-      BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_swap::value
-                                  || allocator_traits_type::is_always_equal::value)
+   void swap(nest& x) BOOST_NOEXCEPT
    {
       BOOST_STATIC_CONSTEXPR bool pocs_val =
          allocator_traits_type::propagate_on_container_swap::value;
       priv_swap_impl(x, dtl::bool_<pocs_val>());
    }
 
-   //! <b>Effects</b>: Erases all elements.
+   //! <b>Effects</b>: Erases all elements. capacity() is unchanged.
    //!
    //! <b>Complexity</b>: Linear.
+   //!
+   //! <b>Note</b>: Invalidates all iterators, references and pointers to elements. The
+   //!   past-the-end iterator stays valid.
    void clear() BOOST_NOEXCEPT
    {
       block_base_pointer const hdr = blist.header();
-#define BOOST_CONTAINER_NEST_CLEAR_BIDIR
-#if defined(BOOST_CONTAINER_NEST_CLEAR_BIDIR)
       // Dual-cursor (bidirectional) traversal. A single cold next-pointer chase
       // is address-serial: the address of block i+1 is produced by the load on
       // block i, so it runs at one full DRAM miss per block and software
@@ -1943,10 +1965,6 @@ class nest
          BOOST_IF_CONSTEXPR(prefetch_enabled) {
             BOOST_CONTAINER_NEST_PREFETCH(fn);
             BOOST_CONTAINER_NEST_PREFETCH(bp);
-            BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(fn);
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(bp);
-            }
          }
 
          block_pointer const pf = static_cast_block_pointer(f);
@@ -1960,22 +1978,6 @@ class nest
          f = fn;
          b = bp;
       }
-#else
-      block_base_pointer pbb = blist.next;
-
-      while(pbb != hdr) {
-         const mask_type m = pbb->mask;   //!= 0 (main-list membership)
-         pbb->mask = 0;
-         block_pointer const pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         BOOST_IF_CONSTEXPR(prefetch_enabled) {
-            BOOST_CONTAINER_NEST_PREFETCH(pbb->next);
-            BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value)
-               BOOST_CONTAINER_NEST_PREFETCH_BLOCK(pbb);
-         }
-         priv_clear_block(pb, m);
-      }
-#endif
 
       blist.next = blist.prev = hdr;
       size_ = 0;
@@ -1991,27 +1993,52 @@ class nest
    //!
    //! <b>Requires</b>: get_allocator() == x.get_allocator().
    //!
-   //! <b>Complexity</b>: Linear in x.size().
+   //! <b>Complexity</b>: Linear.
+   //!
+   //! <b>Note</b>: Iterators, references and pointers to the elements of x stay valid and refer
+   //!   to the elements of *this. The past-the-end iterators of both containers stay valid.
    void splice(nest& x)
    {
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(priv_alloc() == x.priv_alloc());
-      block_base_pointer pbb = x.blist.header()->next;
-      while(pbb != x.blist.header()) {
-         block_pointer pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         if(pb->mask != full) {
-            x.blist.unlink_available(pb);
-            blist.link_available_at_front(pb);
-         }
-         x.blist.unlink(pb);
-         blist.link_at_back(pb);
-         --x.num_blocks;
-         ++num_blocks;
-         size_type const s = (size_type)dtl::popcount(pb->mask);
-         x.size_ -= (size_type)s;
-         size_ += (size_type)s;
+      if(x.empty()) return;
+
+      //The partially full blocks are the first ones of the available list of x. The
+      //reserved blocks come after them and stay in x.
+      block_base_pointer const hdr = blist.header();
+      block_base_pointer const x_hdr = x.blist.header();
+      size_type partial = 0, partial_size = 0;
+      block_base_pointer last = x_hdr;
+      for(block_base_pointer pbb = x.blist.next_available;
+            pbb != x_hdr && pbb->mask != 0; pbb = pbb->next_available) {
+         ++partial;
+         partial_size += (size_type)dtl::popcount(pbb->mask);
+         last = pbb;
       }
+
+      //Move the partially full blocks to the front of the available list
+      if(partial) {
+         block_base_pointer const first = x.blist.next_available;
+         x.blist.next_available = last->next_available;
+         x.blist.next_available->prev_available = x_hdr;
+         last->next_available = blist.next_available;
+         last->next_available->prev_available = last;
+         first->prev_available = hdr;
+         blist.next_available = first;
+      }
+
+      //Move the main list of x, which is not empty, to the back of the main list
+      x.blist.next->prev = blist.prev;
+      blist.prev->next = x.blist.next;
+      x.blist.prev->next = hdr;
+      blist.prev = x.blist.prev;
+      x.blist.next = x.blist.prev = x_hdr;
+
+      size_type const moved = partial + (x.size_ - partial_size)/(size_type)N;
+      num_blocks += moved;
+      x.num_blocks -= moved;
+      size_ += x.size_;
+      x.size_ = 0;
    }
 
    //! <b>Effects</b>: Transfers all elements from x into *this.
@@ -2026,13 +2053,13 @@ class nest
    template<class BinaryPredicate>
    size_type unique(BinaryPredicate pred)
    {
-      size_type s = size_;
+      const size_type s = size_;
       const_iterator first = cbegin();
-      const_iterator last  = cend();
+      const const_iterator last  = cend();
       while(first != last) {
          const_iterator next_it = first;
          ++next_it;
-         nest_detail::unique_pred_adaptor<T, BinaryPredicate> adaptor(
+         const nest_detail::unique_pred_adaptor<T, BinaryPredicate> adaptor(
             dtl::addressof(*first), pred);
          first = erase(next_it,
             nest_detail::find_if_not(next_it, last, adaptor));
@@ -2054,6 +2081,9 @@ class nest
    //! <b>Effects</b>: Sorts elements according to comp.
    //!
    //! <b>Complexity</b>: O(n log n).
+   //!
+   //! <b>Note</b>: Can move elements between slots: invalidates all iterators, references and
+   //!   pointers to elements. The past-the-end iterator stays valid.
    template<class Compare>
    void sort(Compare comp)
    {
@@ -2067,20 +2097,27 @@ class nest
    //! <b>Effects</b>: Sorts elements in ascending order.
    //!
    //! <b>Complexity</b>: O(n log n).
+   //!
+   //! <b>Note</b>: Can move elements between slots: invalidates all iterators, references and
+   //!   pointers to elements. The past-the-end iterator stays valid.
    void sort()
    { sort(std::less<T>()); }
 
+   //! <b>Requires</b>: p points to an element in *this.
+   //!
    //! <b>Effects</b>: Returns an iterator to the element pointed to by p.
    //!
-   //! <b>Complexity</b>: Linear.
-   iterator get_iterator(const_pointer p)
+   //! <b>Throws</b>: Nothing.
+   //!
+   //! <b>Complexity</b>: Linear in the number of blocks that contain elements.
+   iterator get_iterator(const_pointer p) BOOST_NOEXCEPT
    {
       std::less<const T*> less_cmp;
       block_base_pointer pbb = blist.next;
       while(pbb != blist.header()) {
          block_pointer pb = static_cast_block_pointer(pbb);
-         const T* raw_data = boost::movelib::to_raw_pointer(pb->data());
-         const T* raw_p = boost::movelib::to_raw_pointer(p);
+         const T* const raw_data = boost::movelib::to_raw_pointer(pb->data());
+         const T* const raw_p = boost::movelib::to_raw_pointer(p);
          if(!less_cmp(raw_p, raw_data) &&
              less_cmp(raw_p, raw_data + N)) {
             int const n = (int)(p - pb->data());
@@ -2099,10 +2136,14 @@ class nest
       #endif
    }
 
+   //! <b>Requires</b>: p points to an element in *this.
+   //!
    //! <b>Effects</b>: Returns a const_iterator to the element pointed to by p.
    //!
-   //! <b>Complexity</b>: Linear.
-   const_iterator get_iterator(const_pointer p) const
+   //! <b>Throws</b>: Nothing.
+   //!
+   //! <b>Complexity</b>: Linear in the number of blocks that contain elements.
+   const_iterator get_iterator(const_pointer p) const BOOST_NOEXCEPT
    {
       return const_cast<nest*>(this)->get_iterator(p);
    }
@@ -2158,7 +2199,7 @@ class nest
 
    block_pointer priv_create_new_available_block()
    {
-      block_pointer pb = block_alloc_traits::allocate(al(), 1);
+      const block_pointer pb = block_alloc_traits::allocate(al(), 1);
       ::new(boost::movelib::to_raw_pointer(pb), boost_container_new_t()) block_type();
       pb->mask = 0;
       priv_allocate_block_data(pb, dtl::bool_<store_data_in_block>());
@@ -2177,7 +2218,7 @@ class nest
    BOOST_CONTAINER_FORCEINLINE block_pointer priv_retrieve_available_block(int& n)
    {
       if(BOOST_LIKELY(blist.next_available != blist.header())){
-         block_pointer pb = static_cast_block_pointer(blist.next_available);
+         const block_pointer pb = static_cast_block_pointer(blist.next_available);
          n = dtl::unchecked_countr_one(pb->mask);
          return pb;
       }
@@ -2240,7 +2281,7 @@ class nest
       BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
          BOOST_CONTAINER_UNROLL(4)
          do {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             block_alloc_traits::destroy(al(), data + n);
             m &= m - 1;
          } while(m);
@@ -2254,7 +2295,7 @@ class nest
       BOOST_ASSERT(mask == full);
       BOOST_IF_CONSTEXPR(!dtl::is_trivially_destructible<T>::value) {
          (void)mask;
-         T* const data_end = data + N;
+         const T* const data_end = data + N;
 
          BOOST_CONTAINER_UNROLL(4)
          for (; data != data_end; ++data) {
@@ -2262,6 +2303,25 @@ class nest
          }
       }
       return (size_type)N;
+   }
+
+   //Destroys the elements of a full or partially full block
+   BOOST_CONTAINER_FORCEINLINE size_type priv_destroy_all_in_block(T* data, mask_type m) BOOST_NOEXCEPT
+   {
+      return m == full ? priv_destroy_all_in_full_block(data, m)
+                       : priv_destroy_all_in_nonempty_block(data, m);
+   }
+
+   //Takes a block that has become empty out of the main list and moves it to
+   //the back of the available list, so reserved blocks stay grouped there (keeps
+   //trim_capacity linear on the number of reserved blocks). The block must be
+   //in both lists.
+   BOOST_CONTAINER_FORCEINLINE void priv_reserve_emptied_block(block_pointer pb) BOOST_NOEXCEPT
+   {
+      BOOST_ASSERT(pb->mask == 0);
+      blist.unlink(pb);
+      blist.unlink_available(pb);
+      blist.link_available_at_back(pb);
    }
 
    // Per-block work shared by clear()'s traversal variants: destroy the live
@@ -2290,11 +2350,7 @@ class nest
    BOOST_CONTAINER_FORCEINLINE void priv_reset_block(block_pointer pb, mask_type m) BOOST_NOEXCEPT
    {
       BOOST_ASSERT(m != 0);
-      T* const pd = boost::movelib::to_raw_pointer(pb->data());
-      if (m == full)
-         priv_destroy_all_in_full_block(pd, m);
-      else
-         priv_destroy_all_in_nonempty_block(pd, m);
+      priv_destroy_all_in_block(boost::movelib::to_raw_pointer(pb->data()), m);
       priv_delete_block(pb);
    }
 
@@ -2389,14 +2445,8 @@ class nest
          blist.link_available_at_front(pb);
 
       //With N > 1 both conditions can't be true
-      else if(BOOST_UNLIKELY(new_mask == 0)) {
-         //Block just became empty: take it out of the main list and move it
-         //to the back of the available list so reserved blocks stay grouped
-         //there (keeps trim_capacity linear on the number of reserved blocks).
-         blist.unlink(pb);
-         blist.unlink_available(pb);
-         blist.link_available_at_back(pb);
-      }
+      else if(BOOST_UNLIKELY(new_mask == 0))
+         priv_reserve_emptied_block(pb);
 
       --size_;
    }
@@ -2423,16 +2473,32 @@ class nest
                al(), boost::movelib::to_raw_pointer(pb->data() + n), *first);
             ++size_;
             pb->mask |= pb->mask + 1;
-            //The element is counted before ++first, which can throw
-            ++first;
+            //++first can throw: the block must be in a valid state before it
             if(pb->mask == full){
                blist.unlink_available(pb);
+               ++first;
                break;
             }
-            else if(first == last) return;
+            ++first;
+            if(first == last) return;
             n = dtl::unchecked_countr_one(pb->mask);
          }
       }
+   }
+
+   //Adds to the main list a reserved block that has now elements in its first i
+   //slots, i > 0. A full block leaves the available list.
+   BOOST_CONTAINER_FORCEINLINE void priv_link_filled_block(block_pointer pb, int i) BOOST_NOEXCEPT
+   {
+      BOOST_ASSERT(pb->mask == 0 && 0 < i && i <= (int)N);
+      blist.link_at_back(pb);
+      size_ += (size_type)i;
+      if(i == (int)N) {
+         pb->mask = full;
+         blist.unlink_available(pb);
+      }
+      else
+         pb->mask = (mask_type(1) << i) - 1;
    }
 
    template<class InpIt>
@@ -2440,7 +2506,7 @@ class nest
    {
       for(;;) {
          BOOST_ASSERT(pb->mask == 0);
-         T* p = boost::movelib::to_raw_pointer(pb->data());
+         T* const p = boost::movelib::to_raw_pointer(pb->data());
          int i = 0;
          BOOST_CONTAINER_TRY {
             for(;;) {
@@ -2452,26 +2518,13 @@ class nest
             }
          }
          BOOST_CONTAINER_CATCH(...) {
-            if(i != 0) {
-               blist.link_at_back(pb);
-               size_ += (size_type)i;
-               pb->mask = (mask_type(1) << i) - 1;
-            }
+            if(i != 0) priv_link_filled_block(pb, i);
             BOOST_CONTAINER_RETHROW;
          }
          BOOST_CONTAINER_CATCH_END
 
-         blist.link_at_back(pb);
-         size_ += (size_type)i;
-         if(i == (int)N) {
-            pb->mask = full;
-            blist.unlink_available(pb);
-         }
-         else {
-            pb->mask = (mask_type(1) << i) - 1;
-            return;
-         }
-         if(first == last) return;
+         priv_link_filled_block(pb, i);
+         if(i != (int)N || first == last) return;
          int n;
          pb = priv_retrieve_available_block(n);
       }
@@ -2658,7 +2711,7 @@ class nest
          pbb = pbb->next;
          mask_type m = pb->mask;
          while(m) {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             buf.push_back_move(pb->data()[n]);
             m &= m - 1;
          }
@@ -2673,7 +2726,7 @@ class nest
          pbb = pbb->next;
          mask_type m = pb->mask;
          while(m) {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             pb->data()[n] = boost::move(*buf.begin());
             buf.erase_front();
             m &= m - 1;
@@ -2685,10 +2738,10 @@ class nest
    bool priv_proxy_sort(Compare comp)
    {
       if(size_ > 1) {
-         void* raw = ::operator new(size_ * sizeof(sort_proxy), std::nothrow);
+         void* const raw = ::operator new(size_ * sizeof(sort_proxy), std::nothrow);
          if(!raw) return false;
-         nest_detail::raw_memory_holder holder(raw);
-         sort_proxy* proxies = static_cast<sort_proxy*>(raw);
+         const nest_detail::raw_memory_holder holder(raw);
+         sort_proxy* const proxies = static_cast<sort_proxy*>(raw);
 
          size_type i = 0;
          block_base_pointer pbb = blist.next;
@@ -2697,7 +2750,7 @@ class nest
             pbb = pbb->next;
             mask_type m = pb->mask;
             while(m) {
-               int n = nest_detail::first_in_mask(m);
+               const int n = nest_detail::first_in_mask(m);
                proxies[i].p = boost::movelib::to_raw_pointer(pb->data() + n);
                proxies[i].n = i;
                ++i;
@@ -2705,7 +2758,7 @@ class nest
             }
          }
 
-         nest_detail::sort_proxy_comparator<T, Compare> proxy_comp(comp);
+         const nest_detail::sort_proxy_comparator<T, Compare> proxy_comp(comp);
          std::sort(proxies, proxies + size_, proxy_comp);
 
          // Rearrange elements according to sorted proxy order
@@ -2714,7 +2767,7 @@ class nest
                T x = boost::move(*(proxies[i].p));
                size_type j = i;
                do {
-                  size_type k = proxies[j].n;
+                  const size_type k = proxies[j].n;
                   *(proxies[j].p) = boost::move(*proxies[k].p);
                   proxies[j].n = j;
                   j = k;
@@ -2727,6 +2780,22 @@ class nest
       return true;
    }
 
+   struct compact_no_track
+   {
+      BOOST_CONTAINER_FORCEINLINE void operator()(block_pointer) const BOOST_NOEXCEPT {}
+   };
+
+   //Stores the address of the data of each block
+   struct compact_data_track
+   {
+      explicit compact_data_track(T**& out) BOOST_NOEXCEPT : m_out(out) {}
+
+      BOOST_CONTAINER_FORCEINLINE void operator()(block_pointer pb) const BOOST_NOEXCEPT
+      {  *m_out++ = boost::movelib::to_raw_pointer(pb->data());  }
+
+      T**& m_out;
+   };
+
    template<class Compare>
    void priv_compact_sort(Compare comp)
    {
@@ -2734,13 +2803,13 @@ class nest
 
       if(size_ > 1) {
          std::size_t nblocks = (std::size_t)((size_ + N - 1) / N);
-         void* raw = ::operator new(nblocks * sizeof(T*));
-         nest_detail::raw_memory_holder holder(raw);
-         T** ptrs = static_cast<T**>(raw);
+         void* const raw = ::operator new(nblocks * sizeof(T*));
+         const nest_detail::raw_memory_holder holder(raw);
+         T** const ptrs = static_cast<T**>(raw);
 
-         std::size_t idx = 0;
-         priv_compact_with_tracking(ptrs, idx);
-         BOOST_ASSERT(idx == nblocks);
+         T** ptrs_end = ptrs;
+         priv_compact(compact_data_track(ptrs_end));
+         BOOST_ASSERT(ptrs_end == ptrs + nblocks);
 
          std::sort( sort_iter(ptrs, 0)
                   , sort_iter(ptrs, (std::ptrdiff_t)size_), comp);
@@ -2753,17 +2822,19 @@ class nest
    //
    //////////////////////////////////////////////
 
-   void priv_compact_noop_track()
+   //Calls track(pb) for each block, in the final order of the main list
+   template<class Track>
+   void priv_compact(Track track)
    {
       block_base_pointer pbbx = blist.next;
       while(pbbx != blist.header()) {
-         block_pointer pbx = static_cast_block_pointer(pbbx);
+         const block_pointer pbx = static_cast_block_pointer(pbbx);
          block_base_pointer pbby = pbbx->next;
          if(pbx->mask != full) {
             do {
                if(pbby->mask == full) {
                   do {
-                     // skip full blocks (noop track)
+                     track(static_cast_block_pointer(pbby));
                      pbby = pbby->next;
                   } while(pbby->mask == full);
                   blist.unlink(pbx);
@@ -2771,69 +2842,37 @@ class nest
                }
                if(pbby == blist.header()) {
                   priv_compact_single(pbx);
+                  track(pbx);
                   return;
                }
                else {
-                  block_pointer pby = static_cast_block_pointer(pbby);
+                  const block_pointer pby = static_cast_block_pointer(pbby);
                   priv_compact_pair(pbx, pby);
                   if(pby->mask == 0) {
                      pbby = pby->next;
-                     //pby was non-full (hence in the available list) and has
-                     //just been drained empty. Move it to the back so all
-                     //reserved blocks stay grouped there for trim_capacity.
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby);
+                     priv_reserve_emptied_block(pby);
                   }
                }
             } while(pbx->mask != full);
             blist.unlink_available(pbx);
          }
+         track(pbx);
          pbbx = pbby;
       }
    }
 
-   void priv_compact_with_tracking(T** ptrs, std::size_t& idx)
+   //Moves the element in slot m of pby to the empty slot n of pbx, where n is
+   //the first empty slot of pbx. pbx and pby can be the same block.
+   BOOST_CONTAINER_FORCEINLINE void priv_relocate_slot
+      (block_pointer pbx, std::size_t n, block_pointer pby, std::size_t m)
    {
-      block_base_pointer pbbx = blist.next;
-      while(pbbx != blist.header()) {
-         block_pointer pbx = static_cast_block_pointer(pbbx);
-         block_base_pointer pbby = pbbx->next;
-         if(pbx->mask != full) {
-            do {
-               if(pbby->mask == full) {
-                  do {
-                     ptrs[idx++] = boost::movelib::to_raw_pointer(
-                        static_cast_block_pointer(pbby)->data());
-                     pbby = pbby->next;
-                  } while(pbby->mask == full);
-                  blist.unlink(pbx);
-                  blist.link_before(pbx, pbby);
-               }
-               if(pbby == blist.header()) {
-                  priv_compact_single(pbx);
-                  ptrs[idx++] = boost::movelib::to_raw_pointer(pbx->data());
-                  return;
-               }
-               else {
-                  block_pointer pby = static_cast_block_pointer(pbby);
-                  priv_compact_pair(pbx, pby);
-                  if(pby->mask == 0) {
-                     pbby = pby->next;
-                     //pby was non-full (hence in the available list) and has
-                     //just been drained empty. Move it to the back so all
-                     //reserved blocks stay grouped there for trim_capacity.
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby);
-                  }
-               }
-            } while(pbx->mask != full);
-            blist.unlink_available(pbx);
-         }
-         ptrs[idx++] = boost::movelib::to_raw_pointer(pbx->data());
-         pbbx = pbby;
-      }
+      block_alloc_traits::construct(
+         al(), boost::movelib::to_raw_pointer(pbx->data() + n),
+         boost::move(pby->data()[m]));
+      block_alloc_traits::destroy(
+         al(), boost::movelib::to_raw_pointer(pby->data() + m));
+      pbx->mask |= pbx->mask + 1;
+      pby->mask &= ~((mask_type)(1) << m);
    }
 
    void priv_compact_pair(block_pointer pbx, block_pointer pby)
@@ -2848,13 +2887,7 @@ class nest
       while(c--) {
          std::size_t n = static_cast<std::size_t>(dtl::unchecked_countr_one(pbx->mask));
          std::size_t m = static_cast<std::size_t>(nest_detail::last_in_mask(pby->mask));
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pbx->data() + n),
-            boost::move(pby->data()[m]));
-         block_alloc_traits::destroy(
-            al(), boost::movelib::to_raw_pointer(pby->data() + m));
-         pbx->mask |= pbx->mask + 1;
-         pby->mask &= ~((mask_type)(1) << m);
+         priv_relocate_slot(pbx, n, pby, m);
       }
    }
 
@@ -2864,13 +2897,7 @@ class nest
          std::size_t n = (std::size_t)dtl::unchecked_countr_one(pb->mask);
          std::size_t m = static_cast<std::size_t>(nest_detail::last_in_mask(pb->mask));
          if(n > m) return;
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pb->data() + n),
-            boost::move(pb->data()[m]));
-         block_alloc_traits::destroy(
-            al(), boost::movelib::to_raw_pointer(pb->data() + m));
-         pb->mask |= pb->mask + 1;
-         pb->mask &= ~((mask_type)(1) << m);
+         priv_relocate_slot(pb, n, pb, m);
       }
    }
 
@@ -2883,7 +2910,7 @@ class nest
    template<class Predicate>
    size_type priv_erase_if(Predicate pred)
    {
-      size_type s = size_;
+      const size_type s = size_;
       block_base_pointer pbb = blist.next;
       while(pbb != blist.header()) {
          block_pointer pb = static_cast_block_pointer(pbb);
@@ -2894,7 +2921,7 @@ class nest
          mask_type m = pb->mask;
          BOOST_CONTAINER_UNROLL(4)
          do {
-            int n = nest_detail::first_in_mask(m);
+            const int n = nest_detail::first_in_mask(m);
             if(pred(pb->data()[n])) priv_erase_impl(pb, n);
             m &= m - 1;
          } while(m);
@@ -2921,7 +2948,9 @@ class nest
 //
 //////////////////////////////////////////////
 
-//! <b>Effects</b>: Swaps x and y.
+//! <b>Effects</b>: Equivalent to x.swap(y).
+//!
+//! <b>Complexity</b>: Constant.
 template<class T, class Allocator, class Options>
 inline void swap(nest<T, Allocator, Options>& x, nest<T, Allocator, Options>& y)
    BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
@@ -3002,7 +3031,7 @@ std::pair< nest_iterator<ValuePointer, StoreDataInBlock, Prefetch>, F >
 
       BOOST_CONTAINER_UNROLL(4)
       while(m) {
-         int n = nest_detail::first_in_mask(m);
+         const int n = nest_detail::first_in_mask(m);
          if (!f(pd[n]))
             return result_type(iter_t(pbb, n), f);
          m &= m - 1;
@@ -3029,7 +3058,7 @@ F for_each
 {
    typedef typename boost::intrusive::pointer_traits<ValuePointer>::element_type
       element_t;
-   nest_detail::for_each_adaptor<F, element_t> adaptor(f);
+   const nest_detail::for_each_adaptor<F, element_t> adaptor(f);
    (void)boost::container::for_each_while(first, last, adaptor);
    return f;
 }
@@ -3042,7 +3071,7 @@ F for_each
 template<class T, class Allocator, class Options, class F>
 F for_each(nest<T, Allocator, Options>& x, F f)
 {
-   nest_detail::for_each_adaptor<F, T> adaptor(f);
+   const nest_detail::for_each_adaptor<F, T> adaptor(f);
    (void)boost::container::for_each_while(x.begin(), x.end(), adaptor);
    return f;
 }
@@ -3055,7 +3084,7 @@ F for_each(nest<T, Allocator, Options>& x, F f)
 template<class T, class Allocator, class Options, class F>
 F for_each(const nest<T, Allocator, Options>& x, F f)
 {
-   nest_detail::for_each_adaptor<F, const T> adaptor(f);
+   const nest_detail::for_each_adaptor<F, const T> adaptor(f);
    (void)boost::container::for_each_while(x.begin(), x.end(), adaptor);
    return f;
 }
@@ -3071,7 +3100,7 @@ std::pair<typename nest<T, Allocator, Options>::iterator, F>
    for_each_while(nest<T, Allocator, Options>& x, F f)
 {
    typedef typename nest<T, Allocator, Options>::iterator iter_t;
-   nest_detail::ref_predicate_adaptor<F, T> adaptor(f);
+   const nest_detail::ref_predicate_adaptor<F, T> adaptor(f);
    iter_t const it = boost::container::for_each_while(
       x.begin(), x.end(), adaptor).first;
    return std::pair<iter_t, F>(it, f);
@@ -3090,7 +3119,7 @@ std::pair<typename nest<T, Allocator, Options>::const_iterator, F>
    for_each_while(const nest<T, Allocator, Options>& x, F f)
 {
    typedef typename nest<T, Allocator, Options>::const_iterator citer_t;
-   nest_detail::ref_predicate_adaptor<F, const T> adaptor(f);
+   const nest_detail::ref_predicate_adaptor<F, const T> adaptor(f);
    citer_t const it = boost::container::for_each_while(
       x.begin(), x.end(), adaptor).first;
    return std::pair<citer_t, F>(it, f);

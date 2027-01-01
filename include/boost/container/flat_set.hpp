@@ -63,7 +63,10 @@ class flat_multiset;
 //! Using vector-like sequence containers means that inserting a new element into a flat_set might invalidate
 //! previous iterators and references (unless that sequence container is <i>stable_vector</i> or a similar
 //! container that offers stable pointers and references). Similarly, erasing an element might invalidate
-//! iterators and references pointing to elements that come after (their keys are bigger) the erased element.
+//! iterators and references pointing to the erased element and to the elements that come after it.
+//! swap() and the moves follow the rules of the sequence container. For example, with vector they keep
+//! the iterators, references and pointers to the elements valid, and they refer to the same elements in
+//! the other container.
 //!
 //! This container provides random-access iterators.
 //!
@@ -73,7 +76,13 @@ class flat_multiset;
 //!   - The allocator to allocate <code>value_type</code>s (e.g. <i>allocator< std::pair<Key, T> > </i>).
 //!     (in this case <i>sequence_type</i> will be vector<value_type, AllocatorOrContainer>)
 //!   - The SequenceContainer to be used as the underlying <i>sequence_type</i>. It must be a vector-like
-//!     sequence container with random-access iterators.
+//!     sequence container with random-access iterators that meets the standard requirements of an
+//!     allocator-aware container.
+//!     If the insertion of one element throws, it must have no effects, unless the exception is thrown by the
+//!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
+//!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
+//!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
+//!     <code>size()</code> and <code>max_size()</code> must not throw.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator<Key> >
 #else
@@ -88,13 +97,6 @@ class flat_set
    private:
    BOOST_COPYABLE_AND_MOVABLE(flat_set)
    typedef dtl::flat_tree<Key, dtl::identity<Key>, Compare, AllocatorOrContainer> tree_t;
-
-   public:
-   tree_t &tree()
-   {  return *this;  }
-
-   const tree_t &tree() const
-   {  return *this;  }
 
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
@@ -133,9 +135,13 @@ class flat_set
 
    //! <b>Effects</b>: Default constructs an empty container.
    //!
+   //! <b>Throws</b>: Nothing if the default constructors of sequence_type and Compare
+   //!   cannot throw.
+   //!
    //! <b>Complexity</b>: Constant.
-   inline
-   flat_set() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<tree_t>::value)
+   BOOST_CONTAINER_FORCEINLINE
+   flat_set() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<sequence_type>::value &&
+                        dtl::is_nothrow_default_constructible<Compare>::value)
       : tree_t()
    {}
 
@@ -143,7 +149,7 @@ class flat_set
    //! comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    explicit flat_set(const Compare& comp)
       : tree_t(comp)
    {}
@@ -151,7 +157,7 @@ class flat_set
    //! <b>Effects</b>: Constructs an empty container using the specified allocator.
    //!
    //! <b>Complexity</b>: Constant.
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    explicit flat_set(const allocator_type& a)
       : tree_t(a)
    {}
@@ -160,7 +166,7 @@ class flat_set
    //! comparison object and allocator.
    //!
    //! <b>Complexity</b>: Constant.
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(const Compare& comp, const allocator_type& a)
       : tree_t(comp, a)
    {}
@@ -171,7 +177,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! comp and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(InputIterator first, InputIterator last)
       : tree_t(true, first, last)
    {}
@@ -182,7 +188,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! comp and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(InputIterator first, InputIterator last, const allocator_type& a)
       : tree_t(true, first, last, a)
    {}
@@ -193,7 +199,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! comp and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(InputIterator first, InputIterator last, const Compare& comp)
       : tree_t(true, first, last, comp)
    {}
@@ -204,7 +210,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N if the range [first ,last ) is already sorted using
    //! comp and otherwise N logN, where N is last - first.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : tree_t(true, first, last, comp, a)
    {}
@@ -220,7 +226,7 @@ class flat_set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(ordered_unique_range_t, InputIterator first, InputIterator last)
       : tree_t(ordered_unique_range, first, last)
    {}
@@ -236,7 +242,7 @@ class flat_set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp)
       : tree_t(ordered_unique_range, first, last, comp)
    {}
@@ -252,7 +258,7 @@ class flat_set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
    flat_set(ordered_unique_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : tree_t(ordered_unique_range, first, last, comp, a)
    {}
@@ -268,7 +274,7 @@ class flat_set
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline
+   BOOST_CONTAINER_FORCEINLINE
       flat_set(ordered_unique_range_t, InputIterator first, InputIterator last, const allocator_type& a)
       : tree_t(ordered_unique_range, first, last, Compare(), a)
    {}
@@ -279,7 +285,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! comp and otherwise N logN, where N is il.begin() - il.end().
-   inline flat_set(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE flat_set(std::initializer_list<value_type> il)
       : tree_t(true, il.begin(), il.end())
    {}
 
@@ -288,7 +294,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! comp and otherwise N logN, where N is il.begin() - il.end().
-   inline flat_set(std::initializer_list<value_type> il, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_set(std::initializer_list<value_type> il, const allocator_type& a)
       : tree_t(true, il.begin(), il.end(), a)
    {}
 
@@ -297,7 +303,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! comp and otherwise N logN, where N is il.begin() - il.end().
-   inline flat_set(std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_set(std::initializer_list<value_type> il, const Compare& comp)
       : tree_t(true, il.begin(), il.end(), comp)
    {}
 
@@ -306,7 +312,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: Linear in N if the range [il.begin(), il.end()) is already sorted using
    //! comp and otherwise N logN, where N is il.begin() - il.end().
-   inline flat_set(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_set(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : tree_t(true, il.begin(), il.end(), comp, a)
    {}
 
@@ -320,7 +326,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_set(ordered_unique_range_t, std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE flat_set(ordered_unique_range_t, std::initializer_list<value_type> il)
       : tree_t(ordered_unique_range, il.begin(), il.end())
    {}
 
@@ -334,7 +340,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_set(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_set(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp)
       : tree_t(ordered_unique_range, il.begin(), il.end(), comp)
    {}
 
@@ -348,7 +354,7 @@ class flat_set
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_set(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_set(ordered_unique_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : tree_t(ordered_unique_range, il.begin(), il.end(), comp, a)
    {}
 #endif
@@ -356,24 +362,28 @@ class flat_set
    //! <b>Effects</b>: Copy constructs the container.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline flat_set(const flat_set& x)
+   BOOST_CONTAINER_FORCEINLINE flat_set(const flat_set& x)
       : tree_t(static_cast<const tree_t&>(x))
    {}
 
-   //! <b>Effects</b>: Move constructs thecontainer. Constructs *this using x's resources.
+   //! <b>Effects</b>: Move constructs the container. Constructs *this using x's resources.
+   //!
+   //! <b>Throws</b>: Nothing if the move constructor of sequence_type and the copy
+   //!   constructor of Compare cannot throw.
    //!
    //! <b>Complexity</b>: Constant.
    //!
    //! <b>Postcondition</b>: x is emptied.
-   inline flat_set(BOOST_RV_REF(flat_set) x)
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<tree_t>::value)
+   BOOST_CONTAINER_FORCEINLINE flat_set(BOOST_RV_REF(flat_set) x)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value &&
+                        dtl::is_nothrow_copy_constructible<Compare>::value)
       : tree_t(BOOST_MOVE_BASE(tree_t, x))
    {}
 
    //! <b>Effects</b>: Copy constructs a container using the specified allocator.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline flat_set(const flat_set& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_set(const flat_set& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : tree_t(static_cast<const tree_t&>(x), a)
    {}
 
@@ -381,24 +391,29 @@ class flat_set
    //!                 Constructs *this using x's resources.
    //!
    //! <b>Complexity</b>: Constant if a == x.get_allocator(), linear otherwise
-   inline flat_set(BOOST_RV_REF(flat_set) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_set(BOOST_RV_REF(flat_set) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : tree_t(BOOST_MOVE_BASE(tree_t, x), a)
    {}
 
    //! <b>Effects</b>: Makes *this a copy of x.
    //!
    //! <b>Complexity</b>: Linear in x.size().
-   inline flat_set& operator=(BOOST_COPY_ASSIGN_REF(flat_set) x)
+   BOOST_CONTAINER_FORCEINLINE flat_set& operator=(BOOST_COPY_ASSIGN_REF(flat_set) x)
    {  return static_cast<flat_set&>(this->tree_t::operator=(static_cast<const tree_t&>(x)));  }
 
+   //! <b>Effects</b>: Move assignment. Move assigns the underlying sequence of x to *this.
+   //!
    //! <b>Throws</b>: If allocator_traits_type::propagate_on_container_move_assignment
-   //!   is false and (allocation throws or value_type's move constructor throws)
+   //!   is false and (allocation throws or value_type's move constructor throws).
+   //!   Nothing if the move assignment of sequence_type and the copy assignment
+   //!   of Compare cannot throw.
    //!
    //! <b>Complexity</b>: Constant if allocator_traits_type::
    //!   propagate_on_container_move_assignment is true or
-   //!   this->get>allocator() == x.get_allocator(). Linear otherwise.
-   inline flat_set& operator=(BOOST_RV_REF(flat_set) x)
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<tree_t>::value)
+   //!   this->get_allocator() == x.get_allocator(). Linear otherwise.
+   BOOST_CONTAINER_FORCEINLINE flat_set& operator=(BOOST_RV_REF(flat_set) x)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<sequence_type>::value &&
+                        dtl::is_nothrow_copy_assignable<Compare>::value)
    {  return static_cast<flat_set&>(this->tree_t::operator=(BOOST_MOVE_BASE(tree_t, x)));  }
 
    //! <b>Effects</b>: x.swap(y)
@@ -406,7 +421,7 @@ class flat_set
    //! <b>Throws</b>: If x.swap(y) throws. It is noexcept if x.swap(y) is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(flat_set& x, flat_set& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(flat_set& x, flat_set& y)
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
@@ -429,6 +444,9 @@ class flat_set
    //! <b>Complexity</b>: Constant.
    allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW;
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -438,6 +456,9 @@ class flat_set
    //! <b>Note</b>: Non-standard extension.
    stored_allocator_type &get_stored_allocator() BOOST_NOEXCEPT_OR_NOTHROW;
 
+   //! <b>Requires</b>: The sequence container has get_stored_allocator(). Otherwise
+   //!   a call does not compile.
+   //!
    //! <b>Effects</b>: Returns a reference to the internal allocator.
    //!
    //! <b>Throws</b>: Nothing
@@ -572,7 +593,15 @@ class flat_set
    //!   If the request is successful, then capacity() is greater than or equal to
    //!   n; otherwise, capacity() is unchanged. In either case, size() is unchanged.
    //!
-   //! <b>Throws</b>: If memory allocation allocation throws or T's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move construction of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Note</b>: If capacity() is less than "cnt", iterators and references to
    //!   to values might be invalidated.
@@ -581,7 +610,15 @@ class flat_set
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
    //    with previous allocations. The size of the vector is unchanged
    //!
-   //! <b>Throws</b>: If memory allocation throws, or Key's copy constructor throws.
+   //! <b>Throws</b>: If memory allocation throws, or the move construction of an element (with the
+   //!   allocator) throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move construction of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to size().
    void shrink_to_fit();
@@ -604,12 +641,22 @@ class flat_set
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
-   inline std::pair<iterator,bool> emplace(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_FWD_REF(Args)... args)
    {  return this->tree_t::emplace_unique(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>: Inserts an object of type Key constructed with
@@ -620,23 +667,33 @@ class flat_set
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
-   inline iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
    {  return this->tree_t::emplace_hint_unique(p, boost::forward<Args>(args)...); }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_FLAT_SET_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline std::pair<iterator,bool> emplace(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,bool> emplace(BOOST_MOVE_UREF##N)\
    {  return this->tree_t::emplace_unique(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->tree_t::emplace_hint_unique(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N); }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_SET_EMPLACE_CODE)
@@ -652,6 +709,16 @@ class flat_set
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: copy and move construction,
+   //!      and copy and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -665,6 +732,16 @@ class flat_set
    //! <b>Returns</b>: The bool component of the returned pair is true if and only
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -683,19 +760,24 @@ class flat_set
    //!   if the insertion takes place, and the iterator component of the pair
    //!   points to the element with key equivalent to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class K>
-   inline BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       (std::pair<iterator BOOST_MOVE_I bool>
-         , typename dtl::enable_if_c<
-         dtl::is_transparent<key_compare>::value &&                  //transparent
-         !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-         !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-         BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool>
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_set BOOST_MOVE_I K BOOST_MOVE_I std::pair<iterator BOOST_MOVE_I bool> >::type)
       insert(K &&x)
    {  return this->tree_t::insert_unique(boost::forward<K>(x)); }
 
@@ -705,6 +787,16 @@ class flat_set
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: copy and move construction,
+   //!      and copy and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -718,6 +810,16 @@ class flat_set
    //!   p is a hint pointing to where the insert should start to search.
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent to the key of x.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -736,19 +838,24 @@ class flat_set
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class K>
-   inline BOOST_CONTAINER_DOC1ST
+   BOOST_CONTAINER_FORCEINLINE BOOST_CONTAINER_DOC1ST
       ( iterator
-         , typename dtl::enable_if_c<
-            dtl::is_transparent<key_compare>::value &&                  //transparent
-            !dtl::is_convertible<K BOOST_MOVE_I iterator>::value &&     //not convertible to iterator
-            !dtl::is_convertible<K BOOST_MOVE_I const_iterator>::value  //not convertible to const_iterator
-            BOOST_MOVE_I iterator
-       >::type)
+         , typename dtl::enable_if_transparent_key<flat_set BOOST_MOVE_I K BOOST_MOVE_I iterator>::type)
       insert(const_iterator p, K &&x)
    {  return this->tree_t::insert_unique(p, boost::forward<K>(x)); }
 
@@ -765,11 +872,19 @@ class flat_set
    //! <b>Effects</b>: inserts each element from the range [first,last) if and only
    //!   if there is no element with key equivalent to the key of that element.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
-   //! <b>Note</b>: If an element is inserted it might invalidate elements.
+   //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
    template <class InputIterator>
-   inline void insert(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
       {  this->tree_t::insert_unique_range(first, last);  }
 
    //! <b>Requires</b>: first, last are not iterators into *this and
@@ -779,21 +894,37 @@ class flat_set
    //! <b>Effects</b>: inserts each element from the range [first,last) .This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear.
    //!
-   //! <b>Note</b>: Non-standard extension. If an element is inserted it might invalidate elements.
+   //! <b>Note</b>: Non-standard extension. Can invalidate all iterators and references, also when no element is inserted.
    template <class InputIterator>
-   inline void insert(ordered_unique_range_t, InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(ordered_unique_range_t, InputIterator first, InputIterator last)
       {  this->tree_t::insert_unique_range(ordered_unique_range, first, last);  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) if and only
    //!   if there is no element with key equivalent to the key of that element.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
-   //! <b>Note</b>: If an element is inserted it might invalidate elements.
-   inline void insert(std::initializer_list<value_type> il)
+   //! <b>Note</b>: Can invalidate all iterators and references, also when no element is inserted.
+   BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
    {  this->tree_t::insert_unique_range(il.begin(), il.end()); }
 
    //! <b>Requires</b>: Range [il.begin(), il.end()) must be ordered according to the predicate
@@ -802,40 +933,55 @@ class flat_set
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()) .This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear.
    //!
-   //! <b>Note</b>: Non-standard extension. If an element is inserted it might invalidate elements.
-   inline void insert(ordered_unique_range_t, std::initializer_list<value_type> il)
+   //! <b>Note</b>: Non-standard extension. Can invalidate all iterators and references, also when no element is inserted.
+   BOOST_CONTAINER_FORCEINLINE void insert(ordered_unique_range_t, std::initializer_list<value_type> il)
    {  this->tree_t::insert_unique_range(ordered_unique_range, il.begin(), il.end()); }
 #endif
 
    //! @copydoc ::boost::container::flat_map::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_unique(source.tree());   }
+   BOOST_CONTAINER_FORCEINLINE void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_set::merge(flat_set<Key, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG flat_set<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_set<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_set<Key, C2, AllocatorOrContainer>&>(source));   }
 
    //! @copydoc ::boost::container::flat_map::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_unique(source.tree());   }
+   BOOST_CONTAINER_FORCEINLINE void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
+   {  this->tree_t::merge_unique(source);   }
 
    //! @copydoc ::boost::container::flat_set::merge(flat_multiset<Key, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG flat_multiset<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_multiset<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_multiset<Key, C2, AllocatorOrContainer>&>(source));   }
 
    //! <b>Effects</b>: If present, erases the element in the container with key equivalent to x.
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move assignment of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus erasure time
    //!   linear to the elements with bigger keys.
-   inline size_type erase(const key_type& x)
+   BOOST_CONTAINER_FORCEINLINE size_type erase(const key_type& x)
    {  return this->tree_t::erase_unique(x);   }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
@@ -846,21 +992,41 @@ class flat_set
    //!   following q prior to the element being erased. If no such element exists,
    //!   returns end().
    //!
-   //! <b>Complexity</b>: Linear to the elements with keys bigger than p
+   //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
-   //! <b>Note</b>: Invalidates elements with keys
-   //!   not less than the erased element.
-   iterator erase(const_iterator p);
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move assignment of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
+   //! <b>Complexity</b>: Linear to the elements after p
+   //!
+   //! <b>Note</b>: Invalidates iterators and references to the erased element and to the
+   //!   elements after it, and the past-the-end iterator.
+   iterator erase(const_iterator p)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>())));
 
    //! <b>Effects</b>: Erases all the elements in the range [first, last).
    //!
-   //! <b>Returns</b>: Returns last.
+   //! <b>Returns</b>: An iterator to the element that last pointed to before the erasure.
    //!
-   //! <b>Complexity</b>: size()*N where N is the distance from first to last.
+   //! <b>Throws</b>: Nothing if erase of sequence_type cannot throw.
    //!
-   //! <b>Complexity</b>: Logarithmic search time plus erasure time
-   //!   linear to the elements with bigger keys.
-   iterator erase(const_iterator first, const_iterator last);
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move assignment of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
+   //! <b>Complexity</b>: Linear to the distance between first and last, plus the number
+   //!   of elements after last.
+   iterator erase(const_iterator first, const_iterator last)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())));
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -868,8 +1034,17 @@ class flat_set
    //! <b>Effects</b>: If present, erases the element in the container with key equivalent to x.
    //!
    //! <b>Returns</b>: Returns the number of erased elements.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if the move assignment of value_type is noexcept.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    template<class K>
    size_type erase(K && k);
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
@@ -877,9 +1052,12 @@ class flat_set
    //!   It is noexcept if the swaps of Compare and sequence_type are noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(flat_set& x)
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_set& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
-                       && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+                       && boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->tree_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: erase(begin(),end()).
    //!
@@ -892,13 +1070,15 @@ class flat_set
    //!   of which a was constructed.
    //!
    //! <b>Complexity</b>: Constant.
-   key_compare key_comp() const;
+   key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Effects</b>: Returns an object of value_compare constructed out
    //!   of the comparison object.
    //!
    //! <b>Complexity</b>: Constant.
-   value_compare value_comp() const;
+   value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! <b>Returns</b>: An iterator pointing to an element with the key
    //!   equivalent to x, or end() if such an element is not found.
@@ -986,11 +1166,18 @@ class flat_set
    using tree_t::erase;
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using tree_t::count;
+   #endif
+
    //! <b>Returns</b>: The number of elements with key equivalent to x.
    //!
    //! <b>Complexity</b>: log(size())+count(k)
-   inline size_type count(const key_type& x) const
+   BOOST_CONTAINER_FORCEINLINE size_type count(const key_type& x) const
    {  return static_cast<size_type>(this->tree_t::find(x) != this->tree_t::cend());  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Requires</b>: This overload is available only if
    //! key_compare::is_transparent exists.
@@ -999,12 +1186,7 @@ class flat_set
    //!
    //! <b>Complexity</b>: log(size())+count(k)
    template<typename K>
-   inline size_type count(const K& x) const
-      //Don't use find() != end optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::count(x);  }
-
-   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+   size_type count(const K& x) const;
 
    //! <b>Returns</b>: Returns true if there is an element with key
    //!   equivalent to key in the container, otherwise false.
@@ -1088,43 +1270,42 @@ class flat_set
 
    #endif   //   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   //A key of other type can match several elements: the base version has no unique key optimization
+   using tree_t::equal_range;
+   #endif
+
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   inline std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
+   BOOST_CONTAINER_FORCEINLINE std::pair<const_iterator, const_iterator> equal_range(const key_type& x) const
    {  return this->tree_t::lower_bound_range(x);  }
 
    //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
    //!
    //! <b>Complexity</b>: Logarithmic
-   inline std::pair<iterator,iterator> equal_range(const key_type& x)
+   BOOST_CONTAINER_FORCEINLINE std::pair<iterator,iterator> equal_range(const key_type& x)
    {  return this->tree_t::lower_bound_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   std::pair<iterator,iterator> equal_range(const K& x)
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::equal_range(x);  }
-
-   //! <b>Requires</b>: This overload is available only if
-   //! key_compare::is_transparent exists.
-   //!
-   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
-   //!
-   //! <b>Complexity</b>: Logarithmic
-   template<typename K>
-   std::pair<const_iterator,const_iterator> equal_range(const K& x) const
-      //Don't use lower_bound_range optimization here as transparent comparators with key K might
-      //return a different range than key_type (which can only return a single element range)
-   {  return this->tree_t::equal_range(x);  }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<iterator,iterator> equal_range(const K& x);
+
+   //! <b>Requires</b>: This overload is available only if
+   //! key_compare::is_transparent exists.
+   //!
+   //! <b>Effects</b>: Equivalent to std::make_pair(this->lower_bound(k), this->upper_bound(k)).
+   //!
+   //! <b>Complexity</b>: Logarithmic
+   template<typename K>
+   std::pair<const_iterator,const_iterator> equal_range(const K& x) const;
 
    //! <b>Effects</b>: Returns true if x and y are equal
    //!
@@ -1164,7 +1345,8 @@ class flat_set
    //! <b>Postcondition</b>: this->empty()
    //!
    //! <b>Throws</b>: If sequence_type's move constructor throws 
-   sequence_type extract_sequence();
+   sequence_type extract_sequence()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value);
 
    #endif   //#ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 
@@ -1174,7 +1356,7 @@ class flat_set
    //! <b>Complexity</b>: Assuming O(1) move assignment, O(NlogN) with N = seq.size()
    //!
    //! <b>Throws</b>: If the comparison or the move constructor throws
-   inline void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_unique(boost::move(seq));  }
 
    //! <b>Requires</b>: seq shall be ordered according to this->compare()
@@ -1186,16 +1368,19 @@ class flat_set
    //! <b>Complexity</b>: Assuming O(1) move assignment, O(1)
    //!
    //! <b>Throws</b>: If the move assignment throws
-   inline void adopt_sequence(ordered_unique_range_t, BOOST_RV_REF(sequence_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_unique_range_t, BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_unique(ordered_unique_range_t(), boost::move(seq));  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   inline const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return this->get_sequence_cref();  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 };
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1204,7 +1389,7 @@ class flat_set
 //!
 //! <b>Complexity</b>: Linear.
 template <class K, class C, class A, class Pred>
-inline typename flat_set<K, C, A>::size_type erase_if(flat_set<K, C, A>& c, Pred pred)
+BOOST_CONTAINER_FORCEINLINE typename flat_set<K, C, A>::size_type erase_if(flat_set<K, C, A>& c, Pred pred)
 {
    return dtl::flat_tree_container_erase_if(c.get_sequence_ref(), pred);
 }
@@ -1223,19 +1408,10 @@ flat_set(InputIterator, InputIterator) ->
 //! trailing argument is used as the allocator if it is an allocator type, otherwise
 //! it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    flat_set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    flat_set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+flat_set(InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   flat_set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `flat_set` to be constructed from the iterator
 //! range <code>[first, last)</code>, deducing the key type from `InputIterator` and
@@ -1261,19 +1437,10 @@ flat_set(ordered_unique_range_t, InputIterator, InputIterator) ->
 //! from `InputIterator`. The trailing argument is used as the allocator if it is an
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
-    flat_set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    flat_set< it_based_value_type_t<InputIterator>
-            , typename dtl::if_c< // Compare
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , std::less<it_based_value_type_t<InputIterator>>
-                , AllocatorOrCompare
-            >::type
-            , typename dtl::if_c< // Allocator
-                dtl::is_allocator<AllocatorOrCompare>::value
-                , AllocatorOrCompare
-                , new_allocator<it_based_value_type_t<InputIterator>>
-                >::type
-            >;
+flat_set(ordered_unique_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
+   flat_set< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `flat_set` to be constructed from an already
 //! ordered, unique iterator range <code>[first, last)</code>, deducing the key type
@@ -1316,7 +1483,10 @@ namespace container {
 //! Using vector-like sequence containers means that inserting a new element into a flat_multiset might invalidate
 //! previous iterators and references (unless that sequence container is <i>stable_vector</i> or a similar
 //! container that offers stable pointers and references). Similarly, erasing an element might invalidate
-//! iterators and references pointing to elements that come after (their keys are bigger) the erased element.
+//! iterators and references pointing to the erased element and to the elements that come after it.
+//! swap() and the moves follow the rules of the sequence container. For example, with vector they keep
+//! the iterators, references and pointers to the elements valid, and they refer to the same elements in
+//! the other container.
 //!
 //! This container provides random-access iterators.
 //!
@@ -1326,7 +1496,13 @@ namespace container {
 //!   - The allocator to allocate <code>value_type</code>s (e.g. <i>allocator< std::pair<Key, T> > </i>).
 //!     (in this case <i>sequence_type</i> will be vector<value_type, AllocatorOrContainer>)
 //!   - The SequenceContainer to be used as the underlying <i>sequence_type</i>. It must be a vector-like
-//!     sequence container with random-access iterators.
+//!     sequence container with random-access iterators that meets the standard requirements of an
+//!     allocator-aware container.
+//!     If the insertion of one element throws, it must have no effects, unless the exception is thrown by the
+//!     construction of the new element, by a copy/move construction (all of them through the allocator) or by a
+//!     copy/move assignment of <code>value_type</code>. In these cases the sequence must only stay valid. This
+//!     requirement is weaker than the guarantees of the standard <i>vector</i> and <i>deque</i>.
+//!     <code>size()</code> and <code>max_size()</code> must not throw.
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 template <class Key, class Compare = std::less<Key>, class AllocatorOrContainer = new_allocator<Key> >
 #else
@@ -1341,13 +1517,6 @@ class flat_multiset
    private:
    BOOST_COPYABLE_AND_MOVABLE(flat_multiset)
    typedef dtl::flat_tree<Key, dtl::identity<Key>, Compare, AllocatorOrContainer> tree_t;
-
-   public:
-   tree_t &tree()
-   {  return *this;  }
-
-   const tree_t &tree() const
-   {  return *this;  }
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -1377,46 +1546,47 @@ class flat_multiset
    typedef typename sequence_type::const_reverse_iterator                           const_reverse_iterator;
 
    //! @copydoc ::boost::container::flat_set::flat_set()
-   inline flat_multiset() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<tree_t>::value)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<sequence_type>::value &&
+                        dtl::is_nothrow_default_constructible<Compare>::value)
       : tree_t()
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(const Compare&)
-   inline explicit flat_multiset(const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE explicit flat_multiset(const Compare& comp)
       : tree_t(comp)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(const allocator_type&)
-   inline explicit flat_multiset(const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE explicit flat_multiset(const allocator_type& a)
       : tree_t(a)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(const Compare&, const allocator_type&)
-   inline flat_multiset(const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(const Compare& comp, const allocator_type& a)
       : tree_t(comp, a)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(InputIterator, InputIterator)
    template <class InputIterator>
-   inline flat_multiset(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(InputIterator first, InputIterator last)
       : tree_t(false, first, last)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(InputIterator, InputIterator, const allocator_type&)
    template <class InputIterator>
-   inline flat_multiset(InputIterator first, InputIterator last, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(InputIterator first, InputIterator last, const allocator_type& a)
       : tree_t(false, first, last, a)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(InputIterator, InputIterator, const Compare& comp)
    template <class InputIterator>
-   inline flat_multiset(InputIterator first, InputIterator last, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(InputIterator first, InputIterator last, const Compare& comp)
       : tree_t(false, first, last, comp)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(InputIterator, InputIterator, const Compare& comp, const allocator_type&)
    template <class InputIterator>
-   inline flat_multiset(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : tree_t(false, first, last, comp, a)
    {}
 
@@ -1430,7 +1600,7 @@ class flat_multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline flat_multiset(ordered_range_t, InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, InputIterator first, InputIterator last)
       : tree_t(ordered_range, first, last)
    {}
 
@@ -1444,7 +1614,7 @@ class flat_multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp)
       : tree_t(ordered_range, first, last, comp)
    {}
 
@@ -1458,7 +1628,7 @@ class flat_multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const Compare& comp, const allocator_type& a)
       : tree_t(ordered_range, first, last, comp, a)
    {}
 
@@ -1472,28 +1642,28 @@ class flat_multiset
    //!
    //! <b>Note</b>: Non-standard extension.
    template <class InputIterator>
-   inline flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const allocator_type &a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, InputIterator first, InputIterator last, const allocator_type &a)
       : tree_t(ordered_range, first, last, Compare(), a)
    {}
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
-   //! @copydoc ::boost::container::flat_set::flat_set(std::initializer_list<value_type)
-   inline flat_multiset(std::initializer_list<value_type> il)
+   //! @copydoc ::boost::container::flat_set::flat_set(std::initializer_list<value_type>)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(std::initializer_list<value_type> il)
       : tree_t(false, il.begin(), il.end())
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(std::initializer_list<value_type>, const allocator_type&)
-   inline flat_multiset(std::initializer_list<value_type> il, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(std::initializer_list<value_type> il, const allocator_type& a)
       : tree_t(false, il.begin(), il.end(), a)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(std::initializer_list<value_type>, const Compare& comp)
-   inline flat_multiset(std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(std::initializer_list<value_type> il, const Compare& comp)
       : tree_t(false, il.begin(), il.end(), comp)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(std::initializer_list<value_type>, const Compare& comp, const allocator_type&)
-   inline flat_multiset(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : tree_t(false, il.begin(), il.end(), comp, a)
    {}
 
@@ -1506,7 +1676,7 @@ class flat_multiset
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_multiset(ordered_range_t, std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, std::initializer_list<value_type> il)
       : tree_t(ordered_range, il.begin(), il.end())
    {}
 
@@ -1519,7 +1689,7 @@ class flat_multiset
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp)
       : tree_t(ordered_range, il.begin(), il.end(), comp)
    {}
 
@@ -1532,39 +1702,41 @@ class flat_multiset
    //! <b>Complexity</b>: Linear in N.
    //!
    //! <b>Note</b>: Non-standard extension.
-   inline flat_multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(ordered_range_t, std::initializer_list<value_type> il, const Compare& comp, const allocator_type& a)
       : tree_t(ordered_range, il.begin(), il.end(), comp, a)
    {}
 #endif
 
    //! @copydoc ::boost::container::flat_set::flat_set(const flat_set &)
-   inline flat_multiset(const flat_multiset& x)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(const flat_multiset& x)
       : tree_t(static_cast<const tree_t&>(x))
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(flat_set &&)
-   inline flat_multiset(BOOST_RV_REF(flat_multiset) x)
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<tree_t>::value)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(BOOST_RV_REF(flat_multiset) x)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value &&
+                        dtl::is_nothrow_copy_constructible<Compare>::value)
       : tree_t(boost::move(static_cast<tree_t&>(x)))
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(const flat_set &, const allocator_type &)
-   inline flat_multiset(const flat_multiset& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(const flat_multiset& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : tree_t(static_cast<const tree_t&>(x), a)
    {}
 
    //! @copydoc ::boost::container::flat_set::flat_set(flat_set &&, const allocator_type &)
-   inline flat_multiset(BOOST_RV_REF(flat_multiset) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset(BOOST_RV_REF(flat_multiset) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : tree_t(BOOST_MOVE_BASE(tree_t, x), a)
    {}
 
    //! @copydoc ::boost::container::flat_set::operator=(const flat_set &)
-   inline flat_multiset& operator=(BOOST_COPY_ASSIGN_REF(flat_multiset) x)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset& operator=(BOOST_COPY_ASSIGN_REF(flat_multiset) x)
    {  return static_cast<flat_multiset&>(this->tree_t::operator=(static_cast<const tree_t&>(x)));  }
 
    //! @copydoc ::boost::container::flat_set::operator=(flat_set &&)
-   inline flat_multiset& operator=(BOOST_RV_REF(flat_multiset) x)
-      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<tree_t>::value)
+   BOOST_CONTAINER_FORCEINLINE flat_multiset& operator=(BOOST_RV_REF(flat_multiset) x)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<sequence_type>::value &&
+                        dtl::is_nothrow_copy_assignable<Compare>::value)
    {  return static_cast<flat_multiset&>(this->tree_t::operator=(BOOST_MOVE_BASE(tree_t, x)));  }
 
    //! <b>Effects</b>: x.swap(y)
@@ -1572,7 +1744,7 @@ class flat_multiset
    //! <b>Throws</b>: If x.swap(y) throws. It is noexcept if x.swap(y) is noexcept.
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(flat_multiset& x, flat_multiset& y)
+   BOOST_CONTAINER_FORCEINLINE friend void swap(flat_multiset& x, flat_multiset& y)
       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {  x.swap(y);  }
 
@@ -1665,12 +1837,22 @@ class flat_multiset
    //!   std::forward<Args>(args)... and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
-   inline iterator emplace(BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace(BOOST_FWD_REF(Args)... args)
    {  return this->tree_t::emplace_equal(boost::forward<Args>(args)...); }
 
    //! <b>Effects</b>: Inserts an object of type Key constructed with
@@ -1680,23 +1862,33 @@ class flat_multiset
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class... Args>
-   inline iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator p, BOOST_FWD_REF(Args)... args)
    {  return this->tree_t::emplace_hint_equal(p, boost::forward<Args>(args)...); }
 
    #else // !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
    #define BOOST_CONTAINER_FLAT_MULTISET_EMPLACE_CODE(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace(BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace(BOOST_MOVE_UREF##N)\
    {  return this->tree_t::emplace_equal(BOOST_MOVE_FWD##N);  }\
    \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator hint BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {  return this->tree_t::emplace_hint_equal(hint BOOST_MOVE_I##N BOOST_MOVE_FWD##N); }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_FLAT_MULTISET_EMPLACE_CODE)
@@ -1708,6 +1900,16 @@ class flat_multiset
    //! <b>Effects</b>: Inserts x and returns the iterator pointing to the
    //!   newly inserted element.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: copy and move construction,
+   //!      and copy and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
    //!
@@ -1716,6 +1918,16 @@ class flat_multiset
 
    //! <b>Effects</b>: Inserts a new value_type move constructed from x
    //!   and returns the iterator pointing to the newly inserted element.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Logarithmic search time plus linear insertion
    //!   to the elements with bigger keys than x.
@@ -1733,6 +1945,16 @@ class flat_multiset
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: copy and move construction,
+   //!      and copy and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
    //!
@@ -1744,6 +1966,16 @@ class flat_multiset
    //!
    //! <b>Returns</b>: An iterator pointing to the element with key equivalent
    //!   to the key of x.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a known node-based container like <i>stable_vector</i>.</li>
+   //!   <li>Otherwise, no effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default), and the move construction and the move assignment of value_type are noexcept.</li>
+   //!   <li>Otherwise, no effects if these operations are noexcept: new element construction,
+   //!      move construction and move assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Logarithmic search time (constant if x is inserted
    //!   right before p) plus insertion linear to the elements with bigger keys than x.
@@ -1758,11 +1990,19 @@ class flat_multiset
    //!
    //! <b>Effects</b>: inserts each element from the range [first,last) .
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
    template <class InputIterator>
-   inline void insert(InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(InputIterator first, InputIterator last)
       {  this->tree_t::insert_equal_range(first, last);  }
 
    //! <b>Requires</b>: first, last are not iterators into *this and
@@ -1771,20 +2011,36 @@ class flat_multiset
    //! <b>Effects</b>: inserts each element from the range [first,last) .This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Non-standard extension. If an element is inserted it might invalidate elements.
    template <class InputIterator>
-   inline void insert(ordered_range_t, InputIterator first, InputIterator last)
+   BOOST_CONTAINER_FORCEINLINE void insert(ordered_range_t, InputIterator first, InputIterator last)
       {  this->tree_t::insert_equal_range(ordered_range, first, last);  }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()).
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: N log(N).
    //!
    //! <b>Note</b>: If an element is inserted it might invalidate elements.
-   inline void insert(std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE void insert(std::initializer_list<value_type> il)
    {  this->tree_t::insert_equal_range(il.begin(), il.end()); }
 
    //! <b>Requires</b>: Range [il.begin(), il.end()) must be ordered according to the predicate.
@@ -1792,61 +2048,80 @@ class flat_multiset
    //! <b>Effects</b>: inserts each element from the range [il.begin(), il.end()). This function
    //! is more efficient than the normal range creation for ordered ranges.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if sequence_type is a sequence container of Boost.Container (like <i>vector</i>,
+   //!      the default) and these operations are noexcept: comparison, move construction and move
+   //!      assignment of value_type.</li>
+   //!   <li>Otherwise, if an exception is thrown, the container can be left empty.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear.
    //!
    //! <b>Note</b>: Non-standard extension. If an element is inserted it might invalidate elements.
-   inline void insert(ordered_range_t, std::initializer_list<value_type> il)
+   BOOST_CONTAINER_FORCEINLINE void insert(ordered_range_t, std::initializer_list<value_type> il)
    {  this->tree_t::insert_equal_range(ordered_range, il.begin(), il.end()); }
 #endif
 
    //! @copydoc ::boost::container::flat_multimap::merge(flat_multimap<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_equal(source.tree());   }
+   BOOST_CONTAINER_FORCEINLINE void merge(flat_multiset<Key, C2, AllocatorOrContainer>& source)
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multiset::merge(flat_multiset<Key, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG flat_multiset<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_multiset<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_multiset<Key, C2, AllocatorOrContainer>&>(source));   }
 
    //! @copydoc ::boost::container::flat_multimap::merge(flat_map<Key, T, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
-   {  this->tree_t::merge_equal(source.tree());   }
+   BOOST_CONTAINER_FORCEINLINE void merge(flat_set<Key, C2, AllocatorOrContainer>& source)
+   {  this->tree_t::merge_equal(source);   }
 
    //! @copydoc ::boost::container::flat_multiset::merge(flat_set<Key, C2, AllocatorOrContainer>&)
    template<class C2>
-   inline void merge(BOOST_RV_REF_BEG flat_set<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
+   BOOST_CONTAINER_FORCEINLINE void merge(BOOST_RV_REF_BEG flat_set<Key, C2, AllocatorOrContainer> BOOST_RV_REF_END source)
    {  return this->merge(static_cast<flat_set<Key, C2, AllocatorOrContainer>&>(source));   }
 
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::flat_set::erase(const_iterator)
-   iterator erase(const_iterator p);
+   iterator erase(const_iterator p)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>())));
 
    //! @copydoc ::boost::container::flat_set::erase(const key_type&)
    size_type erase(const key_type& x);
 
    //! @copydoc ::boost::container::flat_set::erase(const_iterator,const_iterator)
-   iterator erase(const_iterator first, const_iterator last);
+   iterator erase(const_iterator first, const_iterator last)
+      BOOST_NOEXCEPT_IF(noexcept(boost::move_detail::declval<sequence_type&>().erase
+         (boost::move_detail::declval<const_iterator>(), boost::move_detail::declval<const_iterator>())));
 
    //! @copydoc ::boost::container::flat_set::erase(K&&)
    template<class K>
    size_type erase(K && k);
 
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
+
    //! @copydoc ::boost::container::flat_set::swap
-   void swap(flat_multiset& x)
+   BOOST_CONTAINER_FORCEINLINE void swap(flat_multiset& x)
       BOOST_NOEXCEPT_IF(  boost::container::dtl::is_nothrow_swappable<sequence_type>::value
-                       && boost::container::dtl::is_nothrow_swappable<Compare>::value );
+                       && boost::container::dtl::is_nothrow_swappable<Compare>::value )
+   {  this->tree_t::swap(x);  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! @copydoc ::boost::container::flat_set::clear
    void clear() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! @copydoc ::boost::container::flat_set::key_comp
-   key_compare key_comp() const;
+   key_compare key_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! @copydoc ::boost::container::flat_set::value_comp
-   value_compare value_comp() const;
+   value_compare value_comp() const
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_copy_constructible<key_compare>::value);
 
    //! @copydoc ::boost::container::flat_set::find(const key_type& )
    iterator find(const key_type& x);
@@ -1932,7 +2207,8 @@ class flat_multiset
    //! <b>Postcondition</b>: this->empty()
    //!
    //! <b>Throws</b>: If secuence_type's move constructor throws 
-   sequence_type extract_sequence();
+   sequence_type extract_sequence()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_constructible<sequence_type>::value);
 
    #endif   //#ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 
@@ -1942,7 +2218,7 @@ class flat_multiset
    //! <b>Complexity</b>: Assuming O(1) move assignment, O(NlogN) with N = seq.size()
    //!
    //! <b>Throws</b>: If the comparison or the move constructor throws
-   inline void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence(BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_equal(boost::move(seq));  }
 
    //! <b>Requires</b>: seq shall be ordered according to this->compare()
@@ -1953,16 +2229,19 @@ class flat_multiset
    //! <b>Complexity</b>: Assuming O(1) move assignment, O(1)
    //!
    //! <b>Throws</b>: If the move assignment throws
-   inline void adopt_sequence(ordered_range_t, BOOST_RV_REF(sequence_type) seq)
+   BOOST_CONTAINER_FORCEINLINE void adopt_sequence(ordered_range_t, BOOST_RV_REF(sequence_type) seq)
    {  this->tree_t::adopt_sequence_equal(ordered_range_t(), boost::move(seq));  }
+
+   #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 
    //! <b>Effects</b>: Returns a const view of the underlying sequence.
    //!
    //! <b>Complexity</b>: Constant
    //!
    //! <b>Throws</b>: Nothing
-   inline const sequence_type & sequence() const BOOST_NOEXCEPT
-   {  return this->get_sequence_cref();  }
+   const sequence_type & sequence() const BOOST_NOEXCEPT;
+
+   #endif   //#if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
 };
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1971,7 +2250,7 @@ class flat_multiset
 //!
 //! <b>Complexity</b>: Linear.
 template <class K, class C, class A, class Pred>
-inline typename flat_multiset<K, C, A>::size_type erase_if(flat_multiset<K, C, A>& c, Pred pred)
+BOOST_CONTAINER_FORCEINLINE typename flat_multiset<K, C, A>::size_type erase_if(flat_multiset<K, C, A>& c, Pred pred)
 {
    return dtl::flat_tree_container_erase_if(c.get_sequence_ref(), pred);
 }
@@ -1992,18 +2271,9 @@ flat_multiset(InputIterator, InputIterator) ->
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 flat_multiset(InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    flat_multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   flat_multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `flat_multiset` to be constructed from the
 //! iterator range <code>[first, last)</code>, deducing the key type from
@@ -2030,18 +2300,9 @@ flat_multiset(ordered_range_t, InputIterator, InputIterator) ->
 //! allocator type, otherwise it is used as the comparator.
 template < typename InputIterator, typename AllocatorOrCompare>
 flat_multiset(ordered_range_t, InputIterator, InputIterator, AllocatorOrCompare const&) ->
-    flat_multiset < it_based_value_type_t<InputIterator>
-                  , typename dtl::if_c< // Compare
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , std::less<it_based_value_type_t<InputIterator>>
-                      , AllocatorOrCompare
-                  >::type
-                  , typename dtl::if_c< // Allocator
-                      dtl::is_allocator<AllocatorOrCompare>::value
-                      , AllocatorOrCompare
-                      , new_allocator<it_based_value_type_t<InputIterator>>
-                      >::type
-                  >;
+   flat_multiset< it_based_value_type_t<InputIterator>
+      , dtl::ctad_compare_t<AllocatorOrCompare, std::less<it_based_value_type_t<InputIterator>>>
+      , dtl::ctad_alloc_t<AllocatorOrCompare, new_allocator<it_based_value_type_t<InputIterator>>>>;
 
 //! <b>Deduction guide</b>: allows a `flat_multiset` to be constructed from an already
 //! ordered iterator range <code>[first, last)</code>, deducing the key type from

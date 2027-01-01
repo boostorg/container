@@ -51,6 +51,68 @@ void test_partition_copy_segmented()
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
    BOOST_TEST_EQ(odds[3], 7);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 6, inside the second source segment
+      boost::container::vector<int> evens2(7, 0), odds2(7, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 2, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 5);
+      BOOST_TEST_EQ(odds2[3], 0);
+
+      //The false output is full first: the stop is at 3, although the true output has room
+      boost::container::vector<int> out2(7, 0), odds3(7, 0);
+      const trio_t br = segmented_partition_copy
+         (sv.begin(), sv.end(), out2.begin(), out2.end(), odds3.begin(), odds3.begin() + 1, is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv, 2));
+      BOOST_TEST(br.second == out2.begin() + 1);
+      BOOST_TEST(br.third  == odds3.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 0);
+      BOOST_TEST_EQ(odds3[0], 1);
+      BOOST_TEST_EQ(odds3[1], 0);
+
+      //A second call from br.first continues the copy
+      const trio_t rb2 = segmented_partition_copy
+         (br.first, sv.end(), br.second, out2.end(), br.third, odds3.end(), is_even());
+      BOOST_TEST(rb2.first  == sv.end());
+      BOOST_TEST(rb2.second == out2.begin() + 3);
+      BOOST_TEST(rb2.third  == odds3.begin() + 4);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 7, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(odds3[i], bexp_f[i]);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(4, 0), odds2(5, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin() + 4, is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin() + 4);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 7, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_empty()
@@ -62,6 +124,32 @@ void test_partition_copy_empty()
       segmented_partition_copy(sv.begin(), sv.end(), evens.begin(), odds.begin(), is_even());
    BOOST_TEST(r.first  == evens.begin());
    BOOST_TEST(r.second == odds.begin());
+   //Bounded outputs: an output ends first (both outputs are empty, nothing is read)
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(1, 9), odds2(1, 9);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin(), odds2.begin(), odds2.begin(), is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 9);
+      BOOST_TEST_EQ(odds2[0], 9);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(2, 9), odds2(2, 9);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 9);
+      BOOST_TEST_EQ(odds2[0], 9);
+   }
 }
 
 void test_partition_copy_all_true()
@@ -77,6 +165,48 @@ void test_partition_copy_all_true()
 
    BOOST_TEST_EQ(static_cast<std::size_t>(r.first  - evens.begin()), 3u);
    BOOST_TEST_EQ(static_cast<std::size_t>(r.second - odds.begin()),  0u);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 6
+      boost::container::vector<int> evens2(3, 0), odds2(1, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 2, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 2));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 0);
+
+      //A zero-size true output stops at the first element, although the false output has room
+      boost::container::vector<int> out2(1, 0);
+      const trio_t br = segmented_partition_copy
+         (sv.begin(), sv.end(), out2.begin(), out2.begin(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(br.first  == sv.begin());
+      BOOST_TEST(br.second == out2.begin());
+      BOOST_TEST(br.third  == odds2.begin());
+      BOOST_TEST_EQ(out2[0], 0);
+      BOOST_TEST_EQ(odds2[0], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The false output has zero size, but no element goes there
+      boost::container::vector<int> evens2(4, 0), odds2(1, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin(), is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin());
+      const int bexp[] = {2, 4, 6, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp[i]);
+      BOOST_TEST_EQ(odds2[0], 0);
+   }
 }
 
 void test_partition_copy_non_segmented()
@@ -98,6 +228,54 @@ void test_partition_copy_non_segmented()
    BOOST_TEST_EQ(odds[0], 1);
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<vit_t, vit_t, vit_t> trio_t;
+      //The false output is full first: the stop is at 5
+      boost::container::vector<int> evens2(5, 0), odds2(5, 0);
+      const trio_t rb = segmented_partition_copy
+         (v.begin(), v.end(), evens2.begin(), evens2.end(), odds2.begin(), odds2.begin() + 2, is_even());
+      BOOST_TEST(rb.first  == v.begin() + 4);
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 0);
+
+      //The true output is full first: the stop is at 4
+      boost::container::vector<int> out2(5, 0), odds3(5, 0);
+      const trio_t br = segmented_partition_copy
+         (v.begin(), v.end(), out2.begin(), out2.begin() + 1, odds3.begin(), odds3.end(), is_even());
+      BOOST_TEST(br.first  == v.begin() + 3);
+      BOOST_TEST(br.second == out2.begin() + 1);
+      BOOST_TEST(br.third  == odds3.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 0);
+      BOOST_TEST_EQ(odds3[0], 1);
+      BOOST_TEST_EQ(odds3[1], 3);
+      BOOST_TEST_EQ(odds3[2], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<vit_t, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(5, 0), odds2(5, 0);
+      const trio_t rb = segmented_partition_copy
+         (v.begin(), v.end(), evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == v.end());
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_sentinel_segmented()
@@ -129,6 +307,57 @@ void test_partition_copy_sentinel_segmented()
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
    BOOST_TEST_EQ(odds[3], 7);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 4, the start of the second source segment
+      boost::container::vector<int> evens2(7, 0), odds2(7, 0);
+      const trio_t rb = segmented_partition_copy
+         ( sv.begin(), test_detail::make_sentinel(sv.end())
+         , evens2.begin(), evens2.begin() + 1, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == evens2.begin() + 1);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 0);
+
+      //The false output is full first: the stop is at 7, inside the last source segment
+      boost::container::vector<int> out2(7, 0), odds3(7, 0);
+      const trio_t br = segmented_partition_copy
+         ( sv.begin(), test_detail::make_sentinel(sv.end())
+         , out2.begin(), out2.end(), odds3.begin(), odds3.begin() + 3, is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv, 6));
+      BOOST_TEST(br.second == out2.begin() + 3);
+      BOOST_TEST(br.third  == odds3.begin() + 3);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(out2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds3[i], bexp_f[i]);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(7, 0), odds2(7, 0);
+      const trio_t rb = segmented_partition_copy
+         ( sv.begin(), test_detail::make_sentinel(sv.end())
+         , evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin() + 4);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 7, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_sentinel_non_segmented()
@@ -150,6 +379,54 @@ void test_partition_copy_sentinel_non_segmented()
    BOOST_TEST_EQ(odds[0], 1);
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<vit_t, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 4
+      boost::container::vector<int> evens2(5, 0), odds2(5, 0);
+      const trio_t rb = segmented_partition_copy
+         ( v.begin(), test_detail::make_sentinel(v.end())
+         , evens2.begin(), evens2.begin() + 1, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == v.begin() + 3);
+      BOOST_TEST(rb.second == evens2.begin() + 1);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 0);
+
+      //A zero-size false output stops at the first element, although the true output has room
+      boost::container::vector<int> out2(5, 0), odds3(1, 0);
+      const trio_t br = segmented_partition_copy
+         ( v.begin(), test_detail::make_sentinel(v.end())
+         , out2.begin(), out2.end(), odds3.begin(), odds3.begin(), is_even());
+      BOOST_TEST(br.first  == v.begin());
+      BOOST_TEST(br.second == out2.begin());
+      BOOST_TEST(br.third  == odds3.begin());
+      BOOST_TEST_EQ(out2[0], 0);
+      BOOST_TEST_EQ(odds3[0], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<vit_t, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(3, 0), odds2(4, 0);
+      const trio_t rb = segmented_partition_copy
+         ( v.begin(), test_detail::make_sentinel(v.end())
+         , evens2.begin(), evens2.begin() + 2, odds2.begin(), odds2.begin() + 3, is_even());
+      BOOST_TEST(rb.first  == v.end());
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_seg2()
@@ -178,6 +455,66 @@ void test_partition_copy_seg2()
    BOOST_TEST_EQ(odds[0], 1);
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The false output is full first: the stop is at 5, inside the second source segment
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv2.begin(), sv2.end(), evens2.begin(), evens2.end(), odds2.begin(), odds2.begin() + 2, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv2, 4));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 0);
+
+      //A second call from rb.first continues the copy
+      const trio_t br = segmented_partition_copy
+         (rb.first, sv2.end(), rb.second, evens2.end(), rb.third, odds2.end(), is_even());
+      BOOST_TEST(br.first  == sv2.end());
+      BOOST_TEST(br.second == evens2.begin() + 3);
+      BOOST_TEST(br.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+
+      //The true output is full first: the stop is at 2, inside the first source segment
+      boost::container::vector<int> out2(6, 0), odds3(6, 0);
+      const trio_t rb2 = segmented_partition_copy
+         (sv2.begin(), sv2.end(), out2.begin(), out2.begin(), odds3.begin(), odds3.end(), is_even());
+      BOOST_TEST(rb2.first  == test_detail::iter_at(sv2, 1));
+      BOOST_TEST(rb2.second == out2.begin());
+      BOOST_TEST(rb2.third  == odds3.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 0);
+      BOOST_TEST_EQ(odds3[0], 1);
+      BOOST_TEST_EQ(odds3[1], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(4, 0), odds2(4, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv2.begin(), sv2.end(), evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin() + 3, is_even());
+      BOOST_TEST(rb.first  == sv2.end());
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_single_segment_whole()
@@ -199,6 +536,54 @@ void test_partition_copy_single_segment_whole()
    BOOST_TEST_EQ(odds[0], 1);
    BOOST_TEST_EQ(odds[1], 3);
    BOOST_TEST_EQ(odds[2], 5);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 6
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 2, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+
+      //The false output is full first: the stop is at 3
+      boost::container::vector<int> out2(6, 0), odds3(6, 0);
+      const trio_t br = segmented_partition_copy
+         (sv.begin(), sv.end(), out2.begin(), out2.end(), odds3.begin(), odds3.begin() + 1, is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv, 2));
+      BOOST_TEST(br.second == out2.begin() + 1);
+      BOOST_TEST(br.third  == odds3.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 0);
+      BOOST_TEST_EQ(odds3[0], 1);
+      BOOST_TEST_EQ(odds3[1], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(4, 0), odds2(4, 0);
+      const trio_t rb = segmented_partition_copy
+         (sv.begin(), sv.end(), evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin() + 3, is_even());
+      BOOST_TEST(rb.first  == sv.end());
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin() + 3);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {1, 3, 5, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_single_segment_interior()
@@ -221,6 +606,53 @@ void test_partition_copy_single_segment_interior()
    BOOST_TEST_EQ(odds[0], 3);
    BOOST_TEST_EQ(odds[1], 5);
    BOOST_TEST_EQ(odds[2], 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //A zero-size true output stops at 2, although the false output has room
+      boost::container::vector<int> evens2(1, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.begin(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 1));
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 0);
+      BOOST_TEST_EQ(odds2[0], 0);
+
+      //The false output is full first: the stop is at 5
+      boost::container::vector<int> out2(6, 0), odds3(6, 0);
+      const trio_t br = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , out2.begin(), out2.end(), odds3.begin(), odds3.begin() + 1, is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv, 4));
+      BOOST_TEST(br.second == out2.begin() + 2);
+      BOOST_TEST(br.third  == odds3.begin() + 1);
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+      BOOST_TEST_EQ(odds3[0], 3);
+      BOOST_TEST_EQ(odds3[1], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 5);
+      BOOST_TEST_EQ(odds2[2], 0);
+   }
 }
 
 void test_partition_copy_single_segment_all_true()
@@ -243,6 +675,40 @@ void test_partition_copy_single_segment_all_true()
    BOOST_TEST_EQ(evens[3], 8);
    BOOST_TEST_EQ(evens[4], 0);
    BOOST_TEST_EQ(odds[0], 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 8
+      boost::container::vector<int> evens2(6, 0), odds2(1, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 4));
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin());
+      const int bexp[] = {2, 4, 6, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp[i]);
+      BOOST_TEST_EQ(odds2[0], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The false output has zero size, but no element goes there
+      boost::container::vector<int> evens2(6, 0), odds2(1, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.begin() + 4, odds2.begin(), odds2.begin(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 4);
+      BOOST_TEST(rb.third  == odds2.begin());
+      const int bexp[] = {2, 4, 6, 8, 0};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp[i]);
+      BOOST_TEST_EQ(odds2[0], 0);
+   }
 }
 
 void test_partition_copy_single_segment_all_false()
@@ -265,6 +731,40 @@ void test_partition_copy_single_segment_all_false()
    BOOST_TEST_EQ(odds[2], 5);
    BOOST_TEST_EQ(odds[3], 7);
    BOOST_TEST_EQ(odds[4], 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The false output is full first: the stop is at 5
+      boost::container::vector<int> evens2(1, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.begin(), odds2.begin(), odds2.begin() + 2, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 0);
+      BOOST_TEST_EQ(odds2[0], 1);
+      BOOST_TEST_EQ(odds2[1], 3);
+      BOOST_TEST_EQ(odds2[2], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output has zero size, but no element goes there
+      boost::container::vector<int> evens2(1, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.begin(), odds2.begin(), odds2.begin() + 4, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin() + 4);
+      BOOST_TEST_EQ(evens2[0], 0);
+      const int bexp[] = {1, 3, 5, 7, 0};
+      for(std::size_t i = 0; i < 5u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp[i]);
+   }
 }
 
 void test_partition_copy_single_segment_empty_mid()
@@ -283,6 +783,32 @@ void test_partition_copy_single_segment_empty_mid()
    BOOST_TEST(r.second == odds.begin());
    BOOST_TEST_EQ(evens[0], 99);
    BOOST_TEST_EQ(odds[0], 99);
+   //Bounded outputs: an output ends first (both outputs are empty, nothing is read)
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(1, 99), odds2(1, 99);
+      const trio_t rb = segmented_partition_copy
+         (mid, mid, evens2.begin(), evens2.begin(), odds2.begin(), odds2.begin(), is_even());
+      BOOST_TEST(rb.first  == mid);
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 99);
+      BOOST_TEST_EQ(odds2[0], 99);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(3, 99), odds2(3, 99);
+      const trio_t rb = segmented_partition_copy
+         (mid, mid, evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == mid);
+      BOOST_TEST(rb.second == evens2.begin());
+      BOOST_TEST(rb.third  == odds2.begin());
+      BOOST_TEST_EQ(evens2[0], 99);
+      BOOST_TEST_EQ(odds2[0], 99);
+   }
 }
 
 void test_partition_copy_single_segment_sentinel()
@@ -304,6 +830,42 @@ void test_partition_copy_single_segment_sentinel()
    BOOST_TEST_EQ(evens[1], 4);
    BOOST_TEST_EQ(odds[0], 3);
    BOOST_TEST_EQ(odds[1], 5);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 4
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::make_sentinel(test_detail::iter_at(sv, 5))
+         , evens2.begin(), evens2.begin() + 1, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == evens2.begin() + 1);
+      BOOST_TEST(rb.third  == odds2.begin() + 1);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(3, 0), odds2(3, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::make_sentinel(test_detail::iter_at(sv, 5))
+         , evens2.begin(), evens2.begin() + 2, odds2.begin(), odds2.begin() + 2, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 5);
+      BOOST_TEST_EQ(odds2[2], 0);
+   }
 }
 
 void test_partition_copy_single_segment_seg2_outer()
@@ -333,6 +895,58 @@ void test_partition_copy_single_segment_seg2_outer()
    BOOST_TEST_EQ(odds[0], 3);
    BOOST_TEST_EQ(odds[1], 5);
    BOOST_TEST_EQ(odds[2], 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The false output is full first: the stop is at 5, inside the second inner segment
+      boost::container::vector<int> evens2(8, 0), odds2(8, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6)
+         , evens2.begin(), evens2.end(), odds2.begin(), odds2.begin() + 1, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv2, 4));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 1);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 0);
+
+      //The true output is full first: the stop is at 6, the start of the third inner segment
+      boost::container::vector<int> out2(8, 0), odds3(8, 0);
+      const trio_t br = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6)
+         , out2.begin(), out2.begin() + 2, odds3.begin(), odds3.end(), is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(br.second == out2.begin() + 2);
+      BOOST_TEST(br.third  == odds3.begin() + 2);
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 4);
+      BOOST_TEST_EQ(out2[2], 0);
+      BOOST_TEST_EQ(odds3[0], 3);
+      BOOST_TEST_EQ(odds3[1], 5);
+      BOOST_TEST_EQ(odds3[2], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //Both outputs are full after the last element
+      boost::container::vector<int> evens2(4, 0), odds2(3, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 6)
+         , evens2.begin(), evens2.begin() + 3, odds2.begin(), odds2.begin() + 2, is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv2, 6));
+      BOOST_TEST(rb.second == evens2.begin() + 3);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      const int bexp_t[] = {2, 4, 6, 0};
+      const int bexp_f[] = {3, 5, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(evens2[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(odds2[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_single_segment_seg2_both()
@@ -357,6 +971,53 @@ void test_partition_copy_single_segment_seg2_both()
    BOOST_TEST_EQ(odds[0], 3);
    BOOST_TEST_EQ(odds[1], 5);
    BOOST_TEST_EQ(odds[2], 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      //The true output is full first: the stop is at 4
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 5)
+         , evens2.begin(), evens2.begin() + 1, odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv2, 3));
+      BOOST_TEST(rb.second == evens2.begin() + 1);
+      BOOST_TEST(rb.third  == odds2.begin() + 1);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 0);
+
+      //A zero-size false output stops at 3, although the true output has room
+      boost::container::vector<int> out2(6, 0), odds3(1, 0);
+      const trio_t br = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 5)
+         , out2.begin(), out2.end(), odds3.begin(), odds3.begin(), is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv2, 2));
+      BOOST_TEST(br.second == out2.begin() + 1);
+      BOOST_TEST(br.third  == odds3.begin());
+      BOOST_TEST_EQ(out2[0], 2);
+      BOOST_TEST_EQ(out2[1], 0);
+      BOOST_TEST_EQ(odds3[0], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef boost::container::vector<int>::iterator vit_t;
+      typedef segtrio<test_detail::seg2_vector<int>::iterator, vit_t, vit_t> trio_t;
+      boost::container::vector<int> evens2(6, 0), odds2(6, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv2, 1), test_detail::iter_at(sv2, 5)
+         , evens2.begin(), evens2.end(), odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv2, 5));
+      BOOST_TEST(rb.second == evens2.begin() + 2);
+      BOOST_TEST(rb.third  == odds2.begin() + 2);
+      BOOST_TEST_EQ(evens2[0], 2);
+      BOOST_TEST_EQ(evens2[1], 4);
+      BOOST_TEST_EQ(evens2[2], 0);
+      BOOST_TEST_EQ(odds2[0], 3);
+      BOOST_TEST_EQ(odds2[1], 5);
+      BOOST_TEST_EQ(odds2[2], 0);
+   }
 }
 
 void test_partition_copy_single_segment_src_and_outs()
@@ -389,6 +1050,79 @@ void test_partition_copy_single_segment_src_and_outs()
    BOOST_TEST_EQ(*it, 5); ++it;
    BOOST_TEST_EQ(*it, 0); ++it;
    BOOST_TEST_EQ(*it, 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef segtrio<iter_t, iter_t, iter_t> trio_t;
+      //The true output is full first, its bound is at the end of its first
+      //segment: the stop is at 4
+      test_detail::seg_vector<int> evens2;
+      evens2.add_segment(1, 0);
+      evens2.add_segment(3, 0);
+      test_detail::seg_vector<int> odds2;
+      odds2.add_segment(2, 0);
+      odds2.add_segment(2, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), test_detail::iter_at(evens2, 1)
+         , odds2.begin(), test_detail::iter_at(odds2, 4), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 3));
+      BOOST_TEST(rb.second == test_detail::iter_at(evens2, 1));
+      BOOST_TEST(rb.third  == test_detail::iter_at(odds2, 1));
+      const boost::container::vector<int> t_got = test_detail::flatten_n_ints(evens2, 4);
+      const boost::container::vector<int> f_got = test_detail::flatten_n_ints(odds2, 4);
+      const int bexp_t[] = {2, 0, 0, 0};
+      const int bexp_f[] = {3, 0, 0, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(t_got[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(f_got[i], bexp_f[i]);
+
+      //The false output is full first: the stop is at 5
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(4, 0);
+      test_detail::seg_vector<int> odds3;
+      odds3.add_segment(4, 0);
+      const trio_t br = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , out2.begin(), out2.end(), odds3.begin(), test_detail::iter_at(odds3, 1), is_even());
+      BOOST_TEST(br.first  == test_detail::iter_at(sv, 4));
+      BOOST_TEST(br.second == test_detail::iter_at(out2, 2));
+      BOOST_TEST(br.third  == test_detail::iter_at(odds3, 1));
+      const boost::container::vector<int> t_got2 = test_detail::flatten_n_ints(out2, 4);
+      const boost::container::vector<int> f_got2 = test_detail::flatten_n_ints(odds3, 4);
+      const int bexp_t2[] = {2, 4, 0, 0};
+      const int bexp_f2[] = {3, 0, 0, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(t_got2[i], bexp_t2[i]);
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(f_got2[i], bexp_f2[i]);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef segtrio<iter_t, iter_t, iter_t> trio_t;
+      //Both outputs are full after the last element, the bound of the false
+      //output is at the end of its first segment
+      test_detail::seg_vector<int> evens2;
+      evens2.add_segment(1, 0);
+      evens2.add_segment(1, 0);
+      test_detail::seg_vector<int> odds2;
+      odds2.add_segment(2, 0);
+      odds2.add_segment(2, 0);
+      const trio_t rb = segmented_partition_copy
+         ( test_detail::iter_at(sv, 1), test_detail::iter_at(sv, 5)
+         , evens2.begin(), evens2.end()
+         , odds2.begin(), test_detail::iter_at(odds2, 2), is_even());
+      BOOST_TEST(rb.first  == test_detail::iter_at(sv, 5));
+      BOOST_TEST(rb.second == evens2.end());
+      BOOST_TEST(rb.third  == test_detail::iter_at(odds2, 2));
+      const boost::container::vector<int> t_got = test_detail::flatten_n_ints(evens2, 2);
+      const boost::container::vector<int> f_got = test_detail::flatten_n_ints(odds2, 4);
+      BOOST_TEST_EQ(t_got[0], 2);
+      BOOST_TEST_EQ(t_got[1], 4);
+      const int bexp_f[] = {3, 5, 0, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(f_got[i], bexp_f[i]);
+   }
 }
 
 void test_partition_copy_single_segment_outs_from_flat()
@@ -420,6 +1154,72 @@ void test_partition_copy_single_segment_outs_from_flat()
    BOOST_TEST_EQ(*it, 5); ++it;
    BOOST_TEST_EQ(*it, 0); ++it;
    BOOST_TEST_EQ(*it, 0);
+   //Bounded outputs: an output ends first
+   {
+      typedef segtrio<boost::container::vector<int>::iterator, iter_t, iter_t> trio_t;
+      //The false output is full first, its bound is at the end of its first
+      //segment: the stop is at 3
+      test_detail::seg_vector<int> evens2;
+      evens2.add_segment(4, 0);
+      test_detail::seg_vector<int> odds2;
+      odds2.add_segment(1, 0);
+      odds2.add_segment(2, 0);
+      const trio_t rb = segmented_partition_copy
+         ( v.begin(), v.end(), evens2.begin(), evens2.end()
+         , odds2.begin(), test_detail::iter_at(odds2, 1), is_even());
+      BOOST_TEST(rb.first  == v.begin() + 2);
+      BOOST_TEST(rb.second == test_detail::iter_at(evens2, 1));
+      BOOST_TEST(rb.third  == test_detail::iter_at(odds2, 1));
+      const boost::container::vector<int> t_got = test_detail::flatten_n_ints(evens2, 4);
+      const boost::container::vector<int> f_got = test_detail::flatten_n_ints(odds2, 3);
+      const int bexp_t[] = {2, 0, 0, 0};
+      const int bexp_f[] = {1, 0, 0};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(t_got[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(f_got[i], bexp_f[i]);
+
+      //A zero-size true output stops at 2, although the false output has room
+      test_detail::seg_vector<int> out2;
+      out2.add_segment(1, 0);
+      test_detail::seg_vector<int> odds3;
+      odds3.add_segment(5, 0);
+      const trio_t br = segmented_partition_copy
+         ( v.begin(), v.end(), out2.begin(), out2.begin()
+         , odds3.begin(), odds3.end(), is_even());
+      BOOST_TEST(br.first  == v.begin() + 1);
+      BOOST_TEST(br.second == out2.begin());
+      BOOST_TEST(br.third  == test_detail::iter_at(odds3, 1));
+      BOOST_TEST_EQ(*out2.begin(), 0);
+      const boost::container::vector<int> f_got2 = test_detail::flatten_n_ints(odds3, 2);
+      BOOST_TEST_EQ(f_got2[0], 1);
+      BOOST_TEST_EQ(f_got2[1], 0);
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef segtrio<boost::container::vector<int>::iterator, iter_t, iter_t> trio_t;
+      //Both outputs are full after the last element, the bound of the true
+      //output is at the end of its first segment
+      test_detail::seg_vector<int> evens2;
+      evens2.add_segment(2, 0);
+      evens2.add_segment(2, 0);
+      test_detail::seg_vector<int> odds2;
+      odds2.add_segment(3, 0);
+      const trio_t rb = segmented_partition_copy
+         ( v.begin(), v.end(), evens2.begin(), test_detail::iter_at(evens2, 2)
+         , odds2.begin(), odds2.end(), is_even());
+      BOOST_TEST(rb.first  == v.end());
+      BOOST_TEST(rb.second == test_detail::iter_at(evens2, 2));
+      BOOST_TEST(rb.third  == odds2.end());
+      const boost::container::vector<int> t_got = test_detail::flatten_n_ints(evens2, 4);
+      const boost::container::vector<int> f_got = test_detail::flatten_n_ints(odds2, 3);
+      const int bexp_t[] = {2, 4, 0, 0};
+      const int bexp_f[] = {1, 3, 5};
+      for(std::size_t i = 0; i < 4u; ++i)
+         BOOST_TEST_EQ(t_got[i], bexp_t[i]);
+      for(std::size_t i = 0; i < 3u; ++i)
+         BOOST_TEST_EQ(f_got[i], bexp_f[i]);
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -501,6 +1301,81 @@ struct partition_copy_shape_check
    }
 };
 
+//Bounded outputs: every output size from 0 to the number of its elements + 1.
+//The first call stops at the first element whose output is full.  A second
+//call from the returned positions into new outputs must write the rest.
+struct partition_copy_bounded_shape_check
+{
+   template<class CSrc, class CTrue, class CFalse>
+   void operator()(CSrc& src,  std::size_t n_src, const char* src_spec,
+                   CTrue& tdst, std::size_t n_t,  const char* t_spec,
+                   CFalse& fdst, std::size_t n_f, const char* f_spec) const
+   {
+      typedef typename CSrc::iterator   s_iter_t;
+      typedef typename CTrue::iterator  t_iter_t;
+      typedef typename CFalse::iterator f_iter_t;
+      typedef boost::container::vector<int>::iterator rest_iter_t;
+
+      const boost::container::vector<int> in = test_detail::flatten_n_ints(src, n_src);
+      boost::container::vector<int> t_ref, f_ref;
+      std::size_t stop = n_src, wt = 0, wf = 0;
+      for(std::size_t i = 0; i != n_src; ++i) {
+         const bool even = is_even()(in[i]);
+         if(stop == n_src) {
+            if(even ? wt == n_t : wf == n_f)
+               stop = i;
+            else
+               ++(even ? wt : wf);
+         }
+         if(even)
+            t_ref.push_back(in[i]);
+         else
+            f_ref.push_back(in[i]);
+      }
+
+      const segtrio<s_iter_t, t_iter_t, f_iter_t> r = segmented_partition_copy
+         ( src.begin(), test_detail::iter_at(src, n_src)
+         , tdst.begin(), test_detail::iter_at(tdst, n_t)
+         , fdst.begin(), test_detail::iter_at(fdst, n_f), is_even());
+
+      BOOST_TEST(r.first  == test_detail::iter_at(src, stop));
+      BOOST_TEST(r.second == test_detail::iter_at(tdst, wt));
+      BOOST_TEST(r.third  == test_detail::iter_at(fdst, wf));
+      BOOST_TEST(test_detail::filler_intact(src,  n_src, shape_filler));
+      BOOST_TEST(test_detail::filler_intact(tdst, n_t,   shape_filler));
+      BOOST_TEST(test_detail::filler_intact(fdst, n_f,   shape_filler));
+
+      const boost::container::vector<int> t_got = test_detail::flatten_n_ints(tdst, n_t);
+      BOOST_TEST_EQ(t_got.size(), n_t);
+      for(std::size_t i = 0; i != n_t && i != t_got.size(); ++i)
+         BOOST_TEST_EQ(t_got[i], i < wt ? t_ref[i] : shape_fill);
+
+      const boost::container::vector<int> f_got = test_detail::flatten_n_ints(fdst, n_f);
+      BOOST_TEST_EQ(f_got.size(), n_f);
+      for(std::size_t i = 0; i != n_f && i != f_got.size(); ++i)
+         BOOST_TEST_EQ(f_got[i], i < wf ? f_ref[i] : shape_fill);
+
+      //The last element of each rest output is a guard
+      boost::container::vector<int> t_rest(t_ref.size() - wt + 1u, shape_fill);
+      boost::container::vector<int> f_rest(f_ref.size() - wf + 1u, shape_fill);
+      const segtrio<s_iter_t, rest_iter_t, rest_iter_t> r2 = segmented_partition_copy
+         ( r.first, test_detail::iter_at(src, n_src)
+         , t_rest.begin(), t_rest.end() - 1
+         , f_rest.begin(), f_rest.end() - 1, is_even());
+      BOOST_TEST(r2.first  == test_detail::iter_at(src, n_src));
+      BOOST_TEST(r2.second == t_rest.end() - 1);
+      BOOST_TEST(r2.third  == f_rest.end() - 1);
+      for(std::size_t i = wt; i != t_ref.size(); ++i)
+         BOOST_TEST_EQ(t_rest[i - wt], t_ref[i]);
+      for(std::size_t i = wf; i != f_ref.size(); ++i)
+         BOOST_TEST_EQ(f_rest[i - wf], f_ref[i]);
+      BOOST_TEST_EQ(t_rest.back(), shape_fill);
+      BOOST_TEST_EQ(f_rest.back(), shape_fill);
+
+      BOOST_TEST(src_spec != 0 && t_spec != 0 && f_spec != 0);
+   }
+};
+
 void test_partition_copy_shape_matrix()
 {
    // Alternating, everything down the true side and everything down the false
@@ -525,6 +1400,14 @@ void test_partition_copy_shape_matrix()
          test_detail::for_each_shape3_all_fwd_and_better<int, int, int>
             (sets[s], n, shape_dst_vals, nt + 2u, shape_dst_vals, nf + 2u,
              shape_filler, partition_copy_shape_check());
+         //Bounded outputs: every size from 0 to the number of elements + 1
+         for(std::size_t bt = 0; bt <= nt + 1u; ++bt) {
+            for(std::size_t bf = 0; bf <= nf + 1u; ++bf) {
+               test_detail::for_each_shape3_all_fwd_and_better<int, int, int>
+                  (sets[s], n, shape_dst_vals, bt, shape_dst_vals, bf,
+                   shape_filler, partition_copy_bounded_shape_check());
+            }
+         }
       }
    }
 }
@@ -741,6 +1624,64 @@ void test_partition_copy_empty_deque_output()
    r = boost::container::segmented_partition_copy(z.begin(), z.end(), e.begin(), e2.begin(), is_even());
    BOOST_TEST(r.first == e.begin());
    BOOST_TEST(r.second == e2.begin());
+   //Bounded outputs: an output ends first
+   {
+      typedef segtrio<boost::container::vector<int>::iterator, deque_t::iterator, deque_t::iterator> trio_t;
+      //[e.begin(), e.end()) is the true output, the false output is full first: the stop is at 4
+      deque_t out2(10, 0);
+      const trio_t rb = boost::container::segmented_partition_copy
+         (v.begin(), v.end(), e.begin(), e.end(), out2.begin(), out2.begin() + 3, is_even());
+      BOOST_TEST(rb.first  == v.begin() + 3);
+      BOOST_TEST(rb.second == e.begin());
+      BOOST_TEST(rb.third  == out2.begin() + 3);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[1], 1);
+      BOOST_TEST_EQ(out2[2], 1);
+      BOOST_TEST_EQ(out2[3], 0);
+      BOOST_TEST(e.empty());
+      //[e.begin(), e.end()) is the true output and is full at the first element,
+      //although the false output has room
+      deque_t out3(10, 0);
+      const trio_t br = boost::container::segmented_partition_copy
+         (v2.begin(), v2.end(), e.begin(), e.end(), out3.begin(), out3.end(), is_even());
+      BOOST_TEST(br.first  == v2.begin());
+      BOOST_TEST(br.second == e.begin());
+      BOOST_TEST(br.third  == out3.begin());
+      BOOST_TEST_EQ(out3[0], 0);
+      BOOST_TEST(e.empty());
+   }
+   //Bounded outputs: the source ends first
+   {
+      typedef segtrio<boost::container::vector<int>::iterator, deque_t::iterator, deque_t::iterator> trio_t;
+      //[e.begin(), e.end()) is the true output, no element goes there
+      deque_t out2(11, 0);
+      const trio_t rb = boost::container::segmented_partition_copy
+         (v.begin(), v.end(), e.begin(), e.end(), out2.begin(), out2.begin() + 10, is_even());
+      BOOST_TEST(rb.first  == v.end());
+      BOOST_TEST(rb.second == e.begin());
+      BOOST_TEST(rb.third  == out2.begin() + 10);
+      BOOST_TEST_EQ(out2[0], 1);
+      BOOST_TEST_EQ(out2[9], 1);
+      BOOST_TEST_EQ(out2[10], 0);
+      BOOST_TEST(e.empty());
+      //[e.begin(), e.end()) is the false output, no element goes there
+      deque_t out3(11, 0);
+      const trio_t br = boost::container::segmented_partition_copy
+         (v2.begin(), v2.end(), out3.begin(), out3.begin() + 10, e.begin(), e.end(), is_even());
+      BOOST_TEST(br.first  == v2.end());
+      BOOST_TEST(br.second == out3.begin() + 10);
+      BOOST_TEST(br.third  == e.begin());
+      BOOST_TEST_EQ(out3[0], 2);
+      BOOST_TEST_EQ(out3[9], 2);
+      BOOST_TEST_EQ(out3[10], 0);
+      BOOST_TEST(e.empty());
+      //Empty source and two empty deques
+      const trio_t rb2 = boost::container::segmented_partition_copy
+         (z.begin(), z.end(), e.begin(), e.end(), e2.begin(), e2.end(), is_even());
+      BOOST_TEST(rb2.first  == z.end());
+      BOOST_TEST(rb2.second == e.begin());
+      BOOST_TEST(rb2.third  == e2.begin());
+   }
 }
 
 int main()

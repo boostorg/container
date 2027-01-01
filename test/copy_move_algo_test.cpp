@@ -21,17 +21,12 @@
 #include "lightweight_test.hpp"
 #include <boost/container/detail/copy_move_algo.hpp>
 #include <boost/container/detail/advanced_insert_int.hpp>
-#include <boost/container/detail/algorithm.hpp>
-#include <boost/container/detail/placement_new.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/new_allocator.hpp>
-#include <boost/move/unique_ptr.hpp>
-#include <boost/move/make_unique.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/move/iterator.hpp>
 #include <cstddef>
 #include <iterator>
-#include <vector>
 #include "movable_int.hpp"
 
 using namespace boost::container;
@@ -40,99 +35,40 @@ namespace boost {
 namespace container {
 namespace test {
 
-//This function tests all the possible combinations when
-//inserting data in a vector and expanding backwards
-template<class ValueType>
-void test_expand_backward_forward_and_insert_alloc()
+//Tests all the combinations of old and new positions, size, insertion position and number of new
+//elements
+template<class T>
+void test_relocate_and_insert()
 {
-   typedef ValueType value_type;
-
-   //Distance old and new buffer
-   const unsigned int Offset[] =
-   { 350, 300, 250, 200, 150, 100, 150, 100,
-      150,  50,  50,  50 };
-   //Initial vector size
-   const unsigned int InitialSize[] =
-   { 200, 200, 200, 200, 200, 200, 200, 200,
-      200, 200, 200, 200 };
-   //Size of the data to insert
-   const unsigned int InsertSize[] =
-   { 100, 100, 100, 100, 100, 100, 200, 200,
-      300,  25, 100, 200 };
-   //Number of tests
-   const unsigned int Iterations = sizeof(InsertSize) / sizeof(int);
-
-   //Insert position
-   const int Position[] =
-   { 0, 100,  200 };
-
-   for (unsigned backmove = 2u; backmove != 0u; ) {
-      --backmove;
-      for (unsigned int pos = 0; pos < sizeof(Position) / sizeof(Position[0]); ++pos) {
-         BOOST_TEST(life_count<value_type>::check(0));
-
-         for (unsigned int iteration = 0; iteration < Iterations; ++iteration)
-         {
-            typedef std::vector<value_type>  std_vector_val_t;
-            typedef boost::container::new_allocator<value_type> allocator_type;
-            typedef dtl::insert_range_proxy<allocator_type, typename std_vector_val_t::iterator> proxy_t;
-            {
-
-               std_vector_val_t initial_data;
-               initial_data.resize(InitialSize[iteration]);
-               for (unsigned int i = 0; i < InitialSize[iteration]; ++i) {
-                  initial_data[i] = static_cast<value_type>((int)i);
-               }
-               BOOST_TEST(life_count<value_type>::check(InitialSize[iteration]));
-
-               std_vector_val_t data_to_insert;
-               data_to_insert.resize(InsertSize[iteration]);
-               for (unsigned int i = 0; i < InsertSize[iteration]; ++i) {
-                  data_to_insert[i] = static_cast<value_type>(-(int)i);
-               }
-
-               BOOST_TEST(life_count<value_type>::check(InitialSize[iteration] + InsertSize[iteration]));
-
-               const unsigned int BufferSize = InitialSize[iteration] + InsertSize[iteration] + Offset[iteration];
-               boost::movelib::unique_ptr<char[]> memptr =
-                  boost::movelib::make_unique_definit<char[]>(BufferSize * sizeof(value_type));
-               value_type* memory = move_detail::force_ptr<value_type*>(memptr.get());
-               allocator_type a;
-
-               value_type* final_memory;
-               value_type* initial_memory;
-               if(backmove){
-                  initial_memory = memory + Offset[iteration];
-                  final_memory = memory;
-               }
-               else{
-                  initial_memory = memory + BufferSize - InitialSize[iteration] - Offset[iteration];
-                  final_memory = memory + BufferSize - InitialSize[iteration] - InsertSize[iteration];
-               }
-
-               for (unsigned int i = 0; i < InitialSize[iteration]; ++i) {
-                  allocator_traits<allocator_type>::construct(a, &initial_memory[i], (int)i);
-               }
-
-               proxy_t proxy(data_to_insert.begin());
-               boost::container::expand_backward_forward_and_insert_alloc
-               (initial_memory, initial_data.size(), final_memory, initial_memory + Position[pos]
-                  , data_to_insert.size(), proxy, a);
-
-               BOOST_TEST(life_count<value_type>::check(InitialSize[iteration] * 2 + InsertSize[iteration] * 2));
-
-               initial_data.insert(initial_data.begin() + Position[pos]
-                  , data_to_insert.begin(), data_to_insert.end());
-
-               //Now check that values are equal
-               BOOST_TEST(boost::container::algo_equal(initial_data.begin(), initial_data.end(), final_memory));
-
-               boost::container::destroy_alloc_n(a, final_memory, InitialSize[iteration] + InsertSize[iteration]);
-            }
-            BOOST_TEST(life_count<value_type>::check(0));
-         }
+   typedef new_allocator<T> alloc_t;
+   const std::size_t max_pos = 7, max_size = 5, max_n = 4, buffer_size = max_pos + max_size + max_n;
+   alloc_t a;
+   T *const buf = a.allocate(buffer_size);
+   const T x(100);
+   const unsigned int old_count = T::count;
+   for(std::size_t old_pos = 0; old_pos <= max_pos; ++old_pos)
+   for(std::size_t new_pos = 0; new_pos <= max_pos; ++new_pos)
+   for(std::size_t size = 0; size <= max_size; ++size)
+   for(std::size_t index = 0; index <= size; ++index)
+   for(std::size_t n_new = 0; n_new <= max_n; ++n_new)
+   for(int backward = new_pos > old_pos ? 0 : 1; backward >= (new_pos < old_pos ? 1 : 0); --backward){
+      T *const first = buf + old_pos;
+      for(std::size_t i = 0; i != size; ++i)
+         allocator_traits<alloc_t>::construct(a, first + i, int(i));
+      T *const d_first = buf + new_pos;
+      const dtl::insert_n_copies_proxy<alloc_t> proxy(x);
+      if(backward)
+         relocate_backward_and_insert(a, first, first + index, first + size, d_first, n_new, proxy);
+      else
+         relocate_forward_and_insert(a, first, first + index, first + size, d_first, n_new, proxy);
+      BOOST_TEST_EQ(T::count, old_count + unsigned(size + n_new));
+      for(std::size_t i = 0; i != size + n_new; ++i){
+         const int expected = i < index ? int(i) : i < index + n_new ? 100 : int(i - n_new);
+         BOOST_TEST_EQ(d_first[i].get_int(), expected);
       }
+      destroy_alloc_n(a, d_first, size + n_new);
    }
+   a.deallocate(buf, buffer_size);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -816,7 +752,7 @@ void test_assign_range()
       s.construct_seq(n, 1);
       d.construct_seq(n_o[t], 100);
       reset();
-      if(MoveRange)
+      BOOST_IF_CONSTEXPR(MoveRange)
          boost::container::move_assign_range_alloc_n(d.a, Mode::make(s.p), n, Mode::make(d.p), n_o[t]);
       else
          boost::container::copy_assign_range_alloc_n(d.a, Mode::make(s.p), n, Mode::make(d.p), n_o[t]);
@@ -873,7 +809,8 @@ using namespace boost::container;
 
 int main()
 {
-   test::test_expand_backward_forward_and_insert_alloc<test::movable_and_copyable_int>();
+   test::test_relocate_and_insert<test::movable_and_copyable_int>();
+   test::test_relocate_and_insert<test::copyable_int>();
    test::test_copy_move_overloads();
    return boost::report_errors();
 }

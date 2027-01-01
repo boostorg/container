@@ -29,6 +29,7 @@
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/move/detail/force_ptr.hpp>
 #include <boost/move/adl_move_swap.hpp>
+#include <boost/move/utility_core.hpp>
 #include <boost/container/detail/type_traits.hpp>
 
 #include <boost/intrusive/pointer_traits.hpp>
@@ -36,6 +37,7 @@
 #include <boost/intrusive/slist.hpp>
 
 #include <boost/assert.hpp>
+#include <climits>
 #include <cstddef>
 
 namespace boost {
@@ -174,9 +176,6 @@ public:
    size_type  raw_high2() const { return m_high2; }
 
    //Implicit copy constructor: keeps the class trivially copyable (passed in registers)
-private:
-
-   //packed_3n_bits_ref& operator=(const packed_3n_bits_ref&);
 };
 
 //The first two data members of private_node_pool_impl. They are a base, and
@@ -207,10 +206,8 @@ class private_node_pool_impl
       <typename SegmentManagerBase::size_type>              sizes_t;
    typedef segment_manager_holder<SegmentManagerBase>       segment_manager_holder_t;
 
-   //Non-copyable
    private_node_pool_impl();
-   private_node_pool_impl(const private_node_pool_impl &);
-   private_node_pool_impl &operator=(const private_node_pool_impl &);
+   BOOST_MOVABLE_BUT_NOT_COPYABLE(private_node_pool_impl)
 
    //A node object will hold node_t when it's not allocated
    public:
@@ -285,19 +282,48 @@ class private_node_pool_impl
       packer.set_high2_unpacked(0);
    }
 
+   //!Move constructor: takes the blocks and the free nodes of other and uses
+   //!the same segment manager. other is left without blocks. Never throws
+   private_node_pool_impl(BOOST_RV_REF(private_node_pool_impl) other)
+      : sizes_t(other)
+      , segment_manager_holder_t(other)
+      , m_blocklist(boost::move(other.m_blocklist))
+      , m_freelist(boost::move(other.m_freelist))
+      , m_allocated(other.m_allocated)
+   {  other.priv_reset_allocated();  }
+
+   //!Move assignment: deallocates the blocks of *this, then takes the blocks and
+   //!the free nodes of other and uses the same segment manager. other is left
+   //!without blocks. All nodes allocated from *this must be deallocated before.
+   //!Both pools must have the same node size and nodes per block. Never throws
+   private_node_pool_impl &operator=(BOOST_RV_REF(private_node_pool_impl) other)
+   {
+      if(this != &other){
+         BOOST_ASSERT(m_real_node_size == other.m_real_node_size);
+         BOOST_ASSERT(m_nodes_per_block == other.m_nodes_per_block);
+         this->purge_blocks();
+         static_cast<segment_manager_holder_t&>(*this) = static_cast<const segment_manager_holder_t&>(other);
+         m_blocklist = boost::move(other.m_blocklist);
+         m_freelist  = boost::move(other.m_freelist);
+         m_allocated = other.m_allocated;
+         other.priv_reset_allocated();
+      }
+      return *this;
+   }
+
    //!Destructor. Deallocates all allocated blocks. Never throws
    inline ~private_node_pool_impl()
    {  this->purge_blocks();  }
 
    inline size_type get_real_num_node() const
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       return packer.high1_unpacked();
    }
 
    inline size_type get_real_node_size() const
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       return packer.low_unpacked();
    }
 
@@ -316,10 +342,10 @@ class private_node_pool_impl
    {
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
 
       //Preallocate all needed blocks to fulfill the request
-      size_type cur_nodes = m_freelist.size();
+      const size_type cur_nodes = size_type(m_freelist.size());
       if(cur_nodes < n){
          this->priv_alloc_block(((n - cur_nodes) - 1)/nodes_per_block + 1);
       }
@@ -332,8 +358,8 @@ class private_node_pool_impl
       }
 
       //Cache the first node of the allocated range before erasing
-      free_iterator first_node(m_freelist.begin());
-      free_iterator last_node (before_last_new_it);
+      const free_iterator first_node(m_freelist.begin());
+      const free_iterator last_node (before_last_new_it);
 
       //Erase the range. Since we already have the distance, this is O(1)
       m_freelist.erase_after( m_freelist.before_begin()
@@ -349,15 +375,22 @@ class private_node_pool_impl
 
    void deallocate_nodes(multiallocation_chain &chain)
    {
-      typedef typename multiallocation_chain::iterator iterator;
-      iterator it(chain.begin()), itend(chain.end());
-      while(it != itend){
-         void *pElem = boost::movelib::to_raw_pointer(*it);
-         ++it;
-         this->priv_dealloc_node(pElem);
+      //chain links the nodes with the same next pointer that the free list uses:
+      //so splice all nodes in one operation
+      if(!chain.empty()){
+         typedef typename free_nodes_t::value_traits free_value_traits;
+         const size_type n = chain.size();
+         list_node_t &first = *static_cast<list_node_t*>(boost::movelib::to_raw_pointer(*chain.begin()));
+         list_node_t &last  = *static_cast<list_node_t*>(boost::movelib::to_raw_pointer(*chain.last()));
+         m_freelist.incorporate_after
+            (m_freelist.before_begin(), free_value_traits::to_node_ptr(first), free_value_traits::to_node_ptr(last), n);
+         packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+         const size_type allocated = packer.high2_unpacked();
+         BOOST_ASSERT(allocated >= n);
+         packer.set_high2_unpacked(size_type(allocated - n));
+         //The nodes are freed: leave the chain empty, so that it can be used again
+         chain.clear();
       }
-      //The nodes are freed: leave the chain empty, so that it can be used again
-      chain.clear();
    }
 
    //!Deallocates all the free blocks of memory. Never throws
@@ -369,17 +402,17 @@ class private_node_pool_impl
       //The free node lists caches the last nodeso splicing O(1)
       free_nodes_t backup_list;
 
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
 
-      size_type blocksize = real_node_size*nodes_per_block;
+      const size_type blocksize = real_node_size*nodes_per_block;
 
       while(it != itend){
          //Collect all the nodes from the block pointed by it
          //and push them in the list
          free_nodes_t free_nodes;
-         const void *addr = get_block_from_hook(&*it, blocksize);
+         const void *const addr = get_block_from_hook(&*it, blocksize);
 
          m_freelist.remove_and_dispose_if
             (is_between(addr, blocksize), push_in_list(free_nodes));
@@ -414,10 +447,10 @@ class private_node_pool_impl
    //!already be deallocated. Otherwise, undefined behaviour. Never throws
    void purge_blocks()
    {
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
-      size_type allocated        = packer.high2_unpacked();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type allocated        = packer.high2_unpacked();
 
       //check for memory leaks
       BOOST_ASSERT(allocated == 0); (void)allocated;
@@ -425,7 +458,7 @@ class private_node_pool_impl
 
       //We iterate though the NodeBlock list to free the memory
       while(!m_blocklist.empty()){
-         void *addr = get_block_from_hook(&m_blocklist.front(), blocksize);
+         void *const addr = get_block_from_hook(&m_blocklist.front(), blocksize);
          m_blocklist.pop_front();
          this->segment_manager_deallocate(const_cast<void*>(addr));
       }
@@ -444,6 +477,13 @@ class private_node_pool_impl
    }
 
    private:
+
+   //!Sets the count of allocated nodes to zero, keeping the packed alignment bits
+   void priv_reset_allocated()
+   {
+      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      packer.set_high2_unpacked(0);
+   }
 
    struct push_in_list
    {
@@ -485,7 +525,7 @@ class private_node_pool_impl
       if (m_freelist.empty())
          this->priv_alloc_block(1);
       //We take the first free node
-      list_node_t *n = (list_node_t*)&m_freelist.front();
+      list_node_t *const n = (list_node_t*)&m_freelist.front();
       m_freelist.pop_front();
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
@@ -500,7 +540,7 @@ class private_node_pool_impl
    void priv_dealloc_node(void *pElem)
    {
       //We put the node at the beginning of the free node list
-      list_node_t * to_deallocate = static_cast<list_node_t*>(pElem);
+      list_node_t * const to_deallocate = static_cast<list_node_t*>(pElem);
       m_freelist.push_front(*to_deallocate);
       packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
       size_type allocated        = packer.high2_unpacked();
@@ -514,45 +554,29 @@ class private_node_pool_impl
    {
       BOOST_ASSERT(num_blocks > 0);
 
-      packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
-      size_type real_node_size   = packer.low_unpacked();
-      size_type nodes_per_block  = packer.high1_unpacked();
-      size_type mem_alignment    = list_node_align << packer.load();
+      const packed_3n_bits_ref_t packer(m_real_node_size, m_nodes_per_block, m_allocated);
+      const size_type real_node_size   = packer.low_unpacked();
+      const size_type nodes_per_block  = packer.high1_unpacked();
+      const size_type mem_alignment    = list_node_align << packer.load();
 
       const size_type blocksize = real_node_size * nodes_per_block;
 
-      BOOST_CONTAINER_TRY{
-         for(size_type i = 0; i != num_blocks; ++i){
-            //We allocate a new NodeBlock and put it as first
-            //element in the free Node list
-            char *pNode = reinterpret_cast<char*>
-               (this->segment_manager_allocate_aligned(blocksize + sizeof(list_node_t), mem_alignment));
-            char *pBlock = pNode;
-            m_blocklist.push_front(get_block_hook(pBlock, blocksize));
+      for(size_type i = 0; i != num_blocks; ++i){
+         //We allocate a new NodeBlock and put it as first
+         //element in the free Node list
+         char *pNode = reinterpret_cast<char*>
+            (this->segment_manager_allocate_aligned(size_type(blocksize + sizeof(list_node_t)), mem_alignment));
+         char *const pBlock = pNode;
+         m_blocklist.push_front(get_block_hook(pBlock, blocksize));
 
-            //We initialize all Nodes in Node Block to insert
-            //them in the free Node list
-            for(size_type j = 0; j < nodes_per_block; ++j, pNode += real_node_size){
-               m_freelist.push_front(*::new(pNode, boost_container_new_t()) list_node_t);
-            }
+         //We initialize all Nodes in Node Block to insert
+         //them in the free Node list
+         for(size_type j = 0; j < nodes_per_block; ++j, pNode += real_node_size){
+            m_freelist.push_front(*::new(pNode, boost_container_new_t()) list_node_t);
          }
       }
-      BOOST_CONTAINER_CATCH(...){
-         //to-do: if possible, an efficient way to deallocate allocated blocks
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
    }
 
-   //!Deprecated, use deallocate_free_blocks
-   void deallocate_free_chunks()
-   {  this->deallocate_free_blocks(); }
-
-   //!Deprecated, use purge_blocks
-   void purge_chunks()
-   {  this->purge_blocks(); }
-
-   private:
    //!Returns a reference to the block hook placed in the end of the block
    static list_node_t & get_block_hook (void *block, size_type blocksize)
    {
@@ -580,4 +604,4 @@ class private_node_pool_impl
 
 #include <boost/container/detail/config_end.hpp>
 
-#endif   //#ifndef BOOST_CONTAINER_DETAIL_ADAPTIVE_NODE_POOL_IMPL_HPP
+#endif   //#ifndef BOOST_CONTAINER_DETAIL_NODE_POOL_IMPL_HPP

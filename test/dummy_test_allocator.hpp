@@ -189,7 +189,7 @@ class propagation_test_allocator
    {
       value_type *const p = boost::container::dtl::operator_new_allocate<value_type>(count);
       //Allocators with different ids are unequal: record the owner of each block
-      if (EqualIfEqualIds) {
+      BOOST_IF_CONSTEXPR(EqualIfEqualIds) {
          propagation_test_allocator_owners()[p] = id_;
       }
       return p;
@@ -198,7 +198,7 @@ class propagation_test_allocator
    void deallocate(value_type *ptr, std::size_t n)
    {
       //A block must be freed by an allocator equal to the one that allocated it
-      if (EqualIfEqualIds) {
+      BOOST_IF_CONSTEXPR(EqualIfEqualIds) {
          std::map<const void*, unsigned> &owners = propagation_test_allocator_owners();
          const std::map<const void*, unsigned>::iterator it = owners.find(ptr);
          if (it == owners.end() || it->second != id_) {

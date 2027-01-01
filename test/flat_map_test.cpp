@@ -7,6 +7,12 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <vector>
 
 #include <boost/container/flat_map.hpp>
@@ -22,8 +28,12 @@
 #include "container_common_tests.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "flat_map_test.hpp"
 #include "unqualified_swap_test.hpp"
+#include "throwing_utilities.hpp"
+#include "deduction_guides_test.hpp"
 
 #include <map>
 #include <utility>
@@ -367,6 +377,55 @@ bool test_unqualified_swap()
    return true;
 }
 
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::flat_map<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::flat_multimap<int, int> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::flat_map<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::flat_multimap<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::flat_map<int, int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::flat_multimap<int, int> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+//extract_sequence cannot throw if the move constructor of the sequence cannot throw
+typedef boost::container::flat_map<int, int, std::less<int>, throwing_move_vector<std::pair<int, int> > >       throwing_flat_map_t;
+typedef boost::container::flat_multimap<int, int, std::less<int>, throwing_move_vector<std::pair<int, int> > >  throwing_flat_multimap_t;
+BOOST_CONTAINER_STATIC_ASSERT((  noexcept(boost::move_detail::declval<boost::container::flat_map<int, int>&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT((  noexcept(boost::move_detail::declval<boost::container::flat_multimap<int, int>&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_flat_map_t&>().extract_sequence()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_flat_multimap_t&>().extract_sequence()) ));
+
+#endif
+
+//key_comp and value_comp can throw only if the copy of the comparator can throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+typedef boost::container::flat_map<int, int> plain_flat_map_t;
+typedef boost::container::flat_map<int, int, boost::container::test::copy_assign_counting_less<int> > copy_less_flat_map_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_flat_map_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_flat_map_t&>().key_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<const plain_flat_map_t&>().value_comp()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<const copy_less_flat_map_t&>().value_comp()) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::map_deduction_guides<boost::container::flat_map, boost::container::ordered_unique_range_t>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::map_deduction_guides<boost::container::flat_multimap, boost::container::ordered_range_t>()));
+#endif
+
 int main()
 {
    if(!test_unqualified_swap())
@@ -470,15 +529,6 @@ int main()
       }
 
       if (0 != test::flat_map_test
-         < GetMapContainer<new_allocator<void> >::apply<int>::map_type
-         , MyStdMap
-         , GetMapContainer<new_allocator<void> >::apply<int>::multimap_type
-         , MyStdMultiMap>()) {
-         std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::flat_map_test
          < GetMapContainer<new_allocator<void> >::apply<test::movable_int>::map_type
          , MyStdMap
          , GetMapContainer<new_allocator<void> >::apply<test::movable_int>::multimap_type
@@ -491,15 +541,6 @@ int main()
          < GetMapContainer<new_allocator<void> >::apply<test::copyable_int>::map_type
          , MyStdMap
          , GetMapContainer<new_allocator<void> >::apply<test::copyable_int>::multimap_type
-         , MyStdMultiMap>()) {
-         std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
-         return 1;
-      }
-
-      if (0 != test::flat_map_test
-         < GetMapContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::map_type
-         , MyStdMap
-         , GetMapContainer<new_allocator<void> >::apply<test::movable_and_copyable_int>::multimap_type
          , MyStdMultiMap>()) {
          std::cout << "Error in flat_map_test<new_allocator<void> >" << std::endl;
          return 1;

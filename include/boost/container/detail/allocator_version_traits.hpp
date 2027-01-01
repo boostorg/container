@@ -88,10 +88,12 @@ struct allocator_version_traits<Allocator, 1>
       typename multiallocation_chain::iterator it = holder.begin();
       while(n){
          --n;
-         pointer p = boost::intrusive::pointer_traits<pointer>::pointer_to(*it);
+         const pointer p = boost::intrusive::pointer_traits<pointer>::pointer_to(*it);
          ++it;
          a.deallocate(p, 1);
       }
+      //The nodes are freed: leave the chain empty, so that it can be used again
+      holder.clear();
    }
 
    struct allocate_individual_rollback

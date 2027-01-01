@@ -14,7 +14,9 @@
 #include "lightweight_test.hpp"
 #include "dummy_test_allocator.hpp"
 
+#include <cstddef>
 #include <iostream>
+#include <new>
 #include <utility>
 
 namespace boost{
@@ -210,6 +212,96 @@ void test_propagate_allocator_nonempty()
          BOOST_TEST (c2.get_stored_allocator().id_ == (pocs ? a1.id_ : a2.id_));
       }
    }
+}
+
+//An allocator that is never propagated and can not be assigned or swapped (reference member)
+template<class T>
+class not_assignable_allocator
+{
+   public:
+   typedef T value_type;
+
+   template<class U>
+   struct rebind
+   {
+      typedef not_assignable_allocator<U> other;
+   };
+
+   explicit not_assignable_allocator(int &blocks)
+      : m_blocks(blocks)
+   {}
+
+   template<class U>
+   not_assignable_allocator(const not_assignable_allocator<U> &x)
+      : m_blocks(x.m_blocks)
+   {}
+
+   T* allocate(std::size_t n)
+   {
+      T *const p = static_cast<T*>(::operator new(n*sizeof(T)));
+      ++m_blocks;
+      return p;
+   }
+
+   void deallocate(T *p, std::size_t)
+   {
+      --m_blocks;
+      ::operator delete(static_cast<void*>(p));
+   }
+
+   friend bool operator==(const not_assignable_allocator &a, const not_assignable_allocator &b)
+   {  return &a.m_blocks == &b.m_blocks;  }
+
+   friend bool operator!=(const not_assignable_allocator &a, const not_assignable_allocator &b)
+   {  return &a.m_blocks != &b.m_blocks;  }
+
+   int &m_blocks; //Number of allocated blocks
+};
+
+//The operations that do not propagate the allocator must not require an assignable allocator
+template<class Selector>
+void test_propagate_allocator_not_assignable()
+{
+   typedef alloc_propagate_wrapper<char, not_assignable_allocator<char>, Selector> Container;
+   typedef typename Container::allocator_type allocator_type;
+   const std::size_t sizes[] = { 0u, 2u, 30u };
+   const std::size_t num_sizes = sizeof(sizes)/sizeof(sizes[0]);
+   int blocks1 = 0, blocks2 = 0;
+   for (std::size_t i1 = 0; i1 != num_sizes; ++i1)
+   for (std::size_t i2 = 0; i2 != num_sizes; ++i2) {
+      const std::size_t n1 = sizes[i1], n2 = sizes[i2];
+      const allocator_type a1((not_assignable_allocator<char>(blocks1)));
+      const allocator_type a2((not_assignable_allocator<char>(blocks2)));
+      Container c(a1);
+      propagate_test_fill(c, n1, 0);
+      {  //copy assignment
+         Container c2(a2);
+         propagate_test_fill(c2, n2, 31);
+         c2 = c;
+         BOOST_TEST (propagate_test_check(c2, n1, 0));
+         BOOST_TEST (propagate_test_check(c, n1, 0));
+         BOOST_TEST (c2.get_allocator() == a2);
+      }
+      {  //move assignment
+         Container c2(c, a1);
+         Container c3(a2);
+         propagate_test_fill(c3, n2, 31);
+         c3 = boost::move(c2);
+         BOOST_TEST (propagate_test_check(c3, n1, 0));
+         BOOST_TEST (c3.get_allocator() == a2);
+      }
+      {  //swap, with equal allocators
+         Container c2(a1);
+         propagate_test_fill(c2, n2, 31);
+         c2.swap(c);
+         BOOST_TEST (propagate_test_check(c2, n1, 0));
+         BOOST_TEST (propagate_test_check(c, n2, 31));
+         BOOST_TEST (c2.get_allocator() == a1);
+         BOOST_TEST (c.get_allocator() == a1);
+      }
+   }
+   BOOST_TEST (blocks1 == 0);
+   BOOST_TEST (blocks2 == 0);
 }
 
 template<class Selector>
@@ -416,6 +508,8 @@ bool test_propagate_allocator()
       }
       test_propagate_allocator_nonempty<NoPropagateCont>();
    }
+
+   test_propagate_allocator_not_assignable<Selector>();
 
    return report_errors() == 0;
 }

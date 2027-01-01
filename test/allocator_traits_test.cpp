@@ -7,6 +7,12 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <cstddef>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/new_allocator.hpp>
@@ -22,6 +28,7 @@
 #endif
 #include "dummy_test_allocator.hpp"
 #include "lightweight_test.hpp"
+#include "throwing_utilities.hpp"
 
 template<class T>
 class SimpleAllocator
@@ -303,7 +310,7 @@ class NothrowDestroyAllocator
 };
 
 //allocator_traits::destroy calls a.destroy(p) if the allocator has that member and
-//p->~T() otherwise. It is noexcept only if the expression that runs is.
+//p->~T() otherwise. It is always noexcept.
 void test_destroy_dispatch()
 {
    typedef boost::container::allocator_traits< SimpleAllocator<int> >          no_member_traits;
@@ -312,7 +319,7 @@ void test_destroy_dispatch()
    #if !defined(BOOST_NO_CXX11_NOEXCEPT)
    using boost::move_detail::declval;
    BOOST_CONTAINER_STATIC_ASSERT((  noexcept(no_member_traits::destroy(declval<SimpleAllocator<int>&>(), declval<int*>())) ));
-   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(member_traits::destroy(declval<ComplexAllocator<int>&>(), declval<int*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(member_traits::destroy(declval<ComplexAllocator<int>&>(), declval<int*>())) ));
    BOOST_CONTAINER_STATIC_ASSERT((  noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<int>&>(), declval<int*>())) ));
    #endif
    int i = 0;
@@ -324,60 +331,29 @@ void test_destroy_dispatch()
    (void)sizeof(member_traits);
 }
 
-#ifndef BOOST_NO_EXCEPTIONS
-
-//The destructor throws if throw_on_destroy is set
-struct throwing_dtor
-{
-   static bool throw_on_destroy;
-
-   //Not a throw expression in the destructor: GCC warns about it in C++03 (-Wc++11-compat)
-   static void do_throw()
-   {  throw int(1);  }
-
-   ~throwing_dtor() BOOST_NOEXCEPT_IF(false)
-   {  if(throw_on_destroy) do_throw();  }
-};
-
-bool throwing_dtor::throw_on_destroy = false;
-
-//Without a destroy member, the exception of the destructor reaches the caller.
-//With a noexcept destroy member, the destructor is not called by allocator_traits.
+//destroy is noexcept also if the destructor of T is not noexcept. With a destroy
+//member, the destructor is not called by allocator_traits.
 void test_destroy_throwing_destructor()
 {
    typedef boost::container::allocator_traits< SimpleAllocator<throwing_dtor> >          no_member_traits;
    typedef boost::container::allocator_traits< NothrowDestroyAllocator<throwing_dtor> >  nothrow_member_traits;
    #if !defined(BOOST_NO_CXX11_NOEXCEPT)
    using boost::move_detail::declval;
-   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(no_member_traits::destroy(declval<SimpleAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
-   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(no_member_traits::destroy(declval<SimpleAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
    #endif
 
    union storage_t {  char c[sizeof(throwing_dtor)]; double d;  } storage;
    throwing_dtor *const p = ::new(static_cast<void*>(&storage)) throwing_dtor;
-   throwing_dtor::throw_on_destroy = true;
+   throwing_dtor::destructor_calls = 0u;
    NothrowDestroyAllocator<throwing_dtor> na;
    nothrow_member_traits::destroy(na, p);
    BOOST_TEST(na.destroy_called_);
-   bool thrown = false;
+   BOOST_TEST(throwing_dtor::destructor_calls == 0u);
    SimpleAllocator<throwing_dtor> a;
-   BOOST_CONTAINER_TRY{
-      no_member_traits::destroy(a, p);
-   }
-   BOOST_CONTAINER_CATCH(int){
-      thrown = true;
-   }
-   BOOST_CONTAINER_CATCH_END
-   throwing_dtor::throw_on_destroy = false;
-   BOOST_TEST(thrown);
+   no_member_traits::destroy(a, p);
+   BOOST_TEST(throwing_dtor::destructor_calls == 1u);
 }
-
-#else
-
-void test_destroy_throwing_destructor()
-{}
-
-#endif   //BOOST_NO_EXCEPTIONS
 
 //max_size and select_on_container_copy_construction are inherited from a
 //base class, and max_size does not return size_type
@@ -468,8 +444,18 @@ struct constructible_from_any
    bool from_arg;
 };
 
-//default_init_t is not passed to an allocator construct that does not know it
-void test_default_init_unconstrained_construct()
+//A type with an implicit default constructor that is not trivial: 'i' is not
+//initialized by the constructor
+struct implicit_default_ctor
+{
+   int i;
+   copymovable c;
+};
+
+//default_init_t is not passed to an allocator construct that does not know it.
+//With an allocator without construct(p), the object is default-initialized.
+//With an allocator that has construct(p), the allocator constructs the object.
+void test_default_init_construct()
 {
    using namespace boost::container;
    {
@@ -496,6 +482,36 @@ void test_default_init_unconstrained_construct()
       BOOST_TEST_EQ(v.size(), 3u);
       BOOST_TEST(!v[0].from_arg && !v[1].from_arg && !v[2].from_arg);
    }
+   #if defined(__GNUC__)
+   #pragma GCC diagnostic push
+   #pragma GCC diagnostic ignored "-Wuninitialized"
+   #if defined(BOOST_GCC) && (BOOST_GCC >= 40700)
+   #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+   #endif
+   #endif
+   {
+      typedef SimpleAllocator<implicit_default_ctor> SAlloc;
+      typedef boost::container::allocator_traits<SAlloc> SAllocTraits;
+      SAlloc s_alloc;
+      implicit_default_ctor o;
+      o.i = 0;
+      test_volatile_store(o.i, 7);
+      SAllocTraits::destroy(s_alloc, &o);
+      SAllocTraits::construct(s_alloc, &o, boost::container::default_init);
+      BOOST_TEST(test_volatile_load(o.i) == 7);
+   }
+   {
+      typedef ComplexAllocator<implicit_default_ctor> CAlloc;
+      typedef boost::container::allocator_traits<CAlloc> CAllocTraits;
+      CAlloc c_alloc;
+      implicit_default_ctor o;
+      CAllocTraits::destroy(c_alloc, &o);
+      CAllocTraits::construct(c_alloc, &o, boost::container::default_init);
+      BOOST_TEST(c_alloc.construct_called());
+   }
+   #if defined(__GNUC__)
+   #pragma GCC diagnostic pop
+   #endif
 }
 
 struct pointee_class {};
@@ -513,13 +529,17 @@ void test_destroy_pointer_value_type()
    BOOST_CONTAINER_STATIC_ASSERT(( noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<ptr_t>&>(), declval<ptr_t*>())) ));
    #endif
    pointee_class obj;
-   ptr_t p = &obj;
+   //destroy ends the lifetime of the pointer object and its value can not be
+   //read after it (GCC warns), so use different pointer objects
+   ptr_t destroyed_p = &obj;
    SimpleAllocator<ptr_t> a;
-   no_member_traits::destroy(a, &p);
+   no_member_traits::destroy(a, &destroyed_p);
+   ptr_t nothrow_destroyed_p = &obj;
    NothrowDestroyAllocator<ptr_t> na;
-   nothrow_member_traits::destroy(na, &p);
+   nothrow_member_traits::destroy(na, &nothrow_destroyed_p);
    BOOST_TEST(na.destroy_called_);
    {
+      const ptr_t p = &obj;
       boost::container::vector<ptr_t> v(3u, p);
       v.erase(v.begin());
       v.pop_back();
@@ -528,12 +548,100 @@ void test_destroy_pointer_value_type()
    }
 }
 
+//deallocate cannot throw, also if the deallocate member of the allocator is not noexcept
+void test_deallocate_noexcept()
+{
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   typedef boost::container::allocator_traits< SimpleAllocator<int> >   simple_traits;
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<SimpleAllocator<int>&>().deallocate(declval<int*>(), 1u)) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(simple_traits::deallocate(declval<SimpleAllocator<int>&>(), declval<int*>(), 1u)) ));
+   #endif
+}
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//The construct function has its own noexcept, different from the constructors
+template<class T>
+class NoexceptConstructAllocator
+{
+   public:
+   typedef T value_type;
+   T *allocate(std::size_t);
+   void deallocate(T *, std::size_t);
+
+   template<class U>
+   void construct(U *) noexcept;
+   template<class U>
+   void construct(U *, int);
+};
+
+template<class Allocator, class T, class ...Args>
+struct is_nothrow_traits_construct
+{
+   static const bool value = noexcept(boost::container::allocator_traits<Allocator>::construct
+      (boost::move_detail::declval<Allocator&>(), (T*)0, boost::move_detail::declval<Args>()...));
+};
+
+void test_construct_noexcept()
+{
+   using boost::container::try_emplace_t;
+   typedef std::pair<int, throwing_default>              std_pair_t;
+   typedef boost::container::dtl::pair<int, throwing_default>  dtl_pair_t;
+   typedef std::pair<int, int>                        ints_t;
+   //The allocator does not have construct: the constructor is checked
+   typedef SimpleAllocator<int> simple_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, throwing_default, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, throwing_default, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, ints_t, ints_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, std_pair_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, std_pair_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, std_pair_t, try_emplace_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<simple_t, std_pair_t, try_emplace_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, std_pair_t, try_emplace_t, int, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<simple_t, dtl_pair_t, try_emplace_t, int, int, int>::value));
+
+   //The noexcept of the construct function is used, not the noexcept of the constructor
+   typedef NoexceptConstructAllocator<int> noexcept_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_default>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_traits_construct<noexcept_t, int, int>::value));
+   //construct can not be called with these arguments: the constructor is checked
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_traits_construct<noexcept_t, throwing_default, int, int>::value));
+}
+
+#endif
+
+//Default construction, also available without noexcept and variadic templates
+void test_is_nothrow_allocator_construct_zero_args()
+{
+   using boost::container::dtl::is_nothrow_allocator_construct;
+   typedef std::pair<int, int>                                    std_ints;
+   typedef boost::container::dtl::pair<int, int>                  dtl_ints;
+   typedef std::pair<int, constructible_from_any>                 std_second_throws;
+   typedef boost::container::dtl::pair<constructible_from_any, int>  dtl_first_throws;
+   //The allocator does not have construct: the constructor is checked
+   typedef SimpleAllocator<int> simple_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, constructible_from_any>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, std_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<simple_t, dtl_ints>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, std_second_throws>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<simple_t, dtl_first_throws>::value));
+   //The construct function of the allocator is not noexcept
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_allocator_construct<ComplexAllocator<int>, int>::value));
+   //The construct function of std::allocator is not called
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_allocator_construct<std::allocator<int>, int>::value));
+}
+
 int main()
 {
-   using namespace boost::container::dtl;
-   test_void_allocator();
-   test_real_allocator_void_value_type();
 
+   using namespace boost::container::dtl;
    //SimpleAllocator
    BOOST_CONTAINER_STATIC_ASSERT(( is_same<boost::container::allocator_traits
                        < SimpleAllocator<int> >::value_type, int>::value ));
@@ -770,8 +878,17 @@ int main()
    test_destroy_dispatch();
    test_destroy_throwing_destructor();
    test_inherited_members();
-   test_default_init_unconstrained_construct();
+   test_default_init_construct();
    test_destroy_pointer_value_type();
+   test_deallocate_noexcept();
+
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+   test_construct_noexcept();
+   #endif
+
+   test_void_allocator();
+   test_real_allocator_void_value_type();
+   test_is_nothrow_allocator_construct_zero_args();
 
    return ::boost::report_errors();
 }

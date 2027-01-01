@@ -456,6 +456,70 @@ void test_find_comparison_count()
    }
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// One-byte integral elements are searched with memchr. The value can be out
+// of the range of the element type, of a different signedness or wider.
+//////////////////////////////////////////////////////////////////////////////
+
+template<class E, class Cont, class T>
+void check_find_bytes(Cont &c, const E *vals, std::size_t n, T value)
+{
+   typename Cont::iterator it = c.begin();
+   typename Cont::iterator expected = c.end();
+   for(std::size_t i = 0; i != n; ++i, ++it) {
+      if(vals[i] == value) {
+         expected = it;
+         break;
+      }
+   }
+   BOOST_TEST(segmented_find(c.begin(), c.end(), value) == expected);
+}
+
+template<class E, class T>
+void check_find_bytes_all(const E *vals, std::size_t n, T value)
+{
+   const std::size_t blocks[] = { 1u, 5u, 64u };
+   for(std::size_t b = 0; b != sizeof(blocks)/sizeof(blocks[0]); ++b) {
+      test_detail::seg_vector<E> c;
+      for(std::size_t i = 0; i < n; i += blocks[b])
+         c.add_segment_range(vals + i, vals + (i + blocks[b] < n ? i + blocks[b] : n));
+      check_find_bytes(c, vals, n, value);
+   }
+   boost::container::vector<E> v(vals, vals + n);
+   check_find_bytes(v, vals, n, value);
+}
+
+template<class E>
+void test_find_bytes_impl()
+{
+   //All the representations of E, two times
+   const std::size_t n = 512u;
+   E vals[n];
+   for(std::size_t i = 0; i != n; ++i)
+      vals[i] = static_cast<E>(i % 256u);
+   const int ivals[] = { 0, 1, 2, 63, 127, 128, 200, 255, 256, 300, -1, -56, -128, -129 };
+   for(std::size_t i = 0; i != sizeof(ivals)/sizeof(ivals[0]); ++i) {
+      check_find_bytes_all(vals, n, ivals[i]);
+      check_find_bytes_all(vals + 300, n - 300u, ivals[i]);
+      check_find_bytes_all(vals, 0u, ivals[i]);
+      check_find_bytes_all(vals, n, static_cast<E>(ivals[i]));
+      check_find_bytes_all(vals, n, static_cast<long>(ivals[i]));
+      check_find_bytes_all(vals, n, static_cast<unsigned char>(ivals[i]));
+   }
+}
+
+void test_find_bytes()
+{
+   test_find_bytes_impl<char>();
+   test_find_bytes_impl<signed char>();
+   test_find_bytes_impl<unsigned char>();
+
+   const bool bvals[] = { false, false, true, false, true };
+   check_find_bytes_all(bvals, 5u, true);
+   check_find_bytes_all(bvals, 5u, false);
+   check_find_bytes_all(bvals, 2u, true);
+}
+
 int main()
 {
    test_find_shape_matrix();
@@ -478,5 +542,6 @@ int main()
    test_find_single_segment_forward();
    test_find_forward_match_before_last_segment();
    test_find_comparison_count();
+   test_find_bytes();
    return boost::report_errors();
 }

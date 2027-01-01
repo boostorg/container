@@ -22,6 +22,8 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/detail/deque_impl.hpp>
+#include <boost/container/experimental/segmented_remove.hpp>
+#include <boost/container/experimental/segmented_remove_if.hpp>
 
 namespace boost {
 namespace container {
@@ -34,6 +36,16 @@ namespace container {
 //! It's the single-ended version of boost::container::deque: it provides
 //! push_back, pop_back, emplace_back, etc., but does not provide push_front,
 //! pop_front, or emplace_front.
+//!
+//! Iterator validity: segtor never moves the elements before an insertion or erasure point.
+//! An insertion invalidates the iterators, references and pointers at or after the insertion
+//! point, and the past-the-end iterator. If the new size() is greater than the capacity() before
+//! the insertion, the insertion also invalidates all other iterators, but no reference or pointer
+//! before the insertion point.
+//! An erasure invalidates the iterators, references and pointers at or after the first erased
+//! element, and the past-the-end iterator. reserve() can invalidate all iterators, but no reference
+//! or pointer. swap(), and a move that transfers the storage, keep the iterators, references and
+//! pointers to the elements valid: they refer to the same elements in the other segtor.
 //!
 //! \tparam T The type of object that is stored in the segtor
 //! \tparam Allocator The allocator used for all internal memory management. Use void
@@ -83,7 +95,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    using base_type::get_segment_size;
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
-   static const std::size_t is_reservable = base_type::is_reservable;
+   BOOST_STATIC_CONSTEXPR bool is_reservable = base_type::is_reservable;
 
    //////////////////////////////////////////////
    //
@@ -340,7 +352,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Complexity</b>: Linear to n.
    //!
-   //! <b>Note</b>: Non-standard extension.
+   //! <b>Note</b>: Non-standard extension. Can invalidate all iterators, but no reference or pointer.
    void reserve(size_type n)
    {
       this->reserve_back(n);
@@ -647,6 +659,12 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
    template <class... Args>
@@ -658,6 +676,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //! <b>Returns</b>: A reference to the created object.
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time
    template <class... Args>
@@ -671,6 +690,12 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or x's copy constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
    iterator insert(const_iterator p, const value_type& x);
@@ -682,6 +707,12 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //! <b>Returns</b>: an iterator to the inserted element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
@@ -695,6 +726,12 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to n.
    iterator insert(const_iterator pos, size_type n, const value_type& x),
 
@@ -706,6 +743,12 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced InIt throws or T's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to distance [first, last).
    template <class InIt>
@@ -721,29 +764,36 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced std::initializer_list throws or T's copy constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to distance [il.begin(), il.end()).
    iterator insert(const_iterator pos, std::initializer_list<value_type> il);
 #endif
 
    //! <b>Effects</b>: Erases the element at p.
    //!
+   //! <b>Returns</b>: An iterator to the element after the erased element, or end() if the
+   //!   erased element was the last element.
+   //!
    //! <b>Throws</b>: Nothing unless the move assignment of T throws.
    //!
-   //! <b>Complexity</b>: Linear to the elements between pos and the
-   //!   last element (if pos is near the end) or the first element
-   //!   if (pos is near the beginning).
-   //!   Constant if pos is the first or the last element.
+   //! <b>Complexity</b>: Linear to the number of elements after p. Constant if p is the last
+   //!   element.
    iterator erase(const_iterator p)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<value_type>::value);
 
    //! <b>Effects</b>: Erases the elements pointed by [first, last).
    //!
+   //! <b>Returns</b>: An iterator to the element that last pointed to before the erasure.
+   //!
    //! <b>Throws</b>: Nothing unless the move assignment of T throws.
    //!
-   //! <b>Complexity</b>: Linear to the distance between first and
-   //!   last plus the elements between pos and the
-   //!   last element (if pos is near the end) or the first element
-   //!   if (pos is near the beginning).
+   //! <b>Complexity</b>: Linear to the distance between first and last, plus the number of
+   //!   elements after last.
    iterator erase(const_iterator first, const_iterator last)
       BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<value_type>::value);
 
@@ -751,6 +801,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(const value_type& x);
@@ -759,6 +810,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //!   and moves the resources of x to this new element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(BOOST_RV_REF(value_type) x);
@@ -796,12 +848,27 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    void resize(size_type new_size, const value_type& x);
 
+   //! <b>Effects</b>: Tries to deallocate the excess of memory created
+   //!   with previous allocations. The size of the segtor is unchanged.
+   //!   If the segtor is empty, all the memory is deallocated. Otherwise the internal
+   //!   index of memory blocks is reallocated to hold only the blocks that contain
+   //!   elements, and if the segtor is reservable the blocks without elements are deallocated
+   //!   The elements are not moved..
+   //!
+   //! <b>Throws</b>: Nothing.
+   //!
+   //! <b>Complexity</b>: Linear to the number of memory blocks.
+   //!
+   //! <b>Note</b>: References and pointers to elements are not invalidated. If the memory is
+   //!   reallocated or deallocated, all iterators are invalidated.
+   void shrink_to_fit() BOOST_NOEXCEPT_OR_NOTHROW;
+
    //! <b>Effects</b>: Swaps the contents of *this and x.
    //!
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(segtor& x);
+   void swap(segtor& x) BOOST_NOEXCEPT_OR_NOTHROW;
    #endif   //#ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    //! <b>Effects</b>: Returns true if x and y are equal
@@ -849,8 +916,7 @@ class segtor : public deque_impl<T, Allocator, true, Options>
    //! <b>Effects</b>: x.swap(y)
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(segtor& x, segtor& y)
-       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
+   inline friend void swap(segtor& x, segtor& y) BOOST_NOEXCEPT_OR_NOTHROW
    {  static_cast<base_type&>(x).swap(static_cast<base_type&>(y));  }
 
 };
@@ -880,8 +946,8 @@ segtor(InputIterator, InputIterator, Allocator const&) ->
 template <class T, class A, class O, class U>
 inline typename segtor<T, A, O>::size_type erase(segtor<T, A, O>& c, const U& v)
 {
-   typename segtor<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
+   const typename segtor<T, A, O>::size_type old_size = c.size();
+   c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
 
@@ -891,8 +957,8 @@ inline typename segtor<T, A, O>::size_type erase(segtor<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename segtor<T, A, O>::size_type erase_if(segtor<T, A, O>& c, Pred pred)
 {
-   typename segtor<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
+   const typename segtor<T, A, O>::size_type old_size = c.size();
+   c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }
 

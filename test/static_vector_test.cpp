@@ -12,6 +12,8 @@
 #include <boost/container/list.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include <boost/container/detail/config_begin.hpp>
 
 #include "static_vector_test.hpp"
@@ -868,11 +870,43 @@ void test_count_value_constructor()
    BOOST_TEST_EQ(s[4], 3);
 }
 
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::static_vector<int, 4> >::value));
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_basic_ops_are_nothrow
+   < boost::container::static_vector<int, 4> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_reverse_ops_are_nothrow
+   < boost::container::static_vector<int, 4> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::static_vector<int, 4> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((noexcept(boost::container::static_vector<int, 4>
+   (boost::move_detail::declval<const boost::container::static_vector<int, 4>::allocator_type&>()))));
+
+//The copy operations and swap can throw only if the operations of the elements can throw
+typedef boost::container::static_vector<int, 4> nothrow_svec_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(nothrow_svec_t(boost::move_detail::declval<const nothrow_svec_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(nothrow_svec_t(boost::move_detail::declval<const nothrow_svec_t&>(), boost::move_detail::declval<const nothrow_svec_t::allocator_type&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nothrow_svec_t&>() = boost::move_detail::declval<const nothrow_svec_t&>()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nothrow_svec_t&>().swap(boost::move_detail::declval<nothrow_svec_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nothrow_svec_t&>(), boost::move_detail::declval<nothrow_svec_t&>())) ));
+#endif
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_EXCEPTIONS)
+typedef boost::container::static_vector<boost::container::test::throwing_copy_value, 4> throwing_copy_svec_t;
+typedef boost::container::static_vector<boost::container::test::throwing_move_ctor_value, 4> throwing_move_svec_t;
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(throwing_copy_svec_t(boost::move_detail::declval<const throwing_copy_svec_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(throwing_copy_svec_t(boost::move_detail::declval<const throwing_copy_svec_t&>(), boost::move_detail::declval<const throwing_copy_svec_t::allocator_type&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_copy_svec_t&>() = boost::move_detail::declval<const throwing_copy_svec_t&>()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(boost::move_detail::declval<throwing_move_svec_t&>().swap(boost::move_detail::declval<throwing_move_svec_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(swap(boost::move_detail::declval<throwing_move_svec_t&>(), boost::move_detail::declval<throwing_move_svec_t&>())) ));
+#endif
+
 int main(int, char* [])
 {
-   if(!test_unqualified_swap())
-      return 1;
-
    using boost::container::test::movable_and_copyable_int;
    using boost::container::test::produce_movable_and_copyable_int;
    BOOST_TEST(counting_value::count() == 0);
@@ -996,6 +1030,14 @@ int main(int, char* [])
    test_other_capacity_and_options();
 
    test_count_value_constructor();
+
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::movable_int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::movable_and_copyable_int, 10>, true, false>()));
+   BOOST_TEST((test::sequence_zero_size_test<static_vector<test::copyable_int, 10>, true, false>()));
+
+   if(!test_unqualified_swap())
+      return 1;
 
    return boost::report_errors();
 }

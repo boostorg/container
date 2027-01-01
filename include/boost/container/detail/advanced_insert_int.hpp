@@ -26,7 +26,7 @@
 #include <boost/container/allocator_traits.hpp>
 // container/detail
 #include <boost/container/detail/copy_move_algo.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/detail/iterator.hpp>
@@ -39,37 +39,10 @@
 
 #include <boost/move/utility_core.hpp>
 #include <boost/move/detail/force_ptr.hpp>
-#include <boost/move/detail/launder.hpp>
 // other
 #include <boost/assert.hpp>
 
 namespace boost { namespace container { namespace dtl {
-
-template<class Allocator, class FwdIt>
-struct move_insert_range_proxy
-{
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-
-   inline explicit move_insert_range_proxy(FwdIt first)
-      :  first_(first)
-   {}
-
-   template<class Iterator>
-   inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n)
-   {
-      this->first_ = ::boost::container::uninitialized_move_alloc_n_source
-         (a, this->first_, n, p);
-   }
-
-   template<class Iterator>
-   inline void copy_n_and_update(Allocator &, Iterator p, std::size_t n)
-   {
-      this->first_ = ::boost::container::move_n_source(this->first_, n, p);
-   }
-
-   FwdIt first_;
-};
-
 
 template<class Allocator, class FwdIt>
 struct insert_range_proxy
@@ -122,58 +95,42 @@ struct insert_n_copies_proxy
    const value_type &v_;
 };
 
-template<class Allocator>
-struct insert_value_initialized_n_proxy
+//Inserts n value-initialized objects (InitTag is value_init_t)
+//or n default-initialized objects (InitTag is default_init_t).
+template<class Allocator, class InitTag>
+struct insert_initialized_n_proxy
 {
-   typedef ::boost::container::allocator_traits<Allocator> alloc_traits;
    typedef typename allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type storage_t;
 
    template<class Iterator>
    inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {  boost::container::uninitialized_value_init_alloc_n(a, n, p);  }
+   {  priv_uninitialized_init_n(a, n, p, InitTag());  }
 
    template<class Iterator>
    void copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
    {
-      while (n){
-         --n;
-         storage_t v;
-         alloc_traits::construct(a, (value_type*)&v);
-         value_type *vp = move_detail::launder_cast<value_type *>(&v);
-         value_destructor<Allocator> on_exit(a, *vp); (void)on_exit;
-         *p = ::boost::move(*vp);
-         ++p;
-      }
-   }
-};
-
-template<class Allocator>
-struct insert_default_initialized_n_proxy
-{
-   typedef ::boost::container::allocator_traits<Allocator> alloc_traits;
-   typedef typename allocator_traits<Allocator>::value_type value_type;
-   typedef typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type storage_t;
-
-   template<class Iterator>
-   inline void uninitialized_copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {  boost::container::uninitialized_default_init_alloc_n(a, n, p);  }
-
-   template<class Iterator>
-   void copy_n_and_update(Allocator &a, Iterator p, std::size_t n) const
-   {
-      if(!is_pod<value_type>::value){
+      (void)a; (void)p; (void)n;
+      //Default initialization of a trivial type does not change the old values
+      BOOST_IF_CONSTEXPR(!(is_same<InitTag, default_init_t>::value && is_pod<value_type>::value)){
+         //A const lvalue selects the overload of allocator_traits::construct for InitTag
+         const InitTag init_tag = InitTag();
          while (n){
             --n;
-            typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-            alloc_traits::construct(a, (value_type*)&v, default_init);
-            value_type *vp = move_detail::launder_cast<value_type *>(&v);
-            value_destructor<Allocator> on_exit(a, *vp); (void)on_exit;
-            *p = ::boost::move(*vp);
+            scoped_alloc_temporary<Allocator, value_type> v(a, init_tag);
+            *p = ::boost::move(v.get());
             ++p;
          }
       }
    }
+
+   private:
+   template<class Iterator>
+   static void priv_uninitialized_init_n(Allocator &a, std::size_t n, Iterator p, value_init_t)
+   {  boost::container::uninitialized_value_init_alloc_n(a, n, p);  }
+
+   template<class Iterator>
+   static void priv_uninitialized_init_n(Allocator &a, std::size_t n, Iterator p, default_init_t)
+   {  boost::container::uninitialized_default_init_alloc_n(a, n, p);  }
 };
 
 template<class Allocator>
@@ -235,6 +192,65 @@ struct insert_move_proxy
    value_type &v_;
 };
 
+//True if the proxy inserts one element that is constructed from arguments that are not a value_type
+template<class Allocator, class InsertionProxy>
+struct is_emplace_proxy
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_single_value_proxy<InsertionProxy>::value &&
+      !is_convertible<InsertionProxy*, insert_move_proxy<Allocator>*>::value &&
+      !is_convertible<InsertionProxy*, insert_copy_proxy<Allocator>*>::value;
+};
+
+//Constructs the value of an emplace proxy in a temporary. It is used before the elements are moved,
+//so the insertion has no effects if the construction throws. Then proxy() moves the value.
+//It is not necessary if the moves can not throw, because then a failed insertion has no effects.
+template<class Allocator, class InsertionProxy, bool = is_emplace_proxy<Allocator, InsertionProxy>::value
+                                                   && !is_nothrow_relocatable_in_buffer<Allocator>::value>
+class emplace_constructed_first
+{
+   typedef typename allocator_traits<Allocator>::value_type value_type;
+
+   emplace_constructed_first(const emplace_constructed_first &);
+   emplace_constructed_first &operator=(const emplace_constructed_first &);
+
+   typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type m_storage;
+   Allocator &m_a;
+
+   inline value_type *priv_ptr()
+   {  return move_detail::launder_cast<value_type *>(&m_storage);  }
+
+   public:
+   typedef insert_move_proxy<Allocator> proxy_type;
+
+   inline emplace_constructed_first(Allocator &a, InsertionProxy p)
+      : m_a(a)
+   {  p.uninitialized_copy_n_and_update(a, (value_type *)(&m_storage), 1u);  }
+
+   //Not called if the construction throws
+   inline ~emplace_constructed_first()
+   {  allocator_traits<Allocator>::destroy(m_a, this->priv_ptr());  }
+
+   inline proxy_type proxy()
+   {  return proxy_type(*this->priv_ptr());  }
+};
+
+//Other proxies are used without changes
+template<class Allocator, class InsertionProxy>
+class emplace_constructed_first<Allocator, InsertionProxy, false>
+{
+   InsertionProxy m_proxy;
+
+   public:
+   typedef InsertionProxy proxy_type;
+
+   inline emplace_constructed_first(Allocator &, const InsertionProxy &p)
+      : m_proxy(p)
+   {}
+
+   inline const proxy_type &proxy() const
+   {  return m_proxy;  }
+};
+
 template<class It, class Allocator>
 inline insert_move_proxy<Allocator> get_insert_value_proxy(BOOST_RV_REF(typename boost::container::iterator_traits<It>::value_type) v)
 {
@@ -252,7 +268,6 @@ inline insert_copy_proxy<Allocator> get_insert_value_proxy(const typename boost:
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
 #include <boost/container/detail/variadic_templates_tools.hpp>
-#include <boost/move/utility_core.hpp>
 
 namespace boost {
 namespace container {
@@ -292,7 +307,6 @@ struct insert_emplace_proxy
    :  public insert_nonmovable_emplace_proxy<Allocator, Args...>
 {
    typedef insert_nonmovable_emplace_proxy<Allocator, Args...> base_t;
-   typedef boost::container::allocator_traits<Allocator>   alloc_traits;
    typedef typename base_t::value_type             value_type;
    typedef typename base_t::index_tuple_t          index_tuple_t;
 
@@ -312,12 +326,8 @@ struct insert_emplace_proxy
    inline void priv_copy_some_and_update(Allocator &a, const index_tuple<IdxPack...>&, Iterator p, std::size_t n)
    {
       BOOST_ASSERT(n ==1); (void)n;
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;
-      alloc_traits::construct(a, (value_type*)&v, ::boost::forward<Args>(get<IdxPack>(this->args_))...);
-      value_type *vp = move_detail::launder_cast<value_type *>(&v);
-      //Destroys the temporary also if the assignment throws
-      dtl::scoped_alloc_object_destructor<Allocator, value_type> d(a, vp);
-      *p = ::boost::move(*vp);
+      scoped_alloc_temporary<Allocator, value_type> v(a, ::boost::forward<Args>(get<IdxPack>(this->args_))...);
+      *p = ::boost::move(v.get());
    }
 };
 
@@ -419,7 +429,6 @@ struct insert_emplace_proxy_arg##N\
    typedef insert_nonmovable_emplace_proxy##N\
       < Allocator BOOST_MOVE_I##N BOOST_MOVE_TARG##N > base_t;\
    typedef typename base_t::value_type value_type;\
-   typedef boost::container::allocator_traits<Allocator> alloc_traits;\
    \
    BOOST_STATIC_CONSTEXPR bool single_value = true;\
    \
@@ -430,12 +439,8 @@ struct insert_emplace_proxy_arg##N\
    inline void copy_n_and_update(Allocator &a, Iterator p, std::size_t n)\
    {\
       BOOST_ASSERT(n == 1); (void)n;\
-      typename dtl::aligned_storage<sizeof(value_type), dtl::alignment_of<value_type>::value>::type v;\
-      alloc_traits::construct(a, (value_type*)&v BOOST_MOVE_I##N BOOST_MOVE_MFWD##N);\
-      value_type *vp = move_detail::launder_cast<value_type *>(&v);\
-      /*Destroys the temporary also if the assignment throws*/\
-      dtl::scoped_alloc_object_destructor<Allocator, value_type> d(a, vp);\
-      *p = ::boost::move(*vp);\
+      scoped_alloc_temporary<Allocator, value_type> v(a BOOST_MOVE_I##N BOOST_MOVE_MFWD##N);\
+      *p = ::boost::move(v.get());\
    }\
 };\
 //

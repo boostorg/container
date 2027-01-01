@@ -28,6 +28,7 @@
 #include <boost/container/detail/multiallocation_chain.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/dlmalloc.hpp>
+#include <boost/container/detail/dlmalloc_typed_ops.hpp>
 #include <boost/container/detail/placement_new.hpp>
 
 #include <boost/move/detail/force_ptr.hpp>
@@ -61,6 +62,20 @@ template < class T
          >
 class adaptive_pool
 {
+   #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
+   typedef dtl::dlmalloc_typed_ops<T>                  dlmalloc_ops;
+
+   //A nested class, because T can be incomplete when the allocator is instantiated
+   struct shared_pool
+   {
+      typedef dtl::shared_adaptive_node_pool
+         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> type;
+
+      BOOST_CONTAINER_FORCEINLINE static type &get()
+      {  return dtl::shared_pool_instance<type>();  }
+   };
+   #endif
+
    //!If Version is 1, the allocator is a STL conforming allocator. If Version is 2,
    //!the allocator offers advanced expand in place and burst allocation capabilities.
    public:
@@ -160,20 +175,11 @@ class adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate(size_type count)
    {
-      if(BOOST_UNLIKELY(count > this->max_size()))
-         boost::container::throw_bad_alloc();
-
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef typename dtl::shared_adaptive_node_pool
-            < sizeof(T), NodesPerBlock, MaxFreeBlocks
-            , OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-         return pointer(static_cast<T*>(dtl::shared_pool_instance<shared_pool_t>().allocate_node()));
+         return static_cast<pointer>(shared_pool::get().allocate_node());
       }
-      void *ret = dlmalloc_heap().allocate_aligned(dtl::alignment_of<T>::value, count*sizeof(T));
-      if(BOOST_UNLIKELY(!ret))
-         boost::container::throw_bad_alloc();
-      return static_cast<pointer>(ret);
+      return static_cast<pointer>(dlmalloc_ops::allocate(count));
    }
 
    //!Deallocate allocated memory.
@@ -183,9 +189,7 @@ class adaptive_pool
       (void)count;
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
-         typedef dtl::shared_adaptive_node_pool
-            <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-         dtl::shared_pool_instance<shared_pool_t>().deallocate_node(ptr);
+         shared_pool::get().deallocate_node(ptr);
          return;
       }
       dlmalloc_heap().deallocate(ptr);
@@ -196,9 +200,10 @@ class adaptive_pool
       (allocation_type command, size_type limit_size, size_type &prefer_in_recvd_out_size, pointer &reuse)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      pointer ret = this->priv_allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
-      if(BOOST_UNLIKELY(!ret && !(command & nothrow_allocation)))
-         boost::container::throw_bad_alloc();
+      void *reuse_void = reuse;
+      pointer const ret = static_cast<pointer>
+         (dlmalloc_ops::allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse_void));
+      reuse = static_cast<pointer>(reuse_void);
       return ret;
    }
 
@@ -217,9 +222,8 @@ class adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate_one()
    {
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      return (pointer)dtl::shared_pool_instance<shared_pool_t>().allocate_node();
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
+      return static_cast<pointer>(shared_pool::get().allocate_node());
    }
 
    //!Allocates many elements of size == 1.
@@ -227,13 +231,7 @@ class adaptive_pool
    void allocate_individual(std::size_t num_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().allocate_nodes(num_elements, static_cast<typename shared_pool_t::multiallocation_chain&>(chain));
-      //typename shared_pool_t::multiallocation_chain ch;
-      //dtl::shared_pool_instance<shared_pool_t>().allocate_nodes(num_elements, ch);
-      //chain.incorporate_after
-         //(chain.before_begin(), (T*)&*ch.begin(), (T*)&*ch.last(), ch.size());
+      shared_pool::get().allocate_nodes(num_elements, chain);
    }
 
    //!Deallocates memory previously allocated with allocate_one().
@@ -242,19 +240,13 @@ class adaptive_pool
    void deallocate_one(pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_node(p);
+      shared_pool::get().deallocate_node(p);
    }
 
    void deallocate_individual(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      //typename shared_pool_t::multiallocation_chain ch(&*chain.begin(), &*chain.last(), chain.size());
-      //dtl::shared_pool_instance<shared_pool_t>().deallocate_nodes(ch);
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_nodes(chain);
+      shared_pool::get().deallocate_nodes(chain);
    }
 
    //!Allocates many elements of size elem_size.
@@ -262,14 +254,7 @@ class adaptive_pool
    void allocate_many(size_type elem_size, std::size_t n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(elem_size > size_type(-1)/sizeof(T))){
-         boost::container::throw_bad_alloc();
-      }
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_nodes_aligned
-            ( n_elements, elem_size*sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous
-            , chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_size, n_elements, chain);
    }
 
    //!Allocates n_elements elements, each one of size elem_sizes[i]
@@ -277,24 +262,19 @@ class adaptive_pool
    void allocate_many(const size_type *elem_sizes, size_type n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_arrays_aligned
-            ( n_elements, elem_sizes, sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous
-            , chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_sizes, n_elements, chain);
    }
 
    void deallocate_many(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       dlmalloc_heap().multidealloc(chain);
    }
 
    //!Deallocates all free blocks of the pool
    static void deallocate_free_blocks() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      typedef dtl::shared_adaptive_node_pool
-         <sizeof(T), NodesPerBlock, MaxFreeBlocks, OverheadPercent, dtl::alignment_of<T>::value> shared_pool_t;
-      dtl::shared_pool_instance<shared_pool_t>().deallocate_free_blocks();
+      shared_pool::get().deallocate_free_blocks();
    }
 
    //!Swaps allocators. Does not throw. If each allocator is placed in a
@@ -314,28 +294,6 @@ class adaptive_pool
    friend bool operator!=(const adaptive_pool &, const adaptive_pool &) BOOST_NOEXCEPT_OR_NOTHROW
    {  return false;   }
 
-   private:
-   pointer priv_allocation_command
-      (allocation_type command,   std::size_t limit_size
-      ,size_type &prefer_in_recvd_out_size, pointer &reuse_ptr)
-   {
-      std::size_t const preferred_size = prefer_in_recvd_out_size;
-      dlmalloc::command_ret_t ret = {0 , 0};
-      if(BOOST_UNLIKELY(limit_size > this->max_size() || preferred_size > this->max_size())){
-         return pointer();
-      }
-      std::size_t l_size = limit_size*sizeof(T);
-      std::size_t p_size = preferred_size*sizeof(T);
-      std::size_t r_size;
-      {
-         void* reuse_ptr_void = reuse_ptr;
-         ret = dlmalloc_heap().allocation_command( command, sizeof(T), dtl::alignment_of<T>::value
-                                          , l_size, p_size, &r_size, reuse_ptr_void);
-         reuse_ptr = ret.second ? static_cast<T*>(reuse_ptr_void) : 0;
-      }
-      prefer_in_recvd_out_size = r_size/sizeof(T);
-      return (pointer)ret.first;
-   }
 };
 
 //! An adaptive_pool-like allocator whose node pool is owned by the allocator object, not
@@ -360,6 +318,7 @@ class private_adaptive_pool
 {
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    BOOST_COPYABLE_AND_MOVABLE(private_adaptive_pool)
+   typedef dtl::dlmalloc_typed_ops<T>                  dlmalloc_ops;
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    //!If Version is 1, the allocator is a STL conforming allocator. If Version is 2,
@@ -436,19 +395,22 @@ class private_adaptive_pool
    private_adaptive_pool(const private_adaptive_pool &) BOOST_NOEXCEPT_OR_NOTHROW
    {}
 
-   //!Move constructor: the new allocator takes the pool of x, and x gets a new, empty pool
+   //!Move constructor: the new allocator takes the pool of x, and the pool of x is
+   //!left without blocks
    private_adaptive_pool(BOOST_RV_REF(private_adaptive_pool) x) BOOST_NOEXCEPT_OR_NOTHROW
-   {  m_pool.swap(x.m_pool);  }
+      : m_pool(boost::move(x.m_pool))
+   {}
 
    //!Copy assignment: *this keeps its pool
    private_adaptive_pool & operator=(BOOST_COPY_ASSIGN_REF(private_adaptive_pool)) BOOST_NOEXCEPT_OR_NOTHROW
    {  return *this;  }
 
-   //!Move assignment: the pools are swapped. The nodes of the old pool of *this must have been
+   //!Move assignment: the pool of *this deallocates its blocks and takes the blocks of the
+   //!pool of x, which is left without blocks. The nodes of the pool of *this must have been
    //!deallocated before (containers do it before they propagate the allocator)
    private_adaptive_pool & operator=(BOOST_RV_REF(private_adaptive_pool) x) BOOST_NOEXCEPT_OR_NOTHROW
    {
-      m_pool.swap(x.m_pool);
+      m_pool = boost::move(x.m_pool);
       return *this;
    }
 
@@ -474,17 +436,11 @@ class private_adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate(size_type count, const void * = 0)
    {
-      if(BOOST_UNLIKELY(count > size_type(-1)/(2u*sizeof(T))))
-         boost::container::throw_bad_alloc();
-
       BOOST_IF_CONSTEXPR(Version == 1)
       if(count == 1){
          return pointer(static_cast<T*>(m_pool.allocate_node()));
       }
-      void *ret = dlmalloc_heap().allocate_aligned(dtl::alignment_of<T>::value, count*sizeof(T));
-      if(BOOST_UNLIKELY(!ret))
-         boost::container::throw_bad_alloc();
-      return static_cast<pointer>(ret);
+      return static_cast<pointer>(dlmalloc_ops::allocate(count));
    }
 
    //!Deallocate allocated memory.
@@ -506,16 +462,21 @@ class private_adaptive_pool
                          size_type &prefer_in_recvd_out_size,
                          pointer &reuse)
    {
-      pointer ret = this->priv_allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse);
-      if(BOOST_UNLIKELY(!ret && !(command & nothrow_allocation)))
-         boost::container::throw_bad_alloc();
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
+      void *reuse_void = reuse;
+      pointer const ret = static_cast<pointer>
+         (dlmalloc_ops::allocation_command(command, limit_size, prefer_in_recvd_out_size, reuse_void));
+      reuse = static_cast<pointer>(reuse_void);
       return ret;
    }
 
    //!Returns maximum the number of objects the previously allocated memory
    //!pointed by p can hold.
    size_type size(pointer p) const BOOST_NOEXCEPT_OR_NOTHROW
-   {  return size_type(dlmalloc::usable_size(p) / sizeof(T));  }
+   {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
+      return size_type(dlmalloc::usable_size(p) / sizeof(T));
+   }
 
    //!Allocates just one object. Memory allocated with this function
    //!must be deallocated only with deallocate_one().
@@ -523,6 +484,7 @@ class private_adaptive_pool
    BOOST_CONTAINER_NODISCARD
    pointer allocate_one()
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       return (pointer)m_pool.allocate_node();
    }
 
@@ -530,6 +492,7 @@ class private_adaptive_pool
    //!Elements must be individually deallocated with deallocate_one()
    void allocate_individual(std::size_t num_elements, multiallocation_chain &chain)
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.allocate_nodes(num_elements, static_cast<typename pool_t::multiallocation_chain&>(chain));
    }
 
@@ -538,11 +501,13 @@ class private_adaptive_pool
    //!with other functions different from allocate_one(). Never throws
    void deallocate_one(pointer p) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.deallocate_node(p);
    }
 
    void deallocate_individual(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       m_pool.deallocate_nodes(chain);
    }
 
@@ -551,14 +516,7 @@ class private_adaptive_pool
    void allocate_many(size_type elem_size, std::size_t n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(elem_size > size_type(-1)/sizeof(T))){
-         boost::container::throw_bad_alloc();
-      }
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_nodes_aligned
-            ( n_elements, elem_size*sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous
-            , chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_size, n_elements, chain);
    }
 
    //!Allocates n_elements elements, each one of size elem_sizes[i]
@@ -566,15 +524,12 @@ class private_adaptive_pool
    void allocate_many(const size_type *elem_sizes, size_type n_elements, multiallocation_chain &chain)
    {
       BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
-      if(BOOST_UNLIKELY(!dlmalloc_heap().multialloc_arrays_aligned
-            ( n_elements, elem_sizes, sizeof(T), dtl::alignment_of<T>::value, dlmalloc::default_contiguous
-            , chain))){
-         boost::container::throw_bad_alloc();
-      }
+      dlmalloc_ops::allocate_many(elem_sizes, n_elements, chain);
    }
 
    void deallocate_many(multiallocation_chain &chain) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_CONTAINER_STATIC_ASSERT(( Version > 1 ));
       dlmalloc_heap().multidealloc(chain);
    }
 
@@ -599,28 +554,6 @@ class private_adaptive_pool
    friend bool operator!=(const private_adaptive_pool &l, const private_adaptive_pool &r) BOOST_NOEXCEPT_OR_NOTHROW
    {  return &l != &r;   }
 
-   private:
-   pointer priv_allocation_command
-      (allocation_type command,   std::size_t limit_size
-      ,size_type &prefer_in_recvd_out_size, pointer &reuse_ptr)
-   {
-      std::size_t const preferred_size = prefer_in_recvd_out_size;
-      dlmalloc::command_ret_t ret = {0 , 0};
-      if(BOOST_UNLIKELY(limit_size > this->max_size() || preferred_size > this->max_size())){
-         return pointer();
-      }
-      std::size_t l_size = limit_size*sizeof(T);
-      std::size_t p_size = preferred_size*sizeof(T);
-      std::size_t r_size;
-      {
-         void* reuse_ptr_void = reuse_ptr;
-         ret = dlmalloc_heap().allocation_command( command, sizeof(T), dtl::alignment_of<T>::value
-                                          , l_size, p_size, &r_size, reuse_ptr_void);
-         reuse_ptr = ret.second ? static_cast<T*>(reuse_ptr_void) : 0;
-      }
-      prefer_in_recvd_out_size = r_size/sizeof(T);
-      return (pointer)ret.first;
-   }
 };
 
 #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED

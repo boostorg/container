@@ -44,9 +44,11 @@ namespace container {
 //! <b>Throws</b>: Any exception thrown by the constructor of T.
 template< class T, class AllocArg, class... Args >
 T* uninitialized_construct_using_allocator(T* p, BOOST_FWD_REF(AllocArg) alloc_arg, BOOST_FWD_REF(Args)... args)
+   BOOST_NOEXCEPT_IF((dtl::is_nothrow_uses_allocator_construct
+                        <dtl::allocator_traits_dummy<T>, AllocArg, T, Args...>::value))
 {
-   boost::container::dtl::allocator_traits_dummy<T> atd;
-   boost::container::dtl::dispatch_uses_allocator
+   dtl::allocator_traits_dummy<T> atd;
+   dtl::dispatch_uses_allocator
       (atd, boost::forward<AllocArg>(alloc_arg), p, boost::forward<Args>(args)...);
    return p;
 }
@@ -63,7 +65,7 @@ T* uninitialized_construct_using_allocator(T* p, BOOST_FWD_REF(AllocArg) alloc_a
 template< class T, class AllocArg, class... Args >
 T make_obj_using_allocator(BOOST_FWD_REF(AllocArg) alloc_arg, BOOST_FWD_REF(Args)... args)
 {
-   return boost::container::dtl::construct_dispatch_uses_allocator<T>
+   return dtl::construct_dispatch_uses_allocator<T>
       (boost::forward<AllocArg>(alloc_arg), boost::forward<Args>(args)...);
 }
 
@@ -74,8 +76,8 @@ T make_obj_using_allocator(BOOST_FWD_REF(AllocArg) alloc_arg, BOOST_FWD_REF(Args
    inline T* uninitialized_construct_using_allocator\
       (T* p, BOOST_FWD_REF(AllocArg) alloc_arg BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      boost::container::dtl::allocator_traits_dummy<T> atd;\
-      boost::container::dtl::dispatch_uses_allocator\
+      dtl::allocator_traits_dummy<T> atd;\
+      dtl::dispatch_uses_allocator\
          (atd, boost::forward<AllocArg>(alloc_arg), p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
       return p;\
    }\
@@ -84,7 +86,7 @@ T make_obj_using_allocator(BOOST_FWD_REF(AllocArg) alloc_arg, BOOST_FWD_REF(Args
    inline T make_obj_using_allocator\
       (BOOST_FWD_REF(AllocArg) alloc_arg BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      return boost::container::dtl::construct_dispatch_uses_allocator<T>\
+      return dtl::construct_dispatch_uses_allocator<T>\
          (boost::forward<AllocArg>(alloc_arg) BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
    }\
 //

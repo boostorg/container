@@ -40,13 +40,13 @@ namespace dtl {
 //! Precondition: x != 0 (the result is undefined otherwise).
 BOOST_CONTAINER_FORCEINLINE int unchecked_countr_zero(boost::uint64_t x)
 {
-#if defined(BOOST_MSVC) && defined(_M_X64) && !defined(_M_ARM64EC)
+#if defined(BOOST_MSVC) && (BOOST_MSVC >= 1700) && defined(_M_X64) && !defined(_M_ARM64EC)
    //TZCNT encodes as REP BSF: pre-BMI1 CPUs execute it as BSF, which returns
    //the same result for the nonzero inputs this function requires, so it is
    //safe unconditionally and faster on modern (esp. AMD) CPUs where BSF is
-   //microcoded.
+   //microcoded. The _tzcnt_u64 intrinsic exists since Visual Studio 2012.
    return (int)_tzcnt_u64(x);
-#elif defined(BOOST_MSVC) && (defined(_M_ARM64) || defined(_M_ARM64EC))
+#elif defined(BOOST_MSVC) && (defined(_M_X64) || defined(_M_ARM64) || defined(_M_ARM64EC))
    unsigned long r;
    _BitScanForward64(&r, x);
    return (int)r;
@@ -120,6 +120,39 @@ BOOST_CONTAINER_FORCEINLINE int unchecked_countl_zero(boost::uint64_t x)
 #endif
 }
 
+//! Portable SWAR population count of a 64-bit value.
+BOOST_CONTAINER_FORCEINLINE int popcount_swar(boost::uint64_t x)
+{
+   x = x - ((x >> 1) & boost::uint64_t(0x5555555555555555));
+   x = (x & boost::uint64_t(0x3333333333333333)) + ((x >> 2) & boost::uint64_t(0x3333333333333333));
+   x = (x + (x >> 4)) & boost::uint64_t(0x0f0f0f0f0f0f0f0f);
+   return (int)((x * boost::uint64_t(0x0101010101010101)) >> 56);
+}
+
+#if defined(BOOST_MSVC) && (BOOST_MSVC >= 1700) && (defined(_M_X64) || defined(_M_IX86)) && \
+    !defined(_M_ARM64EC) && !defined(__AVX__) && !defined(__SSE4_2__)
+//Let's try run-time detection of POPCNT on x86/x64 MSVC targets not compiled with AVX/SSE4.2
+//The CRT has __isa_available since Visual Studio 2012 (BOOST_MSVC 1700).
+#define BOOST_CONTAINER_POPCOUNT_ISA_CHECK
+}  //namespace dtl {
+}  //namespace container {
+}  //namespace boost {
+
+//Set by the CRT at start-up from CPUID. The MSVC STL uses it to select POPCNT at run time.
+extern "C" int __isa_available;
+
+namespace boost {
+namespace container {
+namespace dtl {
+
+//Not inlined: MSVC keeps the four SWAR constants in callee-saved registers of
+//every function that inlines it, which costs saves, restores and spills on
+//each call of the caller, even when the caller does not reach the popcount.
+BOOST_CONTAINER_NOINLINE inline int popcount_swar_noinline(boost::uint64_t x)
+{  return popcount_swar(x);  }
+
+#endif
+
 //! Count the number of set bits of a 64-bit value.
 BOOST_CONTAINER_FORCEINLINE int popcount(boost::uint64_t x)
 {
@@ -134,14 +167,25 @@ BOOST_CONTAINER_FORCEINLINE int popcount(boost::uint64_t x)
 #elif defined(BOOST_MSVC) && (defined(_M_ARM64) || defined(_M_ARM64EC))
    //NEON is part of the ARM64 baseline: cnt + addv
    return (int)_CountOneBits64(x);
+#elif defined(BOOST_CONTAINER_POPCOUNT_ISA_CHECK)
+   //The target does not guarantee POPCNT: test the CPU at run time.
+   //2 is __ISA_AVAILABLE_SSE42 (<isa_availability.h>), which implies POPCNT
+   if (__isa_available >= 2) {
+      #if defined(_M_X64)
+      return (int)__popcnt64(x);
+      #else
+      return (int)(__popcnt((unsigned int)x) + __popcnt((unsigned int)(x >> 32)));
+      #endif
+   }
+   return popcount_swar_noinline(x);
 #else
-   //Portable SWAR population count.
-   x = x - ((x >> 1) & boost::uint64_t(0x5555555555555555));
-   x = (x & boost::uint64_t(0x3333333333333333)) + ((x >> 2) & boost::uint64_t(0x3333333333333333));
-   x = (x + (x >> 4)) & boost::uint64_t(0x0f0f0f0f0f0f0f0f);
-   return (int)((x * boost::uint64_t(0x0101010101010101)) >> 56);
+   return popcount_swar(x);
 #endif
 }
+
+#if defined(BOOST_CONTAINER_POPCOUNT_ISA_CHECK)
+#undef BOOST_CONTAINER_POPCOUNT_ISA_CHECK
+#endif
 
 } //namespace dtl {
 } //namespace container {

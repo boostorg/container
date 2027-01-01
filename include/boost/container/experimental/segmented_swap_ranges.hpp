@@ -22,176 +22,178 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/detail/iterator.hpp>
+#include <boost/container/detail/memtransfer.hpp>
+#include <boost/container/detail/type_traits.hpp>
 #include <boost/move/adl_move_swap.hpp>
+#include <boost/move/utility_core.hpp>
+#include <boost/move/detail/iterator_to_raw_pointer.hpp>
+#include <cstddef>
+#include <boost/intrusive/detail/minimal_pair_header.hpp>   //pair
 
 namespace boost {
 namespace container {
 
-template <class FwdIt1, class Sent, class FwdIt2>
-FwdIt2 segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt2 first2);
-
 namespace detail_algo {
 
-template <class SrcIter, class Sent, class DstIter, class DstSent, class DstTag, class SrcCat>
-BOOST_CONTAINER_FORCEINLINE typename algo_enable_if_c<!DstTag::value, segduo<SrcIter, DstIter> >::type
-segmented_swap_ranges_dst_bounded
-   (SrcIter first, Sent last, DstIter dst_first, DstSent dst_last, DstTag, SrcCat)
+//Swaps [a, a + n) and [b, b + n), which do not overlap. The parameters are
+//restrict (ranges that do not overlap), so compilers can vectorize the loop.
+//Some compilers ignore restrict on local variables, so they must be function parameters.
+template <class T>
+BOOST_CONTAINER_FORCEINLINE void seg_restrict_swap_n
+   (T *BOOST_RESTRICT a, T *BOOST_RESTRICT b, std::size_t n)
+{
+   for(std::size_t i = 0; i != n; ++i) {
+      T tmp(boost::move(a[i]));
+      a[i] = boost::move(b[i]);
+      b[i] = boost::move(tmp);
+   }
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// segmented_swap_ranges_bounded swaps [first1, last1) with [first2, last2)
+// until one of the ranges ends and returns the end positions in both ranges.
+// last2 is unreachable_sentinel_t when the second range has no bound. Seg1
+// and Seg2 tell if the ranges are segmented (Seg1 is non_segmented_iterator_tag
+// when last1 is a sentinel):
+// - Segmented first range: walks its segments.
+// - Non-segmented first range, segmented second range: walks the segments of
+//   the second range.
+// - Two non-segmented ranges: the leaves.
+//////////////////////////////////////////////////////////////////////////////
+
+//Loop of the non-segmented ranges. The random-access leaf also calls it.
+template <class It1, class Sent1, class It2, class Sent2>
+BOOST_CONTAINER_FORCEINLINE segduo<It1, It2> segmented_swap_ranges_loop
+   (It1 first1, Sent1 last1, It2 first2, Sent2 last2)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; first != last; ++first) {
-      if(BOOST_UNLIKELY(dst_first == dst_last))
+   for(; first1 != last1; ++first1) {
+      if(BOOST_UNLIKELY(first2 == last2))
          goto out_path;
-      boost::adl_move_swap(*first, *dst_first);
-      ++dst_first;
+      boost::adl_move_swap(*first1, *first2);
+      ++first2;
    }
    out_path:
-   return segduo<SrcIter, DstIter>(first, dst_first);
+   return segduo<It1, It2>(first1, first2);
 }
 
-#if BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
-template <class RASrcIter, class RADstIter>
+//Leaf: non-segmented ranges
+template <class It1, class Sent1, class It2, class Sent2, class SwapTag>
+BOOST_CONTAINER_FORCEINLINE segduo<It1, It2> segmented_swap_ranges_bounded
+   ( It1 first1, Sent1 last1, It2 first2, Sent2 last2
+   , non_segmented_iterator_tag, non_segmented_iterator_tag, SwapTag)
+{
+   return (segmented_swap_ranges_loop)(first1, last1, first2, last2);
+}
+
+//Leaf: random-access ranges, when seg_is_restrict_swappable is true (memcpy-able types)
+template <class RAIt1, class RAIt2, class Sent2, class SwapTag>
 BOOST_CONTAINER_FORCEINLINE
-typename iterator_enable_if_tag
-   <RADstIter, std::random_access_iterator_tag, segduo<RASrcIter, RADstIter> >::type
-segmented_swap_ranges_dst_bounded
-   (RASrcIter first, RASrcIter last, RADstIter dst_first, RADstIter dst_last,
-    const non_segmented_iterator_tag &, const std::random_access_iterator_tag &src_tag)
+typename dtl::enable_if_c
+   < is_random_access_or_better_iterator<RAIt1>::value &&
+     seg_is_restrict_swappable<RAIt1, RAIt2, SwapTag>::value
+   , segduo<RAIt1, RAIt2> >::type
+segmented_swap_ranges_bounded
+   ( RAIt1 first1, RAIt1 last1, RAIt2 first2, Sent2 last2
+   , const non_segmented_iterator_tag &, const non_segmented_iterator_tag &, SwapTag)
 {
-   typedef typename iterator_traits<RASrcIter>::difference_type difference_type;
-   const difference_type src_n = last - first;
-   const difference_type dst_n = difference_type(dst_last - dst_first);
-   const difference_type n = src_n < dst_n ? src_n : dst_n;
-   return (segmented_swap_ranges_dst_bounded)(first, first + n, dst_first, unreachable_sentinel_t(),
-      non_segmented_iterator_tag(), src_tag);
+   typedef typename iterator_traits<RAIt1>::difference_type difference_type1;
+   typedef typename iterator_traits<RAIt2>::difference_type difference_type2;
+   const std::size_t n = std::size_t((seg_ra_count)(first1, last1, first2, last2));
+   //Avoid converting past-the-end iterators (debug checks might assert in operator->)
+   if(BOOST_LIKELY(n != 0u)) {
+      (seg_restrict_swap_n)( boost::movelib::iterator_to_raw_pointer(first1)
+                           , boost::movelib::iterator_to_raw_pointer(first2), n);
+   }
+   return segduo<RAIt1, RAIt2>(first1 + difference_type1(n), first2 + difference_type2(n));
 }
-#endif   // BOOST_CONTAINER_SEGMENTED_ENABLE_RA_SPECIALIZATIONS
 
-template <class SrcIter, class Sent, class SegDstIter, class SrcCat>
-segduo<SrcIter, SegDstIter> segmented_swap_ranges_dst_bounded
-   (SrcIter first, Sent last, SegDstIter dst_first, SegDstIter dst_last,
-    segmented_iterator_tag, SrcCat)
+//Leaf: random-access ranges, when seg_is_restrict_swappable is false
+template <class RAIt1, class RAIt2, class Sent2, class SwapTag>
+BOOST_CONTAINER_FORCEINLINE
+typename dtl::enable_if_c
+   < is_random_access_or_better_iterator<RAIt1>::value && is_random_access_or_better_iterator<RAIt2>::value &&
+     !seg_is_restrict_swappable<RAIt1, RAIt2, SwapTag>::value
+   , segduo<RAIt1, RAIt2> >::type
+segmented_swap_ranges_bounded
+   ( RAIt1 first1, RAIt1 last1, RAIt2 first2, Sent2 last2
+   , const non_segmented_iterator_tag &, const non_segmented_iterator_tag &, SwapTag)
 {
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
+   return (segmented_swap_ranges_loop)
+      (first1, first1 + (seg_ra_count)(first1, last1, first2, last2), first2, unreachable_sentinel_t());
+}
 
-   dst_segment_iterator       sfirst = dst_traits::segment(dst_first);
-   const dst_segment_iterator slast  = dst_traits::segment(dst_last);
+//Non-segmented first range, segmented second range
+template <class It1, class Sent1, class SegIt2, class Sent2, class SwapTag>
+BOOST_CONTAINER_FORCEINLINE segduo<It1, SegIt2> segmented_swap_ranges_bounded
+   ( It1 first1, Sent1 last1, SegIt2 first2, Sent2 last2
+   , non_segmented_iterator_tag, segmented_iterator_tag, SwapTag)
+{
+   typedef segmented_iterator_traits<SegIt2>     traits2;
+   typedef typename traits2::local_iterator      local_iterator2;
+   typedef typename traits2::segment_iterator    segment_iterator2;
+   typedef typename segmented_iterator_traits<local_iterator2>::is_segmented_iterator is_local_seg2_t;
 
-   dst_local_iterator db = dst_traits::local(dst_first);
+   if(BOOST_UNLIKELY(first1 == last1))
+      return segduo<It1, SegIt2>(first1, first2);
 
-   for(;;) {
+   segment_iterator2 sfirst = traits2::segment(first2);
+   typedef seg_dst_bound<traits2, Sent2>         bound2_t;
+   const typename bound2_t::segment_type slast = bound2_t::segment(last2);
+
+   local_iterator2 lb = traits2::local(first2);
+
+   //One loop for both cases, so the leaf is inlined only once
+   while(true) {
       const bool last_seg = sfirst == slast;
-      const dst_local_iterator de = last_seg ? dst_traits::local(dst_last) : dst_traits::end(sfirst);
+      const segduo<It1, local_iterator2> r = (segmented_swap_ranges_bounded)
+         ( first1, last1, lb, bound2_t::local_end(sfirst, last_seg, last2)
+         , non_segmented_iterator_tag(), is_local_seg2_t(), SwapTag());
+      first1 = r.first;
+      if(last_seg || BOOST_UNLIKELY(first1 == last1))
+         return segduo<It1, SegIt2>(first1, traits2::compose(sfirst, r.second));
+      ++sfirst;
+      lb = traits2::begin(sfirst);
+   }
+}
+
+//Segmented first range: each local range is swapped with the second range,
+//segmented or not
+template <class SegIt1, class It2, class Sent2, class Seg2, class SwapTag>
+segduo<SegIt1, It2> segmented_swap_ranges_bounded
+   ( SegIt1 first1, SegIt1 last1, It2 first2, Sent2 last2
+   , segmented_iterator_tag, Seg2, SwapTag)
+{
+   typedef segmented_iterator_traits<SegIt1>     traits;
+   typedef typename traits::local_iterator       local_iterator;
+   typedef typename traits::segment_iterator     segment_iterator;
+   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
+
+   segment_iterator       sfirst = traits::segment(first1);
+   const segment_iterator slast  = traits::segment(last1);
+   local_iterator         lb     = traits::local(first1);
+
+   //A local range is consumed unless the second range ends
+   while(true) {
+      const bool last_seg = sfirst == slast;
+      const local_iterator le = last_seg ? traits::local(last1) : traits::end(sfirst);
       {
-         const segduo<SrcIter, dst_local_iterator> r = (segmented_swap_ranges_dst_bounded)
-            (first, last, db, de, dst_is_local_seg_t(), SrcCat());
-         first = r.first;
-         if(last_seg || BOOST_UNLIKELY(first == last))
-            return segduo<SrcIter, SegDstIter>(first, dst_traits::compose(sfirst, r.second));
+         const segduo<local_iterator, It2> r = (segmented_swap_ranges_bounded)
+            (lb, le, first2, last2, is_local_seg_t(), Seg2(), SwapTag());
+         first2 = r.second;
+         if(last_seg || first2 == last2)
+            return segduo<SegIt1, It2>(traits::compose(sfirst, r.first), first2);
       }
 
       for(++sfirst; sfirst != slast; ++sfirst) {
-         const segduo<SrcIter, dst_local_iterator> r = (segmented_swap_ranges_dst_bounded)
-            (first, last, dst_traits::begin(sfirst), dst_traits::end(sfirst), dst_is_local_seg_t(), SrcCat());
-         first = r.first;
-         if(BOOST_UNLIKELY(first == last))
-            return segduo<SrcIter, SegDstIter>(first, dst_traits::compose(sfirst, r.second));
+         const segduo<local_iterator, It2> r = (segmented_swap_ranges_bounded)
+            (traits::begin(sfirst), traits::end(sfirst), first2, last2, is_local_seg_t(), Seg2(), SwapTag());
+         first2 = r.second;
+         if(first2 == last2)
+            return segduo<SegIt1, It2>(traits::compose(sfirst, r.first), first2);
       }
 
-      db = dst_traits::begin(sfirst);
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// Second-range dispatch: routes to bounded helper.
-// Non-segmented second range: single unbounded call (unreachable_sentinel_t).
-// Segmented second range: loop over its segments, bounded per segment.
-//////////////////////////////////////////////////////////////////////////////
-
-template <class SrcIter, class Sent, class DstIter, class Cat>
-BOOST_CONTAINER_FORCEINLINE DstIter segmented_swap_ranges_dst_dispatch
-   (SrcIter first, Sent last, DstIter result,
-    const non_segmented_iterator_tag &, Cat)
-{
-   return (segmented_swap_ranges_dst_bounded)
-      (first, last, result, unreachable_sentinel_t(), non_segmented_iterator_tag(), Cat()).second;
-}
-
-template <class SrcIter, class Sent, class SegDstIter, class Cat>
-SegDstIter segmented_swap_ranges_dst_dispatch
-   (SrcIter first, Sent last, SegDstIter result,
-    const segmented_iterator_tag &, Cat)
-{
-   typedef segmented_iterator_traits<SegDstIter>  dst_traits;
-   typedef typename dst_traits::local_iterator    dst_local_iterator;
-   typedef typename dst_traits::segment_iterator  dst_segment_iterator;
-   typedef typename segmented_iterator_traits<dst_local_iterator>::is_segmented_iterator dst_is_local_seg_t;
-
-   if(BOOST_UNLIKELY(first == last))
-      return result;
-
-   dst_segment_iterator dst_seg   = dst_traits::segment(result);
-   dst_local_iterator   dst_local = dst_traits::local(result);
-
-   while(1) {
-      const dst_local_iterator dst_end = dst_traits::end(dst_seg);
-      const segduo<SrcIter, dst_local_iterator> r = (segmented_swap_ranges_dst_bounded)
-         (first, last, dst_local, dst_end, dst_is_local_seg_t(), Cat());
-      first = r.first;
-      if(BOOST_LIKELY(first != last)) {
-         ++dst_seg;
-         dst_local = dst_traits::begin(dst_seg);
-      }
-      else {
-         return dst_traits::compose(dst_seg, r.second);
-      }
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// First-range dispatch: walks the first (read pointer) range segments
-//////////////////////////////////////////////////////////////////////////////
-
-template <class FwdIt1, class Sent, class FwdIt2, class Tag, class Cat>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, FwdIt1>::value, FwdIt2>::type
-segmented_swap_ranges_dispatch (FwdIt1 first1, Sent last1, FwdIt2 first2, Tag, Cat)
-{
-   typedef segmented_iterator_traits<FwdIt2> dst_traits;
-   return (segmented_swap_ranges_dst_dispatch)
-      (first1, last1, first2, typename dst_traits::is_segmented_iterator(), Cat());
-}
-
-template <class SegIter, class FwdIt2, class Cat>
-FwdIt2 segmented_swap_ranges_dispatch (SegIter first1, SegIter last1, FwdIt2 first2, segmented_iterator_tag, Cat)
-{
-   typedef segmented_iterator_traits<SegIter>    src_traits;
-   typedef typename src_traits::local_iterator   src_local_iterator;
-   typedef typename src_traits::segment_iterator src_segment_iterator;
-   typedef typename segmented_iterator_traits<src_local_iterator>::is_segmented_iterator src_is_local_seg_t;
-   typedef typename iterator_traits<src_local_iterator>::iterator_category src_local_cat_t;
-
-   src_segment_iterator sfirst = src_traits::segment(first1);
-   const src_segment_iterator slast  = src_traits::segment(last1);
-
-   src_local_iterator lb = src_traits::local(first1);
-
-   for(;;) {
-      const bool last_seg = sfirst == slast;
-      const src_local_iterator le = last_seg ? src_traits::local(last1) : src_traits::end(sfirst);
-      first2 = (segmented_swap_ranges_dispatch)
-         (lb, le, first2, src_is_local_seg_t(), src_local_cat_t());
-      if(BOOST_UNLIKELY(last_seg))
-         return first2;
-
-      for(++sfirst; sfirst != slast; ++sfirst)
-         first2 = (segmented_swap_ranges_dispatch)
-            (src_traits::begin(sfirst), src_traits::end(sfirst), first2, src_is_local_seg_t(), src_local_cat_t());
-
-      lb = src_traits::begin(sfirst);
+      lb = traits::begin(sfirst);
    }
 }
 
@@ -204,10 +206,33 @@ template <class FwdIt1, class Sent, class FwdIt2>
 BOOST_CONTAINER_FORCEINLINE
 FwdIt2 segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt2 first2)
 {
-   typedef segmented_iterator_traits<FwdIt1> traits;
-   return detail_algo::segmented_swap_ranges_dispatch
-      (first1, last1, first2, typename traits::is_segmented_iterator()
-      , typename iterator_traits<FwdIt1>::iterator_category());
+   typedef detail_algo::sent_filter<FwdIt1, Sent> filter1_t;
+   typedef typename segmented_iterator_traits<FwdIt2>::is_segmented_iterator is_seg2_t;
+   return detail_algo::segmented_swap_ranges_bounded
+      ( first1, last1, first2, unreachable_sentinel_t(), typename filter1_t::seg_t(), is_seg2_t()
+      , detail_algo::seg_adl_swap_t()).second;
+}
+
+//! Swaps the elements of [first1, last1) with the elements of
+//! [first2, last2) until one of the ranges ends:
+//! min(distance(first1, last1), distance(first2, last2)) pairs are swapped.
+//! Returns the positions after the last swapped element in both ranges. The
+//! ranges must not overlap.
+//! Segmentation is exploited on both ranges, and contiguous ranges use the
+//! same loop on raw pointers as the overload with no bound.
+//!
+//! Note: \c last2 must have the type of \c first2: the end of a segmented
+//! second range gives the last segment.
+template <class FwdIt1, class Sent, class FwdIt2>
+BOOST_CONTAINER_FORCEINLINE
+std::pair<FwdIt1, FwdIt2> segmented_swap_ranges(FwdIt1 first1, Sent last1, FwdIt2 first2, FwdIt2 last2)
+{
+   typedef detail_algo::sent_filter<FwdIt1, Sent> filter1_t;
+   typedef typename segmented_iterator_traits<FwdIt2>::is_segmented_iterator is_seg2_t;
+   const segduo<FwdIt1, FwdIt2> r = detail_algo::segmented_swap_ranges_bounded
+      ( first1, last1, first2, last2, typename filter1_t::seg_t(), is_seg2_t()
+      , detail_algo::seg_adl_swap_t());
+   return std::pair<FwdIt1, FwdIt2>(r.first, r.second);
 }
 
 } // namespace container

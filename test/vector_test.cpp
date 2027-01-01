@@ -32,7 +32,12 @@
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
+#include "throwing_utilities.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -252,6 +257,31 @@ bool test_unqualified_swap()
    }
    return true;
 }
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::vector<int> >::value));
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::vector<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::vector<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
+   < boost::container::vector<throwing_copy_and_move> >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::vector<int, propagation_test_allocator<int, 0> > nonpropagating_vector_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_vector_t&>().swap(boost::move_detail::declval<nonpropagating_vector_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_vector_t&>(), boost::move_detail::declval<nonpropagating_vector_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::vector>()));
+#endif
 
 int main()
 {

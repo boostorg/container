@@ -318,6 +318,21 @@ does not internally perform any value_type destruction, copy/move construction/a
 corresponding to the insertion of new elements or deletion of stored elements, which can sometimes compensate in terms of
 performance for the extra burden of doing more pointer manipulation and an additional allocation per element.
 
+[*Splicing]. As each element has its own node, [classref boost::container::stable_vector stable_vector] has
+the `splice` overloads of `list`: they transfer all the elements of another
+[classref boost::container::stable_vector stable_vector], one element or a range of elements before a position.
+Only node pointers are transferred: no element is copied, moved or destroyed, and references, pointers and
+iterators to the transferred elements stay valid. The allocators must compare equal. A transfer from another
+container can throw if the index of the destination must grow, and then neither container changes.
+A range or one element can also be moved inside the same container: this only changes the order of the index
+and cannot throw.
+
+[*List operations]. [classref boost::container::stable_vector stable_vector] also has the `unique`, `merge`,
+`sort` and `reverse` members of `list`. Like `splice`, they only change the order of the index (`merge` also transfers
+the nodes of the other container): no element is copied or moved, and references, pointers and iterators to the elements
+that are kept stay valid. `sort` is stable and does not allocate memory. `merge` can throw if the index must grow,
+and then neither container changes.
+
 [*Exception safety]. (according to [@http://www.boost.org/community/exception_safety.html Abrahams' terminology])
 As [classref boost::container::stable_vector stable_vector] does not internally copy/move elements around, some
 operations provide stronger exception safety guarantees than in vector:
@@ -416,9 +431,21 @@ erasure times considerably. Flat associative containers have the following attri
 * Improved cache performance (data is stored in contiguous memory)
 * Non-stable iterators (iterators are invalidated when inserting and erasing elements)
 * Non-copyable and non-movable values types can't be stored
-* Weaker exception safety than standard associative containers
-(copy/move constructors can throw when shifting values in erasures and insertions)
+* Weaker exception safety than standard associative containers, because insertions, erasures and reallocations
+  move the elements. The container always keeps its invariants: if an exception is thrown while the elements are
+  moved, the container is [*emptied], as if `clear()` was called. Some operations have stronger guarantees if certain
+  construction and assignment operations of `value_type` are `noexcept`. The reference of each operation describes them.
 * Slower insertion and erasure than standard associative containers (specially for non-movable types)
+
+[*Requirements of the underlying sequence]. The underlying sequence can be replaced with another one, if it meets these
+requirements:
+
+* It is a vector-like sequence container with random-access iterators that meets the standard requirements of an
+  allocator-aware container.
+* `size()` and `max_size()` do not throw.
+* If the insertion of one element throws, unless the exception is thrown by the construction or the assignment of a
+  `value_type`, it must have no effects. For example, an insertion must have no effects if the memory allocation fails.
+  Boost or standard `vector` and `deque` meet this requirement.
 
 [*Differences with the standard `std::flat_map`/`std::flat_set`]. C++23 added `std::flat_map`, `std::flat_set`,
 `std::flat_multimap` and `std::flat_multiset`, based on the same sorted-vector idea. There are, however, several
@@ -519,8 +546,8 @@ To avoid unbounded memory waste, Boost.Container's [classref boost::container::d
 
 However, this strategy has also some downsides:
 
-* Insertions at the extremes have no strong exception guarantee as data has to be move inside the existing buffer
-  (except with the `relocate_never` option, see below).
+* Insertions at the extremes have no strong exception guarantee if the move construction or the move assignment of the
+  elements can throw, as data has to be moved inside the existing buffer. In this case the elements can change.
 
 * Due to the memory relocation vs reallocation strategy explained above:
     * `capacity()` can no longer tell the maximum number of elements that the container can hold and, at the same time,
@@ -540,7 +567,8 @@ The [classref boost::container::relocate_never relocate_never] option (see
 [link container.configurable_containers.configurable_devector Configurable devector]) disables the relocation:
 an insertion at a full extreme always allocates a new buffer. This gives different guarantees:
 
-* `push_back`, `push_front`, `emplace_back` and `emplace_front` give the strong exception guarantee.
+* `push_back`, `push_front`, `emplace_back` and `emplace_front` give the strong exception guarantee if the move
+  construction of the elements is `noexcept`.
 
 * `capacity()` is the size of the buffer. It does not tell the number of insertions that can be done
   without a reallocation, because the free space of one extreme can not be used by insertions at the other extreme.
@@ -621,6 +649,12 @@ differences are:
   `slist` (it predates the standard one), while `std::forward_list` is the C++11 standardization of the same idea
   with a slightly trimmed interface. Choose [classref boost::container::slist slist] when an O(1) `size()` or the
   size-aware merge is convenient, and `std::forward_list` when the minimal per-list overhead matters most.
+
+[*ABI breaking change]: [classref boost::container::slist slist] is a linear list: the last node points to null, so
+move construction, move assignment and `swap` take constant time. Before Boost 1.94 the list was circular (the last node
+pointed to the header), and these operations took linear time. The two representations are not compatible in memory.
+To use a `slist` that a previous version placed in shared memory or in a mapped file, define the deprecated
+macro `BOOST_CONTAINER_CIRCULAR_SLIST` before including any Boost.Container header, in every translation unit.
 
 The following example illustrates the most common operations, in particular the constant-time `_after` family
 (`insert_after`/`erase_after`), the use of `before_begin()` and the size-aware `splice_after`:
@@ -766,9 +800,15 @@ counterpart of [classref boost::container::deque deque].
 
 Unlike a single contiguous buffer, segmented storage avoids reallocating and moving all elements when the container
 grows: new blocks are allocated as needed. This can reduce peak memory and improve performance when elements are
-expensive to move or when growth is large. Inserting or erasing at the end does not invalidate iterators or
-references/pointers to existing elements. Insertions and erasures in the middle invalidate iterators and references
-in the same way as for `deque`.
+expensive to move or when growth is large. Elements never move when the container grows, but iterators also refer to
+the internal block map, which can be reallocated. In consequence:
+
+* An insertion invalidates all iterators, including the past-the-end iterator. References and pointers to elements
+  before the insertion point remain valid. For an insertion at the end (`push_back`, `emplace_back`) this means
+  that all references and pointers remain valid.
+* An erasure invalidates iterators, references and pointers to the erased elements and to the elements after them,
+  and the past-the-end iterator. Iterators, references and pointers to elements before the erased elements remain
+  valid. Unlike `deque`, `segtor` never moves the elements before the erasure point.
 
 The container can be configured via [classref boost::container::segtor_options segtor_options]
 to control block size and other parameters.
@@ -784,7 +824,8 @@ to control block size and other parameters.
 with:
 
 *  Constant-time insertion and erasure
-*  ['element stability]: pointers/iterators to an element remain valid until the element is erased.
+*  ['element stability]: references/pointers/iterators to an element remain valid until the element is erased
+   (`shrink_to_fit` and `sort` are the exceptions, as they can move elements).
 
 [c++]
 
@@ -802,11 +843,11 @@ with:
    
      // Erase some of the elements
      erase_if(h, [](int x) { return x % 2 != 0;});
-     assert(*it = 100); // iterator still valid
-   
+     assert(*it == 100); // iterator still valid
+
      // Insert many more elements
      for(int i = 200; i < 10000; ++i) h.insert(i);
-     assert(*it = 100); // iterator still valid
+     assert(*it == 100); // iterator still valid
    }
 
 
@@ -852,8 +893,9 @@ If you're familiar with STL containers such as `std::list` and `std::vector`, ge
 is entirely straightforward as its API is mostly analogous. The key characteristics that set this container apart are:
 
 
-* Pointers and iterators to an element remain valid as long as the element is not erased. `hub` will ['not] reallocate
-  elements as it grows in size.
+* References, pointers and iterators to an element remain valid as long as the element is not erased. `hub` will
+  ['not] reallocate elements as it grows in size. Only `shrink_to_fit` and `sort` can move elements, and they can
+  invalidate references, pointers and iterators to elements that are not erased.
 * Insertion and erasure are constant-time and very fast. Memory is allocated in element blocks with fixed capacity (64
   elements per block in this implementation), and the container keeps track of available positions, including those of
   erased elements, to use them for further insertions and keep the number of memory allocations to the minimum
@@ -1148,7 +1190,6 @@ constant time.
   three_way_comparable]: Making them so would require extra block metadata and bookkeeping, and this overhead, which
   is quite significant for small block sizes as used by `boost::container::hub`, was not deemed worth imposing over
   the potential usefulness of having ordered iterators.
-* `get_iterator` is not `noexcept`.
 * No operations are marked `constexpr`.
 
 The following functionality is specific to `boost::container::hub`:
@@ -2681,6 +2722,55 @@ about these optimizations.
 [classref boost::container::vector vector] always uses move constructors/assignments
 to rearrange elements in the vector and uses memory expansion mechanisms if the allocator supports them,
 while offering only basic safety guarantees. It trades off exception guarantees for an improved performance.
+Some insertions have better guarantees than those of the standard, see
+[link container.cpp_conformance.insertion_exception_guarantees Exception guarantees of insertions in sequence containers].
+
+[endsect]
+
+[section:insertion_exception_guarantees Exception guarantees of insertions in sequence containers]
+
+A failed insertion [*has no effects] if the operations in this table are `noexcept`. Otherwise, the elements can change, but the
+container is valid:
+
+[table:insertion_guarantees Operations that must be noexcept
+   [[Container] [One element at the ends (`push_back`, `emplace_front`...)] [One element (`insert`, `emplace`)] [Several elements (`insert`)]]
+   [[[classref boost::container::vector vector], [classref boost::container::small_vector small_vector]]
+      [Move construction]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[`std::vector`]
+      [None if `T` is copyable, otherwise move construction]
+      [Copy/move constructions and assignments]
+      [Copy/move constructions and assignments, and the operations of the iterators]]
+   [[[classref boost::container::static_vector static_vector]]
+      [None]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[[classref boost::container::devector devector]]
+      [Move construction and move assignment (only move construction with
+       [classref boost::container::relocate_never relocate_never])]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[[classref boost::container::deque deque], [classref boost::container::segtor segtor]]
+      [None]
+      [Move construction and move assignment]
+      [Move construction and move assignment]]
+   [[`std::deque`]
+      [None]
+      [Copy/move constructions and assignments]
+      [Copy/move constructions and assignments]]
+   [[[classref boost::container::stable_vector stable_vector]]
+      [None]
+      [None]
+      [None]]
+]
+
+The advantage over the standard containers is in `insert`. The copies of many types can throw, but their moves are `noexcept`
+(for example, `std::string`). For these types, a failed `insert` has no effects in the containers of this library. The standard gives
+no guarantee for `std::vector` and `std::deque` if a copy throws.
+
+The disadvantage is in `push_back` and `emplace_back`: `vector`, `small_vector` and `devector` need a `noexcept` move construction also if
+`T` is copyable. See [link container.cpp_conformance.vector_exception_guarantees `vector` vs. `std::vector` exception guarantees].
 
 [endsect]
 
@@ -2794,6 +2884,25 @@ By default, it also considers pointer types (pointer and pointer to function typ
 member object and member function pointers) to be initializable using `std::memset`.
 Most platforms are compatible with this initialization, but in case this initialization is not desired the
 user can `#define BOOST_CONTAINER_MEMZEROED_POINTER_IS_NOT_ZERO` before including library headers.
+
+[endsect]
+
+[section:non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`]
+
+The C++ standard requires allocator-aware containers to construct each element with
+`allocator_traits<Allocator>::construct`, which calls `Allocator::construct` if the allocator defines it.
+
+As a performance optimization, `vector`, `small_vector`, `devector`, `deque`, `segtor`, `basic_string` and the
+flat associative containers can copy or move a range of trivially copyable elements with `std::memmove`, for
+example in a copy constructor, in a range insertion or in a reallocation. In that case [*`Allocator::construct`
+is not called] for those elements, even if the allocator defines it.
+
+This is only observable if `Allocator::construct` does something more than constructing the element, for example,
+if it counts or logs the constructions. The optimization is also used with allocators whose `construct`
+has no additional effects for these types, like
+[classref boost::container::pmr::polymorphic_allocator polymorphic_allocator].
+
+Elements that are not trivially copyable are always constructed with `allocator_traits<Allocator>::construct`.
 
 [endsect]
 
@@ -2947,6 +3056,95 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
 
 [section:release_notes Release Notes]
 
+[section:release_notes_boost_1_94_00 Boost 1.94 Release]
+
+* [classref boost::container::stable_vector stable_vector] has the `splice` overloads of `list`. They transfer
+  elements between two `stable_vector`s with equal allocators, or inside one `stable_vector`,
+  without copying, moving or destroying them
+  ([@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]]).
+
+* [classref boost::container::stable_vector stable_vector] has the `unique`, `merge`, `sort` and `reverse` members
+  of `list`. They do not copy or move the elements, so pointers, refernces, and iterators remain valid.
+
+* [*ABI Breaking]: [classref boost::container::slist slist] is now a linear list: the last node points to null instead of the header.
+  Move construction, move assignment, swap and the allocator-extended move constructor with equal allocators
+  now take constant time instead of linear time. `before_begin()` is no longer equal to `end()`, and `previous(begin())`
+  returns `before_begin()`. [*Breaking change]: the representation in memory changes, so a `slist`
+  placed in shared memory or in a mapped file by a previous Boost version can not be used by this version, and the reverse.
+  Define `BOOST_CONTAINER_CIRCULAR_SLIST` to get the previous circular representation. This macro is deprecated
+  and a compilation message is shown when it is used (`BOOST_DISABLE_PRAGMA_MESSAGE` hides it).
+
+* [*Source Breaking]: the node handle insertion with a hint of [classref boost::container::map map] and
+  [classref boost::container::set set], `insert(const_iterator hint, node_type&& nh)`, now returns `iterator`
+  instead of `insert_return_type`. If the insertion fails, `nh` keeps the node, and the returned iterator
+  points to the element with an equivalent key. Before, the node moved to the `node` member of the
+  returned `insert_return_type` and `nh` was empty. `insert(node_type&& nh)` without a hint still returns
+  `insert_return_type`. The change follows the interface of the standard associative containers, which
+  the previous versions did not implement correctly by mistake.
+  Define `BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE` to get the previous behaviour. This macro
+  is deprecated and a compilation message is shown when it is used (`BOOST_DISABLE_PRAGMA_MESSAGE` hides it).
+
+* `swap` of [classref boost::container::vector vector], [classref boost::container::devector devector],
+  [classref boost::container::deque deque], [classref boost::container::segtor segtor],
+  [classref boost::container::stable_vector stable_vector], [classref boost::container::list list],
+  [classref boost::container::slist slist], [classref boost::container::basic_string basic_string] and
+  [classref boost::container::hub hub] is always `noexcept`. `swap` of [classref boost::container::map map],
+  [classref boost::container::multimap multimap], [classref boost::container::set set] and
+  [classref boost::container::multiset multiset] is `noexcept` if the swap of the comparator is `noexcept`. Before, it also
+  depended on the allocator. If the allocators are not equal and `propagate_on_container_swap` is false, the behavior is
+  undefined, as in standard containers, and an assertion checks it. `small_vector` and `static_vector` can swap their
+  elements one by one, so their `swap` can throw.
+
+* `construct` of [classref boost::container::allocator_traits allocator_traits],
+  [classref boost::container::pmr::polymorphic_allocator polymorphic_allocator] and
+  [classref boost::container::scoped_allocator_adaptor scoped_allocator_adaptor], and
+  `uninitialized_construct_using_allocator`, are `noexcept` if the function or constructor that they call is `noexcept`.
+  Many other operations that can not throw are now also `noexcept`.
+
+* `shrink_to_fit` of [classref boost::container::deque deque] and [classref boost::container::segtor segtor] reallocates the
+  index of memory blocks and, if the container is reservable, deallocates the blocks without elements. Elements are not
+  moved, but all iterators are invalidated if the memory is reallocated. Before, it only had effects in empty containers.
+
+* Performance improvements:
+   * Flat associative containers with scalar keys use a branchless binary search if the sequence is contiguous and the
+     processor has a conditional move. Searches of random `int` keys are 1.3 to 6 times faster in our tests, but searches with
+     predictable keys can be slower.
+   * `emplace` and `insert` of `map`, `set`, `flat_map` and `flat_set` search before they construct the value, if the key can
+     be read from the arguments without a conversion.
+   * The range insertion of `map` and `set` takes linear time if the range is sorted and its elements go at the end.
+   * `deque` and `segtor` process each memory block as a contiguous range in assignments, insertions, comparisons, `erase`
+     and `erase_if`.
+   * `devector` and `stable_vector` use raw pointers internally, which is faster with fancy pointers such as
+     `boost::interprocess::offset_ptr`.
+
+* Fixed bugs/issues/enhancements:
+   * [@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]].
+   * Flat associative containers keep their invariants (sorted elements, no moved-from elements) if the construction or a
+     move of an element throws: a failed insertion clears the container (but there are stronger guarantees if some
+     operations of the elements are `noexcept`), and `erase`, `merge`, `reserve`, `shrink_to_fit`,
+     `adopt_sequence`, `extract_sequence` and the move constructors clear it if the exception can break them. Before, the
+     container could keep a moved-from element or lose an element. This includes the range insertions with a sequence
+     such as `std::vector`, which can move the elements before it copies the new ones. The source of a move construction, a move
+     assignment or `extract_sequence` is now always empty.
+   * `vector` no longer loses all its elements if the allocator expands the memory backwards and the construction of a new
+     element throws. The memory is only expanded backwards if the move construction and the move assignment of the elements
+     are `noexcept`.
+   * `devector` no longer loses all its elements if an exception is thrown when the elements are relocated inside the buffer.
+   * If a new element throws in an insertion in the middle of `vector`, `small_vector`, `static_vector` or `devector`, the
+     insertion has no effects if the move construction and the move assignment of the elements are `noexcept`.
+   * A failed insertion in the middle of `deque` or `segtor` has no effects if the move construction and the move assignment
+     of the elements are `noexcept`.
+   * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
+     no longer calls a user-defined `Allocator::construct` for them. See
+     [link container.cpp_conformance.non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`].
+   * The range insertion of `hub` no longer leaves the container in an invalid state if the increment of the source iterator throws.
+   * `basic_string::replace(i1, i2, n, c)` has the strong exception guarantee.
+   * `devector::shrink_to_fit` no longer reallocates if there is no free space, and `small_vector_base::shrink_to_fit` no longer
+     moves the elements from the in-place storage to dynamic memory.
+   * Node allocators and pools work if the `size_type` of the allocator is smaller than `std::size_t`.
+
+[endsect]
+
 [section:release_notes_boost_1_93_00 Boost 1.93 Release]
 
 * Containers now accept allocators whose \c value_type is \c void; such allocators
@@ -2976,7 +3174,7 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
   [classref boost::container::basic_string basic_string], [classref boost::container::hub hub].
   [classref boost::container::map map],
   [classref boost::container::multimap multimap], [classref boost::container::set set] and
-  [classref boost::container::multiset multiset] also need a comparator with a non-throwing copy constructor and swap.
+  [classref boost::container::multiset multiset] also need a comparator with a non-throwing copy constructor.
 
 * [classref boost::container::devector devector]: the [classref boost::container::relocate_never relocate_never]
   option, documented in previous releases, is now implemented. The elements are never relocated inside the buffer:
@@ -2991,6 +3189,18 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * [@https://github.com/boostorg/container/issues/344 GitHub #344: ['"Build break on Windows ARM64EC near the definition of the BOOST_CONTAINER_PREFETCH macro"]].
    * [@https://github.com/boostorg/container/issues/346 GitHub #346: ['"Regression: Invalid assertion in string assign (and probably other functions)"]].
    * [@https://github.com/boostorg/container/issues/351 GitHub #351: ['"vector<X>::erase()-from-middle leaks for X in {basic_string, deque, stable_vector}"]].
+
+* A systematic, AI-assisted review of the library found and fixed many bugs that users did
+  not report. The main types of bugs are:
+   * Exception safety: memory leaks and lost nodes when a comparator, a constructor or an allocation throws or
+     incorrect rollback on insertions.
+   * `noexcept` specifications: incorrect conditions in move constructors and move assignments of `vector`,
+     `small_vector`, `static_vector`, `devector`, `set` and `map`, and functions that can throw but were marked
+     `noexcept`.
+   * Allocator propagation: `small_vector` move and swap with unequal allocators, `vector` move assignment.
+   * Integer overflow and size limits.
+   * Class template argument deduction for `stable_vector`, `deque`, `list`, `slist`, `basic_string` and `nest`.
+   * Complexity: quadratic insertion in `stable_vector` and `deque`, and a non-linear `erase_if` in flat containers.
 
 [endsect]
 

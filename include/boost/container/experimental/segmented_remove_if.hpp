@@ -20,22 +20,21 @@
 
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
-#include <boost/container/experimental/segmented_remove_copy_if.hpp>
+#include <boost/container/experimental/detail/segmented_filter_copy.hpp>
 #include <boost/container/experimental/segmented_find_if.hpp>
 
 namespace boost {
 namespace container {
 
-//! Removes all elements for which \c pred returns true from [first, last),
-//! moving retained elements forward. Returns iterator to new end.
-template <class FwdIt, class Sent, class Predicate>
-FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
+namespace detail_algo {
+
+//Removes the elements that pass the test
+template <class Test, class FwdIt, class Sent>
+FwdIt segmented_remove_dispatch(FwdIt first, Sent last, typename Test::arg_type arg)
 {
    typedef segmented_iterator_traits<FwdIt> traits;
-   first = detail_algo::segmented_find_if_dispatch
-      (first, last, pred
-      , typename traits::is_segmented_iterator()
-      , typename iterator_traits<FwdIt>::iterator_category());
+   first = (segmented_find_if_dispatch)
+      (first, last, arg, Test(), typename sent_filter<FwdIt, Sent>::seg_t());
 
    if(first == last)
       return first;
@@ -43,10 +42,21 @@ FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
    FwdIt next = first;
    ++next;
 
-   return detail_algo::segmented_remove_copy_if_dispatch<true>
-      (next, last, first, pred,
-       typename traits::is_segmented_iterator(),
-       typename iterator_traits<FwdIt>::iterator_category());
+   return (segmented_filter_copy_bounded<true>)
+      (next, last, first, unreachable_sentinel_t(), arg, seg_test_not<Test>(), false,
+       typename sent_filter<FwdIt, Sent>::seg_t(),
+       typename traits::is_segmented_iterator()).second;
+}
+
+} // namespace detail_algo
+
+//! Removes all elements for which \c pred returns true from [first, last),
+//! moving retained elements forward. Returns iterator to new end.
+template <class FwdIt, class Sent, class Predicate>
+BOOST_CONTAINER_FORCEINLINE
+FwdIt segmented_remove_if(FwdIt first, Sent last, Predicate pred)
+{
+   return (detail_algo::segmented_remove_dispatch<detail_algo::seg_test_pred<Predicate> >)(first, last, pred);
 }
 
 } // namespace container

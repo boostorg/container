@@ -34,6 +34,7 @@
 #include <boost/container/container_fwd.hpp>
 #include "insert_test.hpp"
 #include "container_common_tests.hpp"
+#include "container_zero_size_test.hpp"
 
 #include <cstddef>
 #include <string>
@@ -522,6 +523,23 @@ int vector_move_assignable_only(boost::container::dtl::true_type)
          if(boostvector.begin() + difference_type(old_size/2) != insert_it) return 1;
          stdvector.insert(stdvector.begin() + difference_type(old_size/2), aux_vect2, aux_vect2 + 50);
          if(!test::CheckEqualContainers(boostvector, stdvector)) return 1;
+
+         //Input iterators near the front and near the back: containers that
+         //insert at the nearest end use a different path for each side
+         for(int side = 0; side < 2; ++side){
+            for(int i = 0; i < 50; ++i){
+               aux_vect[i] = -i;
+            }
+            old_size = boostvector.size();
+            const difference_type pos = side == 0 ? difference_type(3) : difference_type(old_size - 3u);
+            insert_it = boostvector.insert(boostvector.begin() + pos
+                              ,boost::make_move_iterator(make_input_from_forward_iterator(&aux_vect[0]))
+                              ,boost::make_move_iterator(make_input_from_forward_iterator(aux_vect + 50))
+                           );
+            if(boostvector.begin() + pos != insert_it) return 1;
+            stdvector.insert(stdvector.begin() + pos, aux_vect2, aux_vect2 + 50);
+            if(!test::CheckEqualContainers(boostvector, stdvector)) return 1;
+         }
       }
 
       boostvector.shrink_to_fit();
@@ -826,6 +844,31 @@ int vector_single_pass_test()
    return 0;
 }
 
+//A range of volatile elements is a valid source, but memmove can not be used
+template<class MyBoostVector>
+int vector_volatile_range_test(boost::container::dtl::false_type /*int values*/)
+{
+   return 0;
+}
+
+template<class MyBoostVector>
+int vector_volatile_range_test(boost::container::dtl::true_type /*int values*/)
+{
+   volatile int a[] = {1, 2, 3};
+   volatile int *const f = a;
+   const volatile int *const cf = a;
+   const int expected[] = {1, 2, 3, 1, 2, 3, 1, 2, 3};
+
+   MyBoostVector c(f, f + 3);
+   c.insert(c.end(), cf, cf + 3);
+   c.insert(c.begin(), boost::make_move_iterator(f), boost::make_move_iterator(f + 3));
+   if(!test::CheckEqualContainers(c, std::vector<int>(expected, expected + 9))) return 1;
+
+   c.assign(f, f + 3);
+   if(!test::CheckEqualContainers(c, std::vector<int>(expected, expected + 3))) return 1;
+   return 0;
+}
+
 template<class MyBoostVector>
 int vector_test()
 {
@@ -876,6 +919,12 @@ int vector_test()
       return 1;
 
    if (0 != vector_single_pass_test<MyBoostVector>())
+      return 1;
+
+   if (!sequence_zero_size_test<MyBoostVector, true, true>())
+      return 1;
+
+   if (0 != vector_volatile_range_test<MyBoostVector>(dtl::bool_<dtl::is_same<IntType, int>::value>()))
       return 1;
 
    std::cout << std::endl << "Test OK!" << std::endl;

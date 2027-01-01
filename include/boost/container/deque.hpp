@@ -26,6 +26,8 @@
 // container
 #include <boost/container/container_fwd.hpp>
 #include <boost/container/detail/deque_impl.hpp>
+#include <boost/container/experimental/segmented_remove.hpp>
+#include <boost/container/experimental/segmented_remove_if.hpp>
 #include <boost/container/allocator_traits.hpp>
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -38,6 +40,18 @@ namespace container {
 #ifdef BOOST_CONTAINER_DOXYGEN_INVOKED
 //! A double-ended queue is a sequence that supports random access to elements, constant time insertion
 //! and removal of elements at the end of the sequence, and linear time insertion and removal of elements in the middle.
+//!
+//! Iterator validity: an insertion at either end invalidates the past-the-end iterator, but no
+//! reference or pointer to an element. If the new size() is greater than the front_capacity()
+//! (insertion at the front) or the back_capacity() (insertion at the back) before the insertion,
+//! it also invalidates all other iterators. Otherwise no iterator to an element is invalidated.
+//! An insertion in the middle invalidates all iterators, references and pointers. An erasure of the
+//! first elements invalidates only the iterators, references and pointers to the erased elements.
+//! An erasure of the last elements invalidates those to the erased elements and the past-the-end
+//! iterator. An erasure in the middle invalidates all iterators, references and pointers.
+//! reserve_front() and reserve_back() can invalidate all iterators, but no reference or pointer.
+//! swap(), and a move that transfers the storage, keep the iterators, references and pointers to
+//! the elements valid: they refer to the same elements in the other deque.
 //!
 //! \tparam T The type of object that is stored in the deque
 //! \tparam A The allocator used for all internal memory management. Use void
@@ -538,7 +552,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Complexity</b>: Linear to n.
    //!
-   //! <b>Note</b>: Non-standard extension.
+   //! <b>Note</b>: Non-standard extension. Can invalidate all iterators, but no reference or pointer.
    void reserve_back(size_type n);
 
    //! <b>Requires</b>: The container must be "reservable" (is_reservable == true)
@@ -552,7 +566,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Complexity</b>: Linear to n.
    //!
-   //! <b>Note</b>: Non-standard extension.
+   //! <b>Note</b>: Non-standard extension. Can invalidate all iterators, but no reference or pointer.
    void reserve_front(size_type n);
 
    //! <b>Effects</b>: Returns the largest possible size of the deque.
@@ -569,6 +583,17 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    void resize(size_type new_size);
+
+   //! <b>Effects</b>: Inserts or erases elements at the end such that
+   //!   the size becomes n. New elements are default initialized.
+   //!
+   //! <b>Throws</b>: If memory allocation throws, or T's constructor throws.
+   //!
+   //! <b>Complexity</b>: Linear to the difference between size() and new_size.
+   //!
+   //! <b>Note</b>: Non-standard extension
+   void resize(size_type new_size, default_init_t);
+
    //! <b>Effects</b>: Inserts or erases elements at the end such that
    //!   the size becomes n. New elements are copy constructed from x.
    //!
@@ -578,12 +603,18 @@ class deque : public deque_impl<T, Allocator, false, Options>
    void resize(size_type new_size, const value_type& x);
 
    //! <b>Effects</b>: Tries to deallocate the excess of memory created
-   //!   with previous allocations. The size of the deque is unchanged
+   //!   with previous allocations. The size of the deque is unchanged.
+   //!   If the deque is empty, all the memory is deallocated. Otherwise the internal
+   //!   index of memory blocks is reallocated to hold only the blocks that contain
+   //!   elements. Elements are not moved.
    //!
-   //! <b>Throws</b>: If memory allocation throws.
+   //! <b>Throws</b>: Nothing.
    //!
-   //! <b>Complexity</b>: Constant.
-   void shrink_to_fit();
+   //! <b>Complexity</b>: Linear to the number of memory blocks.
+   //!
+   //! <b>Note</b>: References and pointers to elements are not invalidated. If the memory is
+   //!   reallocated or deallocated, all iterators are invalidated.
+   void shrink_to_fit() BOOST_NOEXCEPT_OR_NOTHROW;
 
    //////////////////////////////////////////////
    //
@@ -731,6 +762,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: A reference to the created object.
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time
    template <class... Args>
@@ -742,6 +774,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: A reference to the created object.
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time
    template <class... Args>
@@ -754,6 +787,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or the in-place constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
    template <class... Args>
@@ -763,6 +802,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_front(const value_type& x);
@@ -771,6 +811,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!   and moves the resources of x to this new element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_front(value_type&& x);
@@ -779,6 +820,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws or
    //!   T's copy constructor throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(const value_type& x);
@@ -787,6 +829,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!   and moves the resources of x to this new element.
    //!
    //! <b>Throws</b>: If memory allocation throws.
+   //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
    void push_back(value_type&& x);
@@ -798,6 +841,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: an iterator to the inserted element.
    //!
    //! <b>Throws</b>: If memory allocation throws or x's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
@@ -811,6 +860,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: If p is end() or begin(), amortized constant time
    //!   Linear time otherwise.
    iterator insert(const_iterator p, T &&x);
@@ -822,6 +877,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Returns</b>: an iterator to the first inserted element or pos if n is 0.
    //!
    //! <b>Throws</b>: If memory allocation throws or T's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to n.
    inline iterator insert(const_iterator pos, size_type n, const value_type& x);
@@ -835,6 +896,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced InIt throws or T's copy constructor throws.
    //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
+   //!
    //! <b>Complexity</b>: Linear to distance [first, last).
    template <class InIt>
    iterator insert(const_iterator pos, InIt first, InIt last);
@@ -847,6 +914,12 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //!
    //! <b>Throws</b>: If memory allocation throws, T's constructor from a
    //!   dereferenced std::initializer_list throws or T's copy constructor throws.
+   //!
+   //! <b>Exception safety</b>:
+   //! <ul>
+   //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+   //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+   //! </ul>
    //!
    //! <b>Complexity</b>: Linear to distance [il.begin(), il.end()).
    iterator insert(const_iterator pos, std::initializer_list<value_type> il);
@@ -865,22 +938,25 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Complexity</b>: Constant time.
    void pop_back();
 
-   //! <b>Effects</b>: Erases the element at p.
+   //! <b>Effects</b>: Erases the element at pos.
+   //!
+   //! <b>Returns</b>: An iterator to the element after the erased element, or end() if the
+   //!   erased element was the last element.
    //!
    //! <b>Throws</b>: Nothing unless the move assignment of T throws.
    //!
-   //! <b>Complexity</b>: Linear to the elements between pos and the
-   //!   last element (if pos is near the end) or the first element
-   //!   if(pos is near the beginning).
-   //!   Constant if pos is the first or the last element.
+   //! <b>Complexity</b>: Linear to the number of elements between pos and the nearer end
+   //!   of the deque. Constant if pos is the first or the last element.
+   iterator erase(const_iterator pos);
+
    //! <b>Effects</b>: Erases the elements pointed by [first, last).
    //!
+   //! <b>Returns</b>: An iterator to the element that last pointed to before the erasure.
+   //!
    //! <b>Throws</b>: Nothing unless the move assignment of T throws.
    //!
-   //! <b>Complexity</b>: Linear to the distance between first and
-   //!   last plus the elements between pos and the
-   //!   last element (if pos is near the end) or the first element
-   //!   if(pos is near the beginning).
+   //! <b>Complexity</b>: Linear to the distance between first and last, plus the number of
+   //!   elements between the erased range and the nearer end of the deque.
    iterator erase(const_iterator first, const_iterator last);
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
@@ -888,7 +964,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(deque& x);
+   void swap(deque& x) BOOST_NOEXCEPT_OR_NOTHROW;
 
    //! <b>Effects</b>: Erases all the elements of the deque.
    //!
@@ -944,8 +1020,7 @@ class deque : public deque_impl<T, Allocator, false, Options>
    //! <b>Effects</b>: x.swap(y)
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(deque& x, deque& y)
-       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
+   inline friend void swap(deque& x, deque& y) BOOST_NOEXCEPT_OR_NOTHROW
    {  static_cast<base_type&>(x).swap(static_cast<base_type&>(y));  }
 
 };
@@ -969,8 +1044,8 @@ deque(InputIterator, InputIterator, Allocator const&) -> deque<typename iter_val
 template <class T, class A, class O, class U>
 inline typename deque<T, A, O>::size_type erase(deque<T, A, O>& c, const U& v)
 {
-   typename deque<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
+   const typename deque<T, A, O>::size_type old_size = c.size();
+   c.erase((segmented_remove)(c.begin(), c.end(), v), c.end());
    return old_size - c.size();
 }
 
@@ -980,8 +1055,8 @@ inline typename deque<T, A, O>::size_type erase(deque<T, A, O>& c, const U& v)
 template <class T, class A, class O, class Pred>
 inline typename deque<T, A, O>::size_type erase_if(deque<T, A, O>& c, Pred pred)
 {
-   typename deque<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
+   const typename deque<T, A, O>::size_type old_size = c.size();
+   c.erase((segmented_remove_if)(c.begin(), c.end(), pred), c.end());
    return old_size - c.size();
 }
 

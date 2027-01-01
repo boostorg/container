@@ -8,6 +8,12 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <boost/container/list.hpp>
 #include <boost/container/adaptive_pool.hpp>
 #include <boost/container/node_allocator.hpp>
@@ -20,7 +26,11 @@
 #include "allocator_test.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -177,6 +187,32 @@ bool test_unqualified_swap()
    }
    return true;
 }
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
+   < boost::container::list<int> >::value));
+
+//The operations that do not allocate memory or move elements cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::list<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::list<int> >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::list<int, propagation_test_allocator<int, 0> > nonpropagating_list_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_list_t&>().swap(boost::move_detail::declval<nonpropagating_list_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_list_t&>(), boost::move_detail::declval<nonpropagating_list_t&>())) ));
+
+//The default constructor of the iterators cannot throw
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::container::list<int>::iterator()) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::container::list<int>::const_iterator()) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::list>()));
+#endif
 
 int main ()
 {

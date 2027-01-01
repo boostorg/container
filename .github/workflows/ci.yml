@@ -730,7 +730,9 @@ jobs:
             #Common UBSAN / ASAN / TSAN options
             if [ -n "${{matrix.asan}}" ] || [ -n "${{matrix.ubsan}}" ] || [ -n "${{matrix.tsan}}" ]
             then
-                B2_ARGS+=("debug-symbols=on" "visibility=global")
+                #-g1 (line tables only) after -g: stack traces keep file and line, and the compiler
+                #needs 1/3 of the memory (GCC ASAN needs >3 GB with -g for the flat_map tests)
+                B2_ARGS+=("debug-symbols=on" "visibility=global" "cxxflags=-g1")
             else
                 #Only one debug-symbols value: b2 builds every value it receives
                 B2_ARGS+=("debug-symbols=off")
@@ -782,6 +784,14 @@ jobs:
         include:
           - nvhpc_version: "26.5"
             # Capped at 17 on purpose, see the comment in the "Run tests" step
+            cxxstd: "11,14,17"
+            os: ubuntu-latest
+            container: ubuntu:26.04
+          - nvhpc_version: "26.9"
+            cxxstd: "11,14,17"
+            os: ubuntu-latest
+            container: ubuntu:26.04
+          - nvhpc_version: "26.11"
             cxxstd: "11,14,17"
             os: ubuntu-latest
             container: ubuntu:26.04
@@ -936,6 +946,51 @@ jobs:
             cxxstd: "14,17,20,latest"
             addrmd: 64
             os: windows-2022
+         #Older MSVC toolsets: "vs_component" is installed as a side-by-side
+         #toolset in a new Build Tools 2022 instance and "vcvars_ver" selects it.
+         #One job for each toolset and address model, so they run in parallel.
+         #"winsdk" (optional) installs and selects an older Windows 11 SDK, for
+         #toolsets that cannot compile the headers of the default SDK
+         #vcvarsall.bat comes with the 14.2 component group and the 14.1 component,
+         #but not with VC.140, so 14.0 also installs the (smallest) 14.1 toolset
+          - toolset: msvc-14.2
+            cxxstd: "14,17,20,latest"
+            addrmd: 32
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64
+            vcvars_ver: "14.29"
+          - toolset: msvc-14.2
+            cxxstd: "14,17,20,latest"
+            addrmd: 64
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64
+            vcvars_ver: "14.29"
+          - toolset: msvc-14.1
+            cxxstd: "14,17,latest"
+            addrmd: 32
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.Component.VC.v141.x86.x64
+            vcvars_ver: "14.16"
+          - toolset: msvc-14.1
+            cxxstd: "14,17,latest"
+            addrmd: 64
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.Component.VC.v141.x86.x64
+            vcvars_ver: "14.16"
+          - toolset: msvc-14.0
+            cxxstd: "14,latest"
+            addrmd: 32
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.Component.VC.140 --add Microsoft.VisualStudio.Component.VC.v141.x86.x64
+            vcvars_ver: "14.0"
+            winsdk: "22621"
+          - toolset: msvc-14.0
+            cxxstd: "14,latest"
+            addrmd: 64
+            os: windows-2022
+            vs_component: Microsoft.VisualStudio.Component.VC.140 --add Microsoft.VisualStudio.Component.VC.v141.x86.x64
+            vcvars_ver: "14.0"
+            winsdk: "22621"
           - toolset: clang-win
             cxxstd: "14,17,latest"
             addrmd: 64
@@ -1020,11 +1075,84 @@ jobs:
                 b2 -d0 headers
             )
 
+      # A new, minimal "Build Tools for Visual Studio 2022" instance with only the
+      # C++ core build tools and the older toolset. This is faster than to modify
+      # the full Visual Studio instance of the runner, as the installer does not
+      # have to examine and update all its workloads.
+      # Only VC.CoreBuildTools (~3 MB, the vcvars scripts and MSBuild support)
+      # is installed with "vs_component", not the full VCTools workload and the
+      # latest toolset (VC.Tools.x86.x64): ~1.5 GB less to download.
+      # vcvarsall.bat is in the Microsoft.VisualCpp.Tools.Core.x86 package, so
+      # each "vs_component" must include a component that depends on it (see
+      # the comment of the matrix)
+      - name: Install older MSVC toolset
+        if: matrix.vs_component != ''
+        shell: cmd
+        run: |
+            set "VSPATH=C:\BuildTools"
+            echo VSPATH=%VSPATH%>>%GITHUB_ENV%
+            set WINSDK_ADD=
+            if not "${{matrix.winsdk}}" == "" set "WINSDK_ADD=--add Microsoft.VisualStudio.Component.Windows11SDK.${{matrix.winsdk}}"
+            curl -L --retry %NET_RETRY_COUNT% -o vs_buildtools.exe https://aka.ms/vs/17/release/vs_buildtools.exe
+            start "" /wait vs_buildtools.exe --installPath "%VSPATH%" --add Microsoft.VisualStudio.Component.VC.CoreBuildTools --add ${{matrix.vs_component}} %WINSDK_ADD% --quiet --wait --norestart --nocache
+            set RET=%ERRORLEVEL%
+            echo vs_buildtools.exe exit code: %RET%
+            del /f vs_buildtools.exe
+            rem 3010: success, reboot required
+            if %RET% == 3010 set RET=0
+            rem The installer can return 0 and install nothing: check the result
+            "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -all -products * -format text -property installationPath
+            if not exist "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" (
+                echo ERROR: "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" not found
+                dir "%VSPATH%"
+                for /f "delims=" %%f in ('dir /b /o-d "%TEMP%\dd_*.log" 2^>nul') do type "%TEMP%\%%f"
+                exit /b 1
+            )
+            set "WINSDK_INC=%ProgramFiles(x86)%\Windows Kits\10\Include\10.0.${{matrix.winsdk}}.0\ucrt"
+            if not "${{matrix.winsdk}}" == "" if not exist "%WINSDK_INC%\wchar.h" (
+                echo ERROR: Windows SDK 10.0.${{matrix.winsdk}}.0 not found
+                dir "%ProgramFiles(x86)%\Windows Kits\10\Include"
+                exit /b 1
+            )
+            exit /b %RET%
+
+      # The MSVC STL of the newest VS requires a minimum Clang version (error
+      # STL1000), and the LLVM in "C:\Program Files\LLVM" can be older. b2 finds
+      # clang-cl.exe in PATH first, so put there the clang-cl of the same VS
+      - name: Use the clang-cl of Visual Studio
+        if: matrix.toolset == 'clang-win'
+        shell: pwsh
+        run: |
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $vspath = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
+            if (-not $vspath) { Write-Error "No VS installation with the clang-cl component"; exit 1 }
+            $llvmbin = Join-Path $vspath 'VC\Tools\Llvm\x64\bin'
+            if (-not (Test-Path (Join-Path $llvmbin 'clang-cl.exe'))) { Write-Error "clang-cl.exe not found in $llvmbin"; exit 1 }
+            & (Join-Path $llvmbin 'clang-cl.exe') --version
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmbin
+
       - name: Run tests
         if: matrix.cmake_tests == ''
         shell: cmd
         run: |
             cd boost-root
+            rem Older toolset: older-msvc-setup.bat calls vcvarsall with the toolset
+            rem and SDK versions. The toolset is declared with this script as <setup>:
+            rem else b2 can find and call the vcvarsall.bat of the toolset (for
+            rem msvc-14.0, the one of VS 2015), which selects the newest SDK
+            set VCARCH=x64
+            if "${{matrix.addrmd}}" == "32" set VCARCH=x86
+            set TSVER=${{matrix.toolset}}
+            rem Without an SDK version, vcvarsall selects the newest installed SDK
+            set WINSDK_VER=
+            if not "${{matrix.winsdk}}" == "" set WINSDK_VER=10.0.${{matrix.winsdk}}.0
+            set "OLDER_SETUP=%CD:\=/%/older-msvc-setup.bat"
+            if not "${{matrix.vcvars_ver}}" == "" > older-msvc-setup.bat echo @call "%VSPATH%\VC\Auxiliary\Build\vcvarsall.bat" %VCARCH% %WINSDK_VER% -vcvars_ver=${{matrix.vcvars_ver}}
+            if not "${{matrix.vcvars_ver}}" == "" type older-msvc-setup.bat
+            if not "${{matrix.vcvars_ver}}" == "" call older-msvc-setup.bat || exit /b 1
+            if not "${{matrix.vcvars_ver}}" == "" >> project-config.jam echo using msvc : %TSVER:msvc-=% : : ^<setup^>"%OLDER_SETUP%" ;
+            if not "${{matrix.vcvars_ver}}" == "" type project-config.jam
+            if not "${{matrix.vcvars_ver}}" == "" where cl rc || exit /b 1
             set B2_ARM64EC=
             if not "${{matrix.arm64ec}}" == "" set B2_ARM64EC=architecture=arm cflags=/arm64EC linkflags=/MACHINE:ARM64EC
             rem --remove-test-targets: delete the object files and executables of the passed tests, so the runner disk does not fill up
@@ -1166,7 +1294,9 @@ jobs:
             #Common UBSAN / ASAN / TSAN options
             if [ -n "${{matrix.asan}}" ] || [ -n "${{matrix.ubsan}}" ] || [ -n "${{matrix.tsan}}" ]
             then
-                B2_ARGS+=("debug-symbols=on" "visibility=global")
+                #-g1 (line tables only) after -g: stack traces keep file and line, and the compiler
+                #needs 1/3 of the memory (GCC ASAN needs >3 GB with -g for the flat_map tests)
+                B2_ARGS+=("debug-symbols=on" "visibility=global" "cxxflags=-g1")
             else
                 #Only one debug-symbols value: b2 builds every value it receives
                 B2_ARGS+=("debug-symbols=off")
@@ -1367,7 +1497,9 @@ jobs:
             #Common UBSAN / ASAN / TSAN options
             if [ -n "${{matrix.asan}}" ] || [ -n "${{matrix.ubsan}}" ] || [ -n "${{matrix.tsan}}" ]
             then
-                B2_ARGS+=("debug-symbols=on" "visibility=global")
+                #-g1 (line tables only) after -g: stack traces keep file and line, and the compiler
+                #needs 1/3 of the memory (GCC ASAN needs >3 GB with -g for the flat_map tests)
+                B2_ARGS+=("debug-symbols=on" "visibility=global" "cxxflags=-g1")
             else
                 #Only one debug-symbols value: b2 builds every value it receives
                 B2_ARGS+=("debug-symbols=off")

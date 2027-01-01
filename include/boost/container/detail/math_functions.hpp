@@ -28,7 +28,6 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/assert.hpp>
 
-#include <climits>
 #include <cstddef>
 
 namespace boost {
@@ -138,26 +137,6 @@ struct upper_power_of_2_ct
    BOOST_CONTAINER_STATIC_ASSERT((I <= max_power_of_2<Integer>::value));
    BOOST_STATIC_CONSTEXPR Integer value = upper_power_of_2_loop_ct<Integer, (I > 1u)>::template apply<I, 1u>::value;
 };
-
-//This function uses binary search to discover the
-//highest set bit of the integer
-inline std::size_t floor_log2 (std::size_t x)
-{
-   const std::size_t Bits = sizeof(std::size_t)*CHAR_BIT;
-   const bool Size_t_Bits_Power_2= !(Bits & (Bits-1));
-   BOOST_CONTAINER_STATIC_ASSERT(((Size_t_Bits_Power_2)== true));
-
-   std::size_t n = x;
-   std::size_t log2 = 0;
-
-   for(std::size_t shift = Bits >> 1; shift; shift >>= 1){
-      std::size_t tmp = n >> shift;
-      if (tmp)
-         log2 += shift, n = tmp;
-   }
-
-   return log2;
-}
 
 template<std::size_t I1, std::size_t I2>
 struct gcd_ct

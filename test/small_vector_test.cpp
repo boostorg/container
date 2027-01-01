@@ -15,6 +15,8 @@
 #include "allocator_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
 #include "throwing_utilities.hpp"
 
@@ -676,10 +678,19 @@ bool test_move_assignment_move_constructs_extra_elements() { return true; }
 //small_vector<T, 0> has no internal elements, but it has the alignment of the
 //internal storage: with an over-aligned T (or the inplace_alignment option) the
 //internal storage computation asserted on construction
+#if defined(BOOST_MSVC)
+#pragma warning(push)
+#pragma warning(disable : 4324) // structure was padded due to alignment specifier
+#endif
+
 struct BOOST_ALIGNMENT(32) aligned_32
 {
    int v;
 };
+
+#if defined(BOOST_MSVC)
+#pragma warning(pop)
+#endif
 
 template<class SmallVector>
 bool test_zero_capacity_alignment()
@@ -754,6 +765,49 @@ bool test_assignment_with_propagated_unequal_allocators()
                return false;
             t.push_back(-1);   //may reallocate: frees with t's allocator
          }
+   return true;
+}
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::small_vector<int, 4> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::small_vector<int, 4> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::small_vector<int, 4> >::value));
+//The constructor from an allocator does not allocate memory
+BOOST_CONTAINER_STATIC_ASSERT((noexcept(boost::container::small_vector<int, 4>
+   (boost::move_detail::declval<const boost::container::small_vector<int, 4>::allocator_type&>()))));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//shrink_to_fit() called through small_vector_base must not leave the in-place storage
+bool test_base_shrink_to_fit_keeps_internal_buffer()
+{
+   typedef small_vector<int, 4> sv_t;
+   typedef sv_t::base_type svb_t;
+   sv_t v;
+   svb_t &b = v;
+   v.push_back(1);
+   v.push_back(2);
+   b.shrink_to_fit();
+   if(!v.is_small() || v.capacity() != sv_t::static_capacity || v.size() != 2u || v[0] != 1 || v[1] != 2)
+      return false;
+   v.clear();
+   b.shrink_to_fit();
+   if(!v.is_small() || v.capacity() != sv_t::static_capacity)
+      return false;
+   //Dynamic storage: the elements go to a new dynamic buffer of size() elements
+   for(int i = 0; i != 10; ++i)
+      v.push_back(i);
+   b.shrink_to_fit();
+   if(v.is_small() || v.capacity() != 10u || v.size() != 10u || v[0] != 0 || v[9] != 9)
+      return false;
    return true;
 }
 
@@ -877,6 +931,9 @@ int main()
    }
 
    if(!test_assignment_with_propagated_unequal_allocators<4u>())
+      return 1;
+
+   if(!test_base_shrink_to_fit_keeps_internal_buffer())
       return 1;
 
    return 0;

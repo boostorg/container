@@ -66,6 +66,17 @@ struct grow_factor_ratio
    }
 };
 
+//Returns the capacity to allocate when a buffer of cur_cap elements must grow by
+//at least min_additional_cap elements. The result is at most max.
+//Throws length_error if cur_cap + min_additional_cap is bigger than max.
+template<class GrowthFactorType, class SizeType>
+SizeType next_capacity(const SizeType cur_cap, const SizeType min_additional_cap, const SizeType max)
+{
+   if (BOOST_UNLIKELY(cur_cap > max || SizeType(max - cur_cap) < min_additional_cap))
+      boost::container::throw_length_error("get_next_capacity, allocator's max size reached");
+   return GrowthFactorType()(cur_cap, min_additional_cap, max);
+}
+
 }  //namespace dtl {
 
 struct growth_factor_50
@@ -79,17 +90,6 @@ struct growth_factor_60
 struct growth_factor_100
    : dtl::grow_factor_ratio<0, 2, 1>
 {};
-
-template<class SizeType>
-inline void clamp_by_stored_size_type(SizeType &, SizeType)
-{}
-
-template<class SizeType, class SomeStoredSizeType>
-inline void clamp_by_stored_size_type(SizeType &s, SomeStoredSizeType)
-{
-   if (s > SomeStoredSizeType(-1) ) 
-      s = SomeStoredSizeType(-1);
-}
 
 template<class SizeType, class SomeStoredSizeType>
 inline void clamp_by_half_stored_size_type(SizeType &s, SomeStoredSizeType)

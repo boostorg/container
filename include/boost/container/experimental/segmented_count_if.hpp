@@ -26,18 +26,13 @@
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class Pred>
-typename boost::container::iterator_traits<InpIter>::difference_type
-segmented_count_if(InpIter first, Sent last, Pred pred);
-
 namespace detail_algo {
 
-template <class InpIter, class Sent, class Pred, class Tag, class Cat>
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, InpIter>::value,
-   typename boost::container::iterator_traits<InpIter>::difference_type>::type
-segmented_count_if_dispatch
-   (InpIter first, Sent last, Pred pred, Tag, Cat)
+template <class InpIter, class Sent, class Test>
+BOOST_CONTAINER_FORCEINLINE
+typename boost::container::iterator_traits<InpIter>::difference_type
+   segmented_count_if_dispatch
+   (InpIter first, Sent last, typename Test::arg_type arg, Test, non_segmented_iterator_tag)
 {
    typedef typename boost::container::iterator_traits<InpIter>::difference_type diff_t;
    diff_t n = 0;
@@ -45,22 +40,22 @@ segmented_count_if_dispatch
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for (; first != last; ++first)
    #if defined(BOOST_CONTAINER_SEGMENTED_COUNT_BRANCHLESS)
-      n += static_cast<diff_t>(pred(*first));
+      n += static_cast<diff_t>(Test::test(arg, first));
    #else
-      if (pred(*first)) ++n;
+      if (Test::test(arg, first)) ++n;
    #endif
    return n;
 }
 
-template <class SegIter, class Pred, class Cat>
+template <class SegIter, class Test>
 typename boost::container::iterator_traits<SegIter>::difference_type
-   segmented_count_if_dispatch(SegIter first, SegIter last, Pred pred, segmented_iterator_tag, Cat)
+   segmented_count_if_dispatch
+   (SegIter first, SegIter last, typename Test::arg_type arg, Test, segmented_iterator_tag)
 {
    typedef segmented_iterator_traits<SegIter> traits;
    typedef typename traits::segment_iterator  segment_iterator;
    typedef typename traits::local_iterator    local_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
 
    segment_iterator sfirst = traits::segment(first);
    segment_iterator slast  = traits::segment(last);
@@ -71,12 +66,12 @@ typename boost::container::iterator_traits<SegIter>::difference_type
    for(;;) {
       const bool last_seg = sfirst == slast;
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      result += (segmented_count_if_dispatch)(lb, le, pred, is_local_seg_t(), local_cat_t());
+      result += (segmented_count_if_dispatch)(lb, le, arg, Test(), is_local_seg_t());
       if(BOOST_UNLIKELY(last_seg))
          return result;
 
       for(++sfirst; sfirst != slast; ++sfirst)
-         result += (segmented_count_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), pred, is_local_seg_t(), local_cat_t());
+         result += (segmented_count_if_dispatch)(traits::begin(sfirst), traits::end(sfirst), arg, Test(), is_local_seg_t());
 
       lb = traits::begin(sfirst);
    }
@@ -90,9 +85,8 @@ BOOST_CONTAINER_FORCEINLINE
 typename boost::container::iterator_traits<InpIter>::difference_type
    segmented_count_if(InpIter first, Sent last, Pred pred)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
    return detail_algo::segmented_count_if_dispatch(first, last, pred,
-      typename traits::is_segmented_iterator(), typename iterator_traits<InpIter>::iterator_category());
+      detail_algo::seg_test_pred<Pred>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
 }
 
 } // namespace container

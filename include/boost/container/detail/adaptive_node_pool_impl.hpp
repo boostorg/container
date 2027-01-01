@@ -35,6 +35,7 @@
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/move/detail/force_ptr.hpp>
 #include <boost/move/adl_move_swap.hpp>
+#include <boost/move/utility_core.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/detail/node_pool_impl.hpp>
 
@@ -431,6 +432,7 @@ class private_adaptive_node_pool_impl_common
    : private segment_manager_holder<SegmentManagerBase>
 {
    typedef segment_manager_holder<SegmentManagerBase>       segment_manager_holder_t;
+   BOOST_MOVABLE_BUT_NOT_COPYABLE(private_adaptive_node_pool_impl_common)
 
    public:
    //!Segment manager typedef
@@ -460,15 +462,11 @@ class private_adaptive_node_pool_impl_common
    typedef typename adaptive_pool_types_t::hdr_offset_holder         hdr_offset_holder;
    typedef private_adaptive_node_pool_impl_common                    this_type;
 
-   //BOOST_STATIC_CONSTEXPR size_type MaxAlign = alignment_of<void_pointer>::value;
-   //BOOST_STATIC_CONSTEXPR size_type HdrSize  = ((sizeof(block_info_t)-1)/MaxAlign+1)*MaxAlign;
-   //BOOST_STATIC_CONSTEXPR size_type HdrOffsetSize = ((sizeof(hdr_offset_holder)-1)/MaxAlign+1)*MaxAlign;
-
    static size_type get_hdr_size(size_type real_node_align)
-   {  return ((sizeof(block_info_t)-1)/real_node_align+1)*real_node_align;  }
+   {  return size_type(((sizeof(block_info_t)-1)/real_node_align+1)*real_node_align);  }
 
    static size_type get_hdr_off_size(size_type real_node_align)
-   {  return ((sizeof(hdr_offset_holder)-1)/real_node_align+1)*real_node_align;  }
+   {  return size_type(((sizeof(hdr_offset_holder)-1)/real_node_align+1)*real_node_align);  }
 
    template<size_type RealNodeAlign>
    struct get_hdr_size_ct
@@ -509,7 +507,7 @@ class private_adaptive_node_pool_impl_common
       {
          BOOST_ASSERT(to_deallocate->free_nodes.size() == m_real_num_node);
          BOOST_ASSERT(0 == to_deallocate->hdr_offset);
-         hdr_offset_holder *hdr_off_holder =
+         hdr_offset_holder *const hdr_off_holder =
             mp_impl->priv_first_subblock_from_block(boost::movelib::to_raw_pointer(to_deallocate), m_num_subblocks, m_real_block_alignment);
          m_chain.push_back(hdr_off_holder);
       }
@@ -555,7 +553,7 @@ class private_adaptive_node_pool_impl_common
             total_free_nodes += free_nodes;
             total_free_blocks += it->free_nodes.size() == real_num_node;
 
-            if (!AlignOnly) {
+            BOOST_IF_CONSTEXPR(!AlignOnly) {
                //Check that header offsets are correct
                hdr_offset_holder *hdr_off_holder = this->priv_first_subblock_from_block(const_cast<block_info_t *>(&*it), num_subblocks, real_block_alignment);
                for (size_type i = 0, max = num_subblocks; i < max; ++i) {
@@ -611,14 +609,14 @@ class private_adaptive_node_pool_impl_common
       //as we can to stay below the limit
       multiallocation_chain chain;
       {
-         if(Flags & adaptive_pool_flag::size_ordered){
+         BOOST_IF_CONSTEXPR((Flags & adaptive_pool_flag::size_ordered) != 0){
             const_block_iterator it = m_block_container.cend();
             --it;
             size_type totally_free_blocks = m_totally_free_blocks;
 
             for( ; totally_free_blocks > max_free_blocks; --totally_free_blocks){
                BOOST_ASSERT(it->free_nodes.size() == real_num_node);
-               void *addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
+               void *const addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
                --it;
                block_container_traits_t::erase_last(m_block_container);
                chain.push_front(void_pointer(addr));
@@ -631,7 +629,7 @@ class private_adaptive_node_pool_impl_common
             while(totally_free_blocks > max_free_blocks){
                --it;
                if(it->free_nodes.size() == real_num_node){
-                  void *addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
+                  void *const addr = priv_first_subblock_from_block(const_cast<block_info_t*>(&*it), num_subblocks, real_block_alignment);
                   it = m_block_container.erase(it);
                   chain.push_front(void_pointer(addr));
                   --totally_free_blocks;
@@ -655,7 +653,7 @@ class private_adaptive_node_pool_impl_common
       //First add all possible nodes to the chain
       const size_type left = target_elem_in_chain - chain.size();
       const size_type add_to_chain = (max_node_in_mem < left) ? max_node_in_mem : left;
-      char *free_mem_address = static_cast<char *>(boost::movelib::to_raw_pointer
+      char *const free_mem_address = static_cast<char *>(boost::movelib::to_raw_pointer
          (chain.incorporate_after(chain.last(), void_pointer(mem_address), real_node_size, add_to_chain)));
       //Now store remaining nodes in the free list
       if(const size_type free = max_node_in_mem - add_to_chain){
@@ -732,7 +730,7 @@ class private_adaptive_node_pool_impl_common
             throw_bad_alloc();
          }
          //First initialize header information on the last subblock
-         char *hdr_addr = mem_address + real_block_alignment*(num_subblocks-1);
+         char *const hdr_addr = mem_address + real_block_alignment*(num_subblocks-1);
          block_info_t &c_info = *new(hdr_addr, boost_container_new_t()) block_info_t();
          //Some structural checks
          BOOST_ASSERT(static_cast<void*>(&static_cast<hdr_offset_holder&>(c_info).hdr_offset) ==
@@ -765,7 +763,7 @@ class private_adaptive_node_pool_impl_common
          free_nodes_t &free_nodes = m_block_container.begin()->free_nodes;
          BOOST_ASSERT(!free_nodes.empty());
          const size_type free_nodes_count = free_nodes.size();
-         void *first_node = boost::movelib::to_raw_pointer(free_nodes.pop_front());
+         void *const first_node = boost::movelib::to_raw_pointer(free_nodes.pop_front());
          if(free_nodes.empty()){
             block_container_traits_t::erase_first(m_block_container);
          }
@@ -777,7 +775,7 @@ class private_adaptive_node_pool_impl_common
          multiallocation_chain chain;
          this->priv_append_from_new_blocks
             (1, chain, max_free_blocks, real_block_alignment, real_node_size, real_num_node, num_subblocks, real_node_align, IsAlignOnly());
-         void *node = boost::movelib::to_raw_pointer(chain.pop_front());
+         void *const node = boost::movelib::to_raw_pointer(chain.pop_front());
          this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
          return node;
       }
@@ -788,6 +786,8 @@ class private_adaptive_node_pool_impl_common
                            , const size_type real_num_node, const size_type num_subblocks, const size_type real_node_align)
    {
       size_type i = 0;
+      //The chain can already have nodes
+      const size_type target_elem_in_chain = chain.size() + n;   (void)target_elem_in_chain;
       BOOST_CONTAINER_TRY{
          this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
          while(i != n){
@@ -796,7 +796,7 @@ class private_adaptive_node_pool_impl_common
                this->priv_append_from_new_blocks
                   (n - i, chain, max_free_blocks, real_block_alignment, real_node_size, real_num_node, num_subblocks, real_node_align, IsAlignOnly());
                BOOST_ASSERT(m_block_container.empty() || (++m_block_container.cbegin() == m_block_container.cend()));
-               BOOST_ASSERT(chain.size() == n);
+               BOOST_ASSERT(chain.size() == target_elem_in_chain);
                break;
             }
             free_nodes_t &free_nodes = m_block_container.begin()->free_nodes;
@@ -816,7 +816,6 @@ class private_adaptive_node_pool_impl_common
                free_nodes_iterator it_beg = it_bbeg; ++it_beg;
                free_nodes.erase_after(it_bbeg, it_end, num_elems);
                chain.incorporate_after(chain.last(), *it_beg, *it_bend, num_elems);
-               //chain.splice_after(chain.last(), free_nodes, it_bbeg, it_bend, num_elems);
                BOOST_ASSERT(!free_nodes.empty());
             }
             else{
@@ -861,6 +860,80 @@ class private_adaptive_node_pool_impl_common
                              , const size_type max_free_blocks, const size_type real_num_node
                              , const size_type num_subblocks, const size_type real_block_alignment
                              , const size_type /*real_node_align*/)
+   {
+      typedef bool_<(Flags & (adaptive_pool_flag::size_ordered | adaptive_pool_flag::address_ordered)) != 0> is_tree_t;
+      this->priv_deallocate_nodes_impl(nodes, max_free_blocks, real_num_node, num_subblocks, real_block_alignment, is_tree_t());
+   }
+
+   void priv_deallocate_nodes_impl( multiallocation_chain &nodes
+                                  , const size_type max_free_blocks, const size_type real_num_node
+                                  , const size_type num_subblocks, const size_type real_block_alignment
+                                  , true_)
+   {
+      //Optimized version that does not reinsert a block many times. If the nodes are not
+      //in address order, to reinsert the block each time the block changes costs a tree
+      //erase and insert (several cache misses) for nearly each node.
+      //
+      //Instead, unlinks a block from the tree the first time the chain gives a node of it,
+      //puts all nodes in the free lists of their block and finally inserts each block one time.
+      //
+      //While a block is out of the tree, its hook marks and links the blocks:
+      //a null parent marks the block as out-of-tree and the left pointer links to the next
+      //block. A block with no free nodes is not in the tree and its hook has old values:
+
+      typedef typename block_container_t::node_traits    node_traits;
+      typedef typename block_container_t::value_traits   value_traits;
+      typedef typename node_traits::node_ptr             node_ptr;
+      typedef typename free_nodes_t::iterator            free_nodes_iterator;
+
+      this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
+      if(nodes.empty())
+         return;
+
+      node_ptr unlinked = node_ptr();     //Blocks out of the tree, linked through the left pointer
+      const block_info_t *prev_block = 0; //Block of the previous node
+
+      const free_nodes_iterator ite(nodes.end());
+      for(free_nodes_iterator itf(nodes.begin()); itf != ite; ){
+         void *const pElem = boost::movelib::to_raw_pointer(*itf);
+         block_info_t *const block_info = this->priv_block_from_node(pElem, real_block_alignment);
+         BOOST_ASSERT(block_info->free_nodes.size() < real_num_node);
+         const free_nodes_iterator cur(itf);
+         ++itf;   //push_back writes the next pointer of the node: read it first
+         if(block_info != prev_block){
+            const node_ptr n = value_traits::to_node_ptr(*block_info);
+            const bool was_empty = block_info->free_nodes.empty();
+            if(was_empty || node_traits::get_parent(n)){
+               //First node of this block in the chain, empty blocks are never in the tree
+               if(!was_empty){
+                  m_block_container.erase(block_container_t::s_iterator_to(*block_info));
+               }
+               node_traits::set_parent(n, node_ptr());
+               node_traits::set_left(n, unlinked);
+               unlinked = n;
+            }
+            prev_block = block_info;
+         }
+         block_info->free_nodes.push_back(*cur);
+      }
+      nodes.clear();
+
+      //Insert again the unlinked blocks
+      while(unlinked){
+         block_info_t &block_info = *boost::movelib::to_raw_pointer(value_traits::to_value_ptr(unlinked));
+         unlinked = node_traits::get_left(unlinked);
+         m_totally_free_blocks += static_cast<size_type>(block_info.free_nodes.size() == real_num_node);
+         m_block_container.insert(block_info);
+      }
+      this->priv_deallocate_free_blocks(max_free_blocks, real_num_node, num_subblocks, real_block_alignment);
+      this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
+   }
+
+   //Blocks are in a list: to reinsert a block is cheap.
+   void priv_deallocate_nodes_impl( multiallocation_chain &nodes
+                                  , const size_type max_free_blocks, const size_type real_num_node
+                                  , const size_type num_subblocks, const size_type real_block_alignment
+                                  , false_)
    {
       this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
       //To take advantage of node locality, wait until two
@@ -930,11 +1003,11 @@ class private_adaptive_node_pool_impl_common
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment, AlignOnlyFalse) const
    {
-      hdr_offset_holder *hdr_off_holder =
-         reinterpret_cast<hdr_offset_holder*>((std::size_t)node & size_type(~(real_block_alignment - 1)));
+      hdr_offset_holder *const hdr_off_holder =
+         reinterpret_cast<hdr_offset_holder*>((std::size_t)node & ~(std::size_t(real_block_alignment) - 1u));
       BOOST_ASSERT(0 == ((std::size_t)hdr_off_holder & (real_block_alignment - 1)));
       BOOST_ASSERT(0 == (hdr_off_holder->hdr_offset & (real_block_alignment - 1)));
-      block_info_t *block = move_detail::force_ptr<block_info_t *>
+      block_info_t *const block = move_detail::force_ptr<block_info_t *>
          (reinterpret_cast<char*>(hdr_off_holder) + hdr_off_holder->hdr_offset);
       BOOST_ASSERT(block->hdr_offset == 0);
       return block;
@@ -942,7 +1015,7 @@ class private_adaptive_node_pool_impl_common
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment, AlignOnlyTrue) const
    {
-      return (block_info_t *)((std::size_t)node & std::size_t(~(real_block_alignment - 1)));
+      return (block_info_t *)((std::size_t)node & ~(std::size_t(real_block_alignment) - 1u));
    }
 
    block_info_t *priv_block_from_node(void *node, const size_type real_block_alignment) const
@@ -953,7 +1026,7 @@ class private_adaptive_node_pool_impl_common
    {
       #ifndef NDEBUG
       block_iterator it    = m_block_container.begin();
-      block_iterator itend = m_block_container.end();
+      const block_iterator itend = m_block_container.end();
       size_type n_free_nodes = 0;
       for(; it != itend; ++it){
          //Check for memory leak
@@ -969,6 +1042,28 @@ class private_adaptive_node_pool_impl_common
       this->segment_manager_deallocate_many(chain);
       m_totally_free_blocks = 0;
       this->priv_invariants(real_num_node, num_subblocks, real_block_alignment);
+   }
+
+   //!Move constructor: takes the blocks of other and uses the same segment
+   //!manager. other is left without blocks. Never throws
+   private_adaptive_node_pool_impl_common(BOOST_RV_REF(private_adaptive_node_pool_impl_common) other)
+   :  segment_manager_holder_t(other)
+   ,  m_block_container(boost::move(other.m_block_container))
+   ,  m_totally_free_blocks(other.m_totally_free_blocks)
+   {  other.m_totally_free_blocks = 0;  }
+
+   //!Move assignment: deallocates the blocks of *this, then takes the blocks of
+   //!other and uses the same segment manager. other is left without blocks.
+   //!All nodes allocated from *this must be deallocated before. Never throws
+   void priv_move_assign(private_adaptive_node_pool_impl_common &other, const size_type num_subblocks, const size_type real_block_alignment, const size_type real_num_node)
+   {
+      if(this != &other){
+         this->priv_clear(num_subblocks, real_block_alignment, real_num_node);
+         static_cast<segment_manager_holder_t&>(*this) = static_cast<const segment_manager_holder_t&>(other);
+         m_block_container = boost::move(other.m_block_container);
+         m_totally_free_blocks = other.m_totally_free_blocks;
+         other.m_totally_free_blocks = 0;
+      }
    }
 
    public:
@@ -1075,10 +1170,8 @@ class private_adaptive_node_pool_impl_ct
 {
    typedef private_adaptive_node_pool_impl_common<SegmentManagerBase, Flags> base_t;
 
-   //Non-copyable
    private_adaptive_node_pool_impl_ct();
-   private_adaptive_node_pool_impl_ct(const private_adaptive_node_pool_impl_ct &);
-   private_adaptive_node_pool_impl_ct &operator=(const private_adaptive_node_pool_impl_ct &);
+   BOOST_MOVABLE_BUT_NOT_COPYABLE(private_adaptive_node_pool_impl_ct)
 
    public:
    typedef typename base_t::void_pointer              void_pointer;
@@ -1119,6 +1212,21 @@ class private_adaptive_node_pool_impl_ct
    :  base_t(segment_mngr_base)
    {}
 
+   //!Move constructor: takes the blocks of other and uses the same segment
+   //!manager. other is left without blocks. Never throws
+   private_adaptive_node_pool_impl_ct(BOOST_RV_REF(private_adaptive_node_pool_impl_ct) other)
+   :  base_t(BOOST_MOVE_BASE(base_t, other))
+   {}
+
+   //!Move assignment: deallocates the blocks of *this, then takes the blocks of
+   //!other and uses the same segment manager. other is left without blocks.
+   //!All nodes allocated from *this must be deallocated before. Never throws
+   private_adaptive_node_pool_impl_ct &operator=(BOOST_RV_REF(private_adaptive_node_pool_impl_ct) other)
+   {
+      this->priv_move_assign(other, NumSubBlocks, data_t::alignment, RealNumNode);
+      return *this;
+   }
+
    //!Destructor. Deallocates all allocated blocks. Never throws
    ~private_adaptive_node_pool_impl_ct()
    {  this->priv_clear(NumSubBlocks, data_t::alignment, RealNumNode);  }
@@ -1155,10 +1263,6 @@ class private_adaptive_node_pool_impl_ct
 
    void deallocate_free_blocks()
    {  this->priv_deallocate_free_blocks(0, RealNumNode, NumSubBlocks, data_t::alignment);  }
-
-   //Deprecated, use deallocate_free_blocks
-   void deallocate_free_chunks()
-   {  this->priv_deallocate_free_blocks(0, RealNumNode, NumSubBlocks, data_t::alignment);   }
 };
 
 /////////////////////////////////////////////
@@ -1254,8 +1358,7 @@ class private_adaptive_node_pool_impl_rt
 
    //Non-copyable
    private_adaptive_node_pool_impl_rt();
-   private_adaptive_node_pool_impl_rt(const private_adaptive_node_pool_impl_rt &);
-   private_adaptive_node_pool_impl_rt &operator=(const private_adaptive_node_pool_impl_rt &);
+   BOOST_MOVABLE_BUT_NOT_COPYABLE(private_adaptive_node_pool_impl_rt)
 
    protected:
 
@@ -1268,9 +1371,6 @@ class private_adaptive_node_pool_impl_rt
    //Flags
    //align_only
    BOOST_STATIC_CONSTEXPR bool AlignOnly      = impl_t::AlignOnly;
-
-   //BOOST_STATIC_CONSTEXPR size_type HdrSize  = impl_t::HdrSize;
-   //BOOST_STATIC_CONSTEXPR size_type HdrOffsetSize = impl_t::HdrOffsetSize;
 
    using impl_t::get_hdr_size;
    using impl_t::get_hdr_off_size;
@@ -1299,15 +1399,15 @@ class private_adaptive_node_pool_impl_rt
       this->data_t::set_node_alignment(node_align);
 
       const size_type hdr_size = get_hdr_size(node_align);
-      if(AlignOnly){
+      BOOST_IF_CONSTEXPR(AlignOnly){
          //The block holds the allocation payload, the header and nodes_per_block nodes
          this->data_t::set_real_block_alignment(upper_power_of_2(hdr_size + PayloadPerAllocation + this->get_real_node_size() * nodes_per_block));
          this->data_t::set_real_num_node((this->get_real_block_alignment() - PayloadPerAllocation - hdr_size)/this->get_real_node_size());
       }
       else{
-         size_type real_block_alignment = 0;
-         size_type num_subblocks = 0;
-         size_type real_num_node = 0;
+         std::size_t real_block_alignment = 0;
+         std::size_t num_subblocks = 0;
+         std::size_t real_num_node = 0;
          const size_type hdr_off_size = get_hdr_off_size(node_align);
          size_type initial_alignment = upper_power_of_2(hdr_size + PayloadPerAllocation + this->get_real_node_size());
          if (initial_alignment < node_align)
@@ -1322,10 +1422,32 @@ class private_adaptive_node_pool_impl_rt
                                  , real_block_alignment
                                  , num_subblocks
                                  , real_num_node);
-         this->data_t::set_real_block_alignment(real_block_alignment);
-         this->data_t::set_num_subblocks(num_subblocks);
-         this->data_t::set_real_num_node(real_num_node);
+         this->data_t::set_real_block_alignment(size_type(real_block_alignment));
+         this->data_t::set_num_subblocks(size_type(num_subblocks));
+         this->data_t::set_real_num_node(size_type(real_num_node));
       }
+   }
+
+   //!Move constructor: takes the blocks of other and uses the same segment
+   //!manager. other is left without blocks. Never throws
+   private_adaptive_node_pool_impl_rt(BOOST_RV_REF(private_adaptive_node_pool_impl_rt) other)
+   :  data_t(other)
+   ,  impl_t(BOOST_MOVE_BASE(impl_t, other))
+   {}
+
+   //!Move assignment: deallocates the blocks of *this, then takes the blocks of
+   //!other and uses the same segment manager. other is left without blocks.
+   //!All nodes allocated from *this must be deallocated before. Both pools
+   //!must have the same sizes. Never throws
+   private_adaptive_node_pool_impl_rt &operator=(BOOST_RV_REF(private_adaptive_node_pool_impl_rt) other)
+   {
+      BOOST_ASSERT(this->get_max_free_blocks() == other.get_max_free_blocks());
+      BOOST_ASSERT(this->get_real_node_size() == other.get_real_node_size());
+      BOOST_ASSERT(this->get_real_num_node() == other.get_real_num_node());
+      BOOST_ASSERT(this->get_num_subblocks() == other.get_num_subblocks());
+      BOOST_ASSERT(this->get_real_block_alignment() == other.get_real_block_alignment());
+      this->impl_t::priv_move_assign(other, this->get_num_subblocks(), this->get_real_block_alignment(), this->get_real_num_node());
+      return *this;
    }
 
    //!Destructor. Deallocates all allocated blocks. Never throws

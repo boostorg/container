@@ -30,13 +30,12 @@
 
 #include <algorithm>
 #include <boost/assert.hpp>
-#include <boost/config.hpp>
 #include <boost/config/workaround.hpp>
 #include <boost/container/allocator_traits.hpp>
 #include <boost/container/new_allocator.hpp>        //default allocator when Allocator = void
 #include <boost/container/throw_exception.hpp>
 #include <boost/container/detail/addressof.hpp>     //dtl::addressof (avoids <memory>)
-#include <boost/container/detail/destroyers.hpp>    //dtl::scoped_array_deallocator
+#include <boost/container/detail/rollback_utils.hpp>    //dtl::scoped_array_deallocator
 #include <boost/container/detail/aligned_allocation.hpp> //portable (over)aligned nothrow alloc
 #include <boost/container/detail/std_fwd.hpp>       //forward declares std::allocator
 #include <boost/intrusive/pointer_traits.hpp>
@@ -894,8 +893,11 @@ struct block_typedefs
 #endif   //BOOST_CONTAINER_DOXYGEN_INVOKED
 
 //! A hub is a container with constant-time insertion and erasure and element
-//! stability: pointers and iterators to an element remain valid until the
-//! element is erased. It is a nearly drop-in, more compact alternative to the
+//! stability: references, pointers and iterators to an element remain valid until the
+//! element is erased. The exceptions are shrink_to_fit() and sort(), which can move
+//! elements, and move construction or move assignment with unequal allocators (see
+//! the notes of each function). After swap(), they refer to the same elements in the
+//! other hub. It is a nearly drop-in, more compact alternative to the
 //! C++26 \c std::hive.
 //!
 //! Elements of a hub are stored in \e blocks of contiguous memory, each with a fixed
@@ -1060,7 +1062,8 @@ public:
    //!
    //! <b>Requires</b>: T is MoveInsertable when the allocators may be unequal.
    //!
-   //! <b>Postcondition</b>: x.empty() is true.
+   //! <b>Postcondition</b>: If the element blocks are moved, x.empty() is true. Otherwise, x is
+   //!   in a valid but unspecified state.
    //!
    //! <b>Throws</b>: Nothing if allocator_traits<allocator_type>::is_always_equal::value is true.
    //!   Otherwise, if allocation or T's move constructor throws.
@@ -1121,7 +1124,8 @@ public:
    //! <b>Requires</b>: T is MoveInsertable and MoveAssignable when elements are
    //!   moved one by one.
    //!
-   //! <b>Postcondition</b>: x.empty() is true.
+   //! <b>Postcondition</b>: If the element blocks are moved, x.empty() is true. Otherwise, x is
+   //!   in a valid but unspecified state.
    //!
    //! <b>Complexity</b>: Linear in size(), plus linear in x.size() when elements
    //!   are moved one by one.
@@ -1339,6 +1343,9 @@ public:
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Constant. Exactly one object of type T is constructed.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    template<typename... Args>
    BOOST_CONTAINER_FORCEINLINE iterator emplace(Args&&... args)
    {
@@ -1369,6 +1376,9 @@ public:
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Constant.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    template<typename... Args>
    BOOST_CONTAINER_FORCEINLINE iterator emplace_hint(const_iterator, Args&&... args)
    {
@@ -1385,6 +1395,9 @@ public:
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Constant.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    BOOST_CONTAINER_FORCEINLINE iterator insert(const T& x) { return emplace(x); }
    BOOST_CONTAINER_FORCEINLINE iterator insert(const_iterator, const T& x)
    {  return emplace(x);  }
@@ -1396,6 +1409,9 @@ public:
    //!   insert(il.begin(), il.end()).
    //!
    //! <b>Complexity</b>: Linear in il.size().
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    void insert(std::initializer_list<T> il) { insert(il.begin(), il.end()); }
 
 #if !defined(BOOST_CONTAINER_HUB_NO_RANGES)
@@ -1407,6 +1423,9 @@ public:
    //!
    //! <b>Complexity</b>: Linear in the number of elements inserted; one object of
    //!   type T is constructed per element.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    template< BOOST_CONTAINER_DOC1ST(std::ranges::input_range<T>, hub_detail::container_compatible_range<T>) R >
    void insert_range(R&& rg)
    {
@@ -1424,6 +1443,9 @@ public:
    //!
    //! <b>Complexity</b>: Linear in the number of elements inserted; one object of
    //!   type T is constructed per element.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    template<
       typename InputIterator
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename = hub_detail::enable_if_is_input_iterator_t<InputIterator>)
@@ -1441,6 +1463,9 @@ public:
    //!
    //! <b>Complexity</b>: Linear in n; one object of type T is constructed per
    //!   element.
+   //!
+   //! <b>Note</b>: No reference, pointer or iterator (including the past-the-end
+   //!   iterator) is invalidated.
    void insert(size_type n, const T& x)
    {
       range_insert_impl(size_type(0), n, [&, this] (T* p, size_type) {
@@ -1500,7 +1525,7 @@ public:
             auto pb = static_cast_block_pointer(pbb);
             pbb = pb->next;
             BOOST_CONTAINER_HUB_PREFETCH_BLOCK(pbb, block);
-            size_ -= destroy_all_in_nonempty_block(pb);
+            size_ -= destroy_all_in_block(pb);
             blist.unlink(pb);
             if(BOOST_LIKELY(pb->mask != full)) blist.unlink_available(pb);
             blist.link_available_at_back(pb);
@@ -1516,10 +1541,7 @@ public:
    //!   of x.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(hub& x)
-      noexcept(
-         hub_detail::pocs_t<allocator_type>::value ||
-         hub_detail::is_always_equal_t<allocator_type>::value)
+   void swap(hub& x) noexcept
    {
       using pocs = hub_detail::pocs_t<allocator_type>;
 
@@ -1538,7 +1560,31 @@ public:
    //! <b>Effects</b>: Erases all elements. Reserved blocks are kept.
    //!
    //! <b>Complexity</b>: Linear in size().
-   void clear() noexcept { erase(begin(), end()); }
+   //!
+   //! <b>Note</b>: Invalidates all references, pointers and iterators to elements. The
+   //!   past-the-end iterator stays valid.
+   void clear() noexcept
+   {
+      //Walk the main list from both ends. The ->next and ->prev chains are
+      //independent, so two block header misses are in flight at the same time.
+      auto const hdr = blist.header();
+      auto f = blist.next;
+      auto b = blist.prev;
+      while(f != hdr) {
+         auto const fn = f->next;
+         auto const bp = b->prev;
+         BOOST_CONTAINER_HUB_PREFETCH(fn);
+         BOOST_CONTAINER_HUB_PREFETCH(bp);
+         clear_block(static_cast_block_pointer(f));
+         if(f == b) break;          //odd number of blocks: f was the middle one
+         clear_block(static_cast_block_pointer(b));
+         if(fn == b) break;         //even number of blocks: that was the last pair
+         f = fn;
+         b = bp;
+      }
+      blist.next = blist.prev = hdr;
+      size_ = 0;
+   }
 
    //! <b>Effects</b>: Inserts the contents of x into *this, leaving x empty.
    //!   Pointers and references to the moved elements of x now refer to *this;
@@ -1548,27 +1594,50 @@ public:
    //! <b>Requires</b>: get_allocator() == x.get_allocator() and
    //!   std::addressof(x) != this.
    //!
-   //! <b>Complexity</b>: Linear in the number of blocks of x plus the number of
-   //!   blocks of *this.
+   //! <b>Complexity</b>: Linear.
    void splice(hub& x)
    {
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(al() == x.al());
-      for(auto pbb = x.blist.header()->next; pbb != x.blist.header(); ) {
-         auto pb = static_cast_block_pointer(pbb);
-         pbb = pbb->next;
-         if(pb->mask != full) {
-            x.blist.unlink_available(pb);
-            blist.link_available_at_front(pb);
-         }
-         x.blist.unlink(pb);
-         blist.link_at_back(pb);
-         --x.num_blocks;
-         ++num_blocks;
-         auto s = dtl::popcount(pb->mask);
-         x.size_ -= (size_type)s;
-         size_ += (size_type)s;
+      if(x.empty())
+         return;
+
+      //The partially full blocks are the first ones of the available list of x. The
+      //reserved blocks come after them and stay in x.
+      auto const hdr = blist.header();
+      auto const x_hdr = x.blist.header();
+      size_type partial = 0, partial_size = 0;
+      auto last = x_hdr;
+      for(auto pbb = x.blist.next_available;
+            pbb != x_hdr && pbb->mask != 0; pbb = pbb->next_available) {
+         ++partial;
+         partial_size += (size_type)dtl::popcount(pbb->mask);
+         last = pbb;
       }
+
+      //Move the partially full blocks to the front of the available list
+      if(partial) {
+         auto const first = x.blist.next_available;
+         x.blist.next_available = last->next_available;
+         x.blist.next_available->prev_available = x_hdr;
+         last->next_available = blist.next_available;
+         last->next_available->prev_available = last;
+         first->prev_available = hdr;
+         blist.next_available = first;
+      }
+
+      //Move the main list of x, which is not empty, to the back of the main list
+      x.blist.next->prev = blist.prev;
+      blist.prev->next = x.blist.next;
+      x.blist.prev->next = hdr;
+      blist.prev = x.blist.prev;
+      x.blist.next = x.blist.prev = x_hdr;
+
+      size_type const moved = partial + (x.size_ - partial_size)/(size_type)N;
+      num_blocks += moved;
+      x.num_blocks -= moved;
+      size_ += x.size_;
+      x.size_ = 0;
    }
 
    //! <b>Effects</b>: Equivalent to splice(x).
@@ -1657,14 +1726,14 @@ public:
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Linear in the number of active blocks in *this.
-   iterator get_iterator(const_pointer p)
+   iterator get_iterator(const_pointer p) noexcept
    {   
       std::less<const T*> less;
       for(auto pbb = blist.next; pbb != blist.header(); pbb = pbb-> next) {
          auto pb = static_cast_block_pointer(pbb);
          if(!less(boost::movelib::to_raw_pointer(p), boost::movelib::to_raw_pointer(pb->data())) &&
                less(boost::movelib::to_raw_pointer(p), boost::movelib::to_raw_pointer(pb->data() + N))) {
-            int n = (int)(p - pb->data());
+            const int n = (int)(p - pb->data());
             BOOST_ASSERT_MSG(
                (pb->mask & ((mask_type)(1) << n)) != 0,
                "p points to an invalid element");
@@ -1687,7 +1756,7 @@ public:
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Linear in the number of active blocks in *this.
-   const_iterator get_iterator(const_pointer p) const
+   const_iterator get_iterator(const_pointer p) const noexcept
    {
       return const_cast<hub*>(this)->get_iterator(p);
    }
@@ -1752,7 +1821,7 @@ private:
          x.size_ = 0;
       }
       else {
-         reset_on_exit on_exit{x}; (void)on_exit;
+         const reset_on_exit on_exit{x}; (void)on_exit;
          range_insert_impl(x.begin(), x.end(), [this] (T* p, iterator it) {
             block_alloc_traits::construct(al(), p, std::move(*it));
          });
@@ -1779,7 +1848,7 @@ private:
          move_assign(x, std::true_type{});
       }
       else {
-         reset_on_exit on_exit{x}; (void)on_exit;
+         const reset_on_exit on_exit{x}; (void)on_exit;
          range_assign_impl(
             x.begin(), x.end(),
             [this] (T* p, iterator it) 
@@ -1850,7 +1919,7 @@ private:
    BOOST_CONTAINER_FORCEINLINE size_type destroy_all_in_nonempty_block(
       block_pointer pb, std::false_type /* use allocator destroy */) noexcept
    {
-      size_type s = (size_type)dtl::popcount(pb->mask);
+      const size_type s = (size_type)dtl::popcount(pb->mask);
       auto      mask = pb->mask;
       auto      pd = boost::movelib::to_raw_pointer(pb->data());
       BOOST_CONTAINER_UNROLL(4)
@@ -1875,6 +1944,50 @@ private:
       return (size_type)N;
    }
 
+   BOOST_CONTAINER_FORCEINLINE size_type destroy_all_in_block(
+      block_pointer pb) noexcept
+   {
+      return pb->mask == full ? destroy_all_in_full_block(pb)
+                              : destroy_all_in_nonempty_block(pb);
+   }
+
+   //Moves a block that has become empty from the main list to the reserved
+   //blocks, at the back of the available list. It must be in both lists.
+   BOOST_CONTAINER_FORCEINLINE void reserve_emptied_block(block_pointer pb) noexcept
+   {
+      BOOST_ASSERT(pb->mask == 0);
+      blist.unlink(pb);
+      blist.unlink_available(pb);
+      blist.link_available_at_back(pb);
+   }
+
+   //Moves the element in slot m of pby to the empty slot n of pbx, where n is
+   //the first empty slot of pbx. pbx and pby can be the same block.
+   BOOST_CONTAINER_FORCEINLINE void relocate_slot(
+      block_pointer pbx, int n, block_pointer pby, int m)
+   {
+      block_alloc_traits::construct(
+         al(), boost::movelib::to_raw_pointer(pbx->data() + n), std::move(pby->data()[m]));
+      block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pby->data() + m));
+      pbx->mask |= pbx->mask + 1;
+      pby->mask &= ~((mask_type)(1) << m);
+   }
+
+   //Destroys the elements of a block of the main list and makes it empty.
+   //Full blocks are not in the available list: add them. The other blocks
+   //are already there.
+   BOOST_CONTAINER_FORCEINLINE void clear_block(block_pointer pb) noexcept
+   {
+      if(pb->mask == full) {
+         destroy_all_in_full_block(pb);
+         blist.link_available_at_back(pb);
+      }
+      else {
+         destroy_all_in_nonempty_block(pb);
+      }
+      pb->mask = 0;
+   }
+
    void reset() noexcept
    {
       //empty blocks
@@ -1895,8 +2008,7 @@ private:
          BOOST_IF_CONSTEXPR(!std::is_trivially_destructible<T>::value) {
             BOOST_CONTAINER_HUB_PREFETCH_BLOCK(pbb, block);
          }
-         if(pb->mask == full) destroy_all_in_full_block(pb);
-         else                 destroy_all_in_nonempty_block(pb);
+         destroy_all_in_block(pb);
          delete_block(pb);
       }
       blist.reset();
@@ -1941,11 +2053,7 @@ private:
       block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pb->data() + n));
       if(BOOST_UNLIKELY(pb->mask == full)) blist.link_available_at_front(pb);
       pb->mask &= ~((mask_type)(1) << n);
-      if(BOOST_UNLIKELY(pb->mask == 0)) {
-         blist.unlink(pb);
-         blist.unlink_available(pb);
-         blist.link_available_at_back(pb); 
-      }
+      if(BOOST_UNLIKELY(pb->mask == 0)) reserve_emptied_block(pb);
       --size_;
    }
 
@@ -1967,15 +2075,32 @@ private:
             construct_(boost::movelib::to_raw_pointer(pb->data() + n), first);
             ++size_;
             pb->mask |= pb->mask +1;
-            ++first;
+            //++first can throw: the block must be in a valid state before it
             if(pb->mask == full) {
                blist.unlink_available(pb);
+               ++first;
                break;
             }
-            else if(first == last) return;
+            ++first;
+            if(first == last) return;
             n = dtl::unchecked_countr_one(pb->mask);
          }
       }
+   }
+
+   //Adds to the main list a reserved block that has now elements in its first i
+   //slots, i > 0. A full block leaves the available list.
+   BOOST_CONTAINER_FORCEINLINE void link_filled_block(block_pointer pb, int i) noexcept
+   {
+      BOOST_ASSERT(pb->mask == 0 && 0 < i && i <= N);
+      blist.link_at_back(pb);
+      size_ += (size_type)i;
+      if(i == N) {
+         pb->mask = full;
+         blist.unlink_available(pb);
+      }
+      else
+         pb->mask = (mask_type(1) << i) - 1;
    }
 
    template<typename Incrementable, typename Sentinel, typename Construct>
@@ -1984,7 +2109,7 @@ private:
    {
       for(;;) {
          BOOST_ASSERT(pb->mask == 0);
-         T* p = boost::movelib::to_raw_pointer(pb->data());
+         T* const p = boost::movelib::to_raw_pointer(pb->data());
          int i = 0;
          BOOST_CONTAINER_TRY {
             for(;;) {
@@ -1995,26 +2120,13 @@ private:
             }
          }
          BOOST_CONTAINER_CATCH(...) {
-            if(i != 0) {
-               blist.link_at_back(pb);
-               size_ += (size_type)i;
-               pb->mask = (mask_type(1) << i) - 1;
-            }
+            if(i != 0) link_filled_block(pb, i);
             BOOST_CONTAINER_RETHROW;
          }
          BOOST_CONTAINER_CATCH_END
 
-         blist.link_at_back(pb);
-         size_ += (size_type)i;
-         if(i == N) {
-            pb->mask = full;
-            blist.unlink_available(pb);
-         }
-         else {
-            pb->mask = (mask_type(1) << i) - 1;
-            return;
-         }
-         if(first == last) return;
+         link_filled_block(pb, i);
+         if(i != N || first == last) return;
          int n;
          pb = retrieve_available_block(n);
       }
@@ -2186,9 +2298,7 @@ private:
                   compact(pbx,pby);
                   if(pby->mask == 0) {
                      pbby = pby->next;
-                     blist.unlink(pby);
-                     blist.unlink_available(pby);
-                     blist.link_available_at_back(pby); 
+                     reserve_emptied_block(pby);
                   }
                }
             }while(pbx->mask != full);
@@ -2211,11 +2321,7 @@ private:
       while(c--) {
          auto n = dtl::unchecked_countr_one(pbx->mask);
          auto m = N - 1 - dtl::unchecked_countl_zero(pby->mask);
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pbx->data() + n), std::move(pby->data()[m]));
-         block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pby->data() + m));
-         pbx->mask |= pbx->mask + 1;
-         pby->mask &= ~((mask_type)(1) << m);
+         relocate_slot(pbx, n, pby, m);
       }
    }
 
@@ -2225,11 +2331,7 @@ private:
          auto n = dtl::unchecked_countr_one(pb->mask);
          auto m = N - 1 - dtl::unchecked_countl_zero(pb->mask);
          if(n > m) return;
-         block_alloc_traits::construct(
-            al(), boost::movelib::to_raw_pointer(pb->data() + n), std::move(pb->data()[m]));
-         block_alloc_traits::destroy(al(), boost::movelib::to_raw_pointer(pb->data() + m));
-         pb->mask |= pb->mask + 1;
-         pb->mask &= ~((mask_type)(1) << m);
+         relocate_slot(pb, n, pb, m);
       }
    }
 

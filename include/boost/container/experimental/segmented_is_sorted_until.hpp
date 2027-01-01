@@ -41,11 +41,11 @@ namespace detail_algo {
 
 // (1) Non-segmented base case.
 //     At this level FwdIt == DeepIt (the deepest type computed from the top).
-template <class FwdIt, class Sent, class Comp, class DeepIt, class Cat>
+template <class FwdIt, class Sent, class Comp, class DeepIt>
 BOOST_CONTAINER_FORCEINLINE
 segduo<FwdIt, DeepIt> sorted_until_rec
    (FwdIt first, Sent last, Comp comp,
-    DeepIt prev, const non_segmented_iterator_tag &, Cat)
+    DeepIt prev, const non_segmented_iterator_tag &)
 {
    BOOST_CONTAINER_SEGMENTED_UNROLL(4)
    for (; first != last; ++first) {
@@ -56,36 +56,21 @@ segduo<FwdIt, DeepIt> sorted_until_rec
    return segduo<FwdIt, DeepIt>(first, prev);
 }
 
-// (2) Segmented iterator with a heterogeneous sentinel as end.
-//     Cannot locate `last`'s segment, so falls back to a simple linear loop.
-template <class SegIter, class Sent, class Comp, class DeepIt, class Tag, class Cat>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c< is_sentinel<Sent, SegIter>::value
-                         , segduo<SegIter, DeepIt> >::type
-sorted_until_rec
-   (SegIter first, Sent last, Comp comp,
-    DeepIt prev, const Tag &, const Cat &cat)
-{
-   return sorted_until_rec
-      (first, last, comp, prev, non_segmented_iterator_tag(), cat);
-}
-
-// (3) Segmented iterator with a matching segmented iterator as end.
+// (2) Segmented iterator with a matching segmented iterator as end.
 //     Recursive: decomposes the range and dispatches each sub-range back to
 //     `sorted_until_rec`, so recursive segmentation is exploited at every
 //     level.  `prev` is threaded by value through the segduo return type.
-template <class SegIter, class Comp, class DeepIt, class Cat>
+template <class SegIter, class Comp, class DeepIt>
 segduo<SegIter, DeepIt> sorted_until_rec
    (SegIter first, SegIter last, Comp comp,
     DeepIt prev,
-    const segmented_iterator_tag &, Cat)
+    const segmented_iterator_tag &)
 {
    typedef segmented_iterator_traits<SegIter>                             traits;
    typedef typename traits::segment_iterator                              segment_iterator;
    typedef typename traits::local_iterator                                local_iterator;
    typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator
                                                                           is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category    local_cat_t;
    typedef segduo<local_iterator, DeepIt>                                 local_result_t;
 
    segment_iterator       sfirst = traits::segment(first);
@@ -99,7 +84,7 @@ segduo<SegIter, DeepIt> sorted_until_rec
       const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
       {
          const local_result_t r = (sorted_until_rec)
-            (lb, le, comp, prev, is_local_seg_t(), local_cat_t());
+            (lb, le, comp, prev, is_local_seg_t());
          if (last_seg || r.first != le)
             return segduo<SegIter, DeepIt>(traits::compose(sfirst, r.first), r.second);
          prev = r.second;
@@ -110,7 +95,7 @@ segduo<SegIter, DeepIt> sorted_until_rec
       for (++sfirst; sfirst != slast; ++sfirst) {
          const local_iterator me = traits::end(sfirst);
          const local_result_t r = (sorted_until_rec)
-            (traits::begin(sfirst), me, comp, prev, is_local_seg_t(), local_cat_t());
+            (traits::begin(sfirst), me, comp, prev, is_local_seg_t());
          if (r.first != me)
             return segduo<SegIter, DeepIt>(traits::compose(sfirst, r.first), r.second);
          prev = r.second;
@@ -132,15 +117,13 @@ FwdIt segmented_is_sorted_until(FwdIt first, Sent last, Comp comp)
    if (BOOST_UNLIKELY(first == last))
       return first;
 
-   typedef segmented_iterator_traits<FwdIt>           traits;
    typedef detail_algo::deepest_local_iterator<FwdIt> deep_it_helper;
    typedef typename deep_it_helper::type              deep_it;
 
    deep_it prev = deep_it_helper::get(first);
    return detail_algo::sorted_until_rec
       (++first, last, comp, prev,
-         typename traits::is_segmented_iterator(),
-         typename iterator_traits<FwdIt>::iterator_category()).first;
+         typename detail_algo::sent_filter<FwdIt, Sent>::seg_t()).first;
 }
 
 //! Returns an iterator to the first element that is less than its predecessor
@@ -150,18 +133,7 @@ template <class FwdIt, class Sent>
 inline
 FwdIt segmented_is_sorted_until(FwdIt first, Sent last)
 {
-   if (BOOST_UNLIKELY(first == last))
-      return first;
-
-   typedef segmented_iterator_traits<FwdIt>           traits;
-   typedef detail_algo::deepest_local_iterator<FwdIt> deep_it_helper;
-   typedef typename deep_it_helper::type              deep_it;
-
-   deep_it prev = deep_it_helper::get(first);
-   return detail_algo::sorted_until_rec
-      (++first, last, detail_algo::segmented_default_less(), prev,
-         typename traits::is_segmented_iterator(),
-         typename iterator_traits<FwdIt>::iterator_category()).first;
+   return (segmented_is_sorted_until)(first, last, detail_algo::segmented_default_less());
 }
 
 } // namespace container

@@ -164,6 +164,14 @@ struct get_static_vector_allocator
 //!elements in cases with complex object lifetime requirements that would otherwise not be trivially
 //!possible.
 //!
+//!@par Iterator validity
+//! The elements are never relocated. An insertion invalidates the iterators, references and pointers
+//! at or after the insertion point, and the past-the-end iterator. An erasure invalidates the
+//! iterators, references and pointers at or after the first erased element, and the past-the-end
+//! iterator. swap() and moves work element by element: the iterators, references and pointers stay
+//! with their static_vector and refer to the new values. The elements of the source of a move are
+//! not transferred.
+//!
 //!@par Error Handling
 //! If `throw_on_overflow` option is true (default behaviour), insertion beyond the capacity result
 //! in throwing bad_alloc() if exceptions are enabled and or calling throw_bad_alloc() if not enabled.
@@ -349,10 +357,12 @@ public:
     //! @par Complexity
     //!   Linear O(N).
     inline static_vector(static_vector const& other)
+       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_copy_constructible<value_type>::value)
         : base_t(other)
     {}
 
     inline static_vector(static_vector const& other, const allocator_type &)
+       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_copy_constructible<value_type>::value)
        : base_t(other)
     {}
 
@@ -361,7 +371,7 @@ public:
        : base_t(BOOST_MOVE_BASE(base_t, other))
     {}
 
-    inline explicit static_vector(const allocator_type &)
+    inline explicit static_vector(const allocator_type &) BOOST_NOEXCEPT_OR_NOTHROW
        : base_t()
     {}
 
@@ -423,6 +433,8 @@ public:
     //! @par Complexity
     //! Linear O(N).
     inline static_vector & operator=(BOOST_COPY_ASSIGN_REF(static_vector) other)
+       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_copy_constructible<value_type>::value &&
+                         boost::container::dtl::is_nothrow_copy_assignable<value_type>::value)
     {
         return static_cast<static_vector&>(base_t::operator=(static_cast<base_t const&>(other)));
     }
@@ -516,7 +528,9 @@ public:
     //!
     //! @par Complexity
     //!   Linear O(N).
-    void swap(static_vector & other);
+    void swap(static_vector & other)
+       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_swappable<value_type>::value &&
+                         boost::container::dtl::is_nothrow_move_constructible<value_type>::value);
 
     //! @pre <tt>other.size() <= capacity() && size() <= other.capacity()</tt>
     //!
@@ -676,6 +690,12 @@ public:
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
     //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
+    //!
     //! @par Complexity
     //!   Constant or linear.
     iterator insert(const_iterator p, value_type const& value);
@@ -692,6 +712,12 @@ public:
     //! @par Throws
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Constant or linear.
@@ -711,6 +737,12 @@ public:
     //!   @li If T's copy constructor or copy assignment throws.
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Linear O(N).
@@ -732,6 +764,12 @@ public:
     //!   @li If T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
     //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
+    //!
     //! @par Complexity
     //!   Linear O(N).
     template <typename Iterator>
@@ -749,6 +787,12 @@ public:
     //! @par Throws
     //!   @li If T's constructor and assignment taking a dereferenced std::initializer_list iterator.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Linear O(N).
@@ -876,6 +920,12 @@ public:
     //! @par Throws
     //!   @li If in-place constructor throws or if T's move constructor or move assignment throws.
     //!   @li If \c throw_on_overflow<true> option is set and the container runs out of capacity.
+    //!
+    //! @par Exception safety
+    //! <ul>
+    //!   <li>No effects if the move construction and the move assignment of T are noexcept.</li>
+    //!   <li>Otherwise: The elements can change, but the container is valid.</li>
+    //! </ul>
     //!
     //! @par Complexity
     //!   Constant or linear.
@@ -1282,6 +1332,15 @@ public:
     bool empty() const BOOST_NOEXCEPT_OR_NOTHROW;
 #else
 
+   //The elements are swapped one by one, so swap can throw only if the swap or
+   //the move constructor of the elements can throw
+   inline void swap(static_vector & other)
+       BOOST_NOEXCEPT_IF(boost::container::dtl::is_nothrow_swappable<value_type>::value &&
+                         boost::container::dtl::is_nothrow_move_constructible<value_type>::value)
+   {  this->base_t::swap(other);  }
+
+   using base_t::swap;
+
    inline friend void swap(static_vector &x, static_vector &y)
        BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
    {
@@ -1397,9 +1456,7 @@ inline void swap(static_vector<V, C1, O1> & x, static_vector<V, C2, O2> & y
 template <class T, std::size_t N, class O, class U>
 inline typename static_vector<T, N, O>::size_type erase(static_vector<T, N, O>& c, const U& v)
 {
-   typename static_vector<T, N, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -1408,9 +1465,7 @@ inline typename static_vector<T, N, O>::size_type erase(static_vector<T, N, O>& 
 template <class T, std::size_t N, class O, class Pred>
 inline typename static_vector<T, N, O>::size_type erase_if(static_vector<T, N, O>& c, Pred pred)
 {
-   typename static_vector<T, N, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }} // namespace boost::container

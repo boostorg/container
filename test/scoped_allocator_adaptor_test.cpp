@@ -52,28 +52,13 @@ struct mark_on_destructor
 bool mark_on_destructor::destroyed = false;
 
 #include <boost/container/scoped_allocator.hpp>
+#include <boost/container/new_allocator.hpp>
+#include "throwing_utilities.hpp"
 #include <boost/container/vector.hpp>
 #include <boost/container/detail/pair.hpp>
 
-#ifndef BOOST_NO_EXCEPTIONS
-
-//The destructor throws if throw_on_destroy is set
-struct throwing_dtor
-{
-   static bool throw_on_destroy;
-
-   //Not a throw expression in the destructor: GCC warns about it in C++03 (-Wc++11-compat)
-   static void do_throw()
-   {  throw int(1);  }
-
-   ~throwing_dtor() BOOST_NOEXCEPT_IF(false)
-   {  if(throw_on_destroy) do_throw();  }
-};
-
-bool throwing_dtor::throw_on_destroy = false;
-
-//destroy calls allocator_traits<OUTERMOST>::destroy: it is noexcept only if that call is,
-//and the exception of the destructor reaches the caller
+//destroy calls allocator_traits<OUTERMOST>::destroy: it is noexcept also if
+//the destructor of T is not noexcept
 void test_destroy_throwing_destructor()
 {
    using namespace boost::container;
@@ -81,33 +66,227 @@ void test_destroy_throwing_destructor()
    typedef scoped_allocator_adaptor< propagation_test_allocator<throwing_dtor, 0> > throwing_scoped;
    #if !defined(BOOST_NO_CXX11_NOEXCEPT)
    using boost::move_detail::declval;
-   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(declval<int_scoped&>().destroy(declval<int*>())) ));
-   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<throwing_scoped&>().destroy(declval<throwing_dtor*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(declval<int_scoped&>().destroy(declval<int*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(declval<throwing_scoped&>().destroy(declval<throwing_dtor*>())) ));
    #endif
 
    union storage_t {  char c[sizeof(throwing_dtor)]; double d;  } storage;
    throwing_dtor *const p = ::new(static_cast<void*>(&storage)) throwing_dtor;
-   throwing_dtor::throw_on_destroy = true;
-   bool thrown = false;
+   throwing_dtor::destructor_calls = 0u;
    throwing_scoped sa;
-   BOOST_CONTAINER_TRY{
-      sa.destroy(p);
-   }
-   BOOST_CONTAINER_CATCH(int){
-      thrown = true;
-   }
-   BOOST_CONTAINER_CATCH_END
-   throwing_dtor::throw_on_destroy = false;
-   BOOST_TEST(thrown);
+   sa.destroy(p);
+   BOOST_TEST(throwing_dtor::destructor_calls == 1u);
    (void)sizeof(int_scoped);
 }
 
-#else
+//The constructors (except the default constructor), the accessors, deallocate and
+//the comparison operators cannot throw. Rebound has the same inner allocators as
+//Scoped and an outer allocator of another value type.
+template<class Scoped, class Rebound>
+void test_scoped_allocator_noexcept()
+{
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   typedef typename Scoped::pointer pointer;
+   //The copy and move constructors are noexcept because the ones of the allocators are
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped(declval<const Scoped&>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped(declval<Scoped>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped(declval<const Rebound&>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped(declval<Rebound>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<Scoped&>().outer_allocator())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>().outer_allocator())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<Scoped&>().inner_allocator())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>().inner_allocator())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<Scoped&>().deallocate(declval<pointer>(), 1u))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>() == declval<const Scoped&>())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>() != declval<const Scoped&>())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>() == declval<const Rebound&>())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(declval<const Scoped&>() != declval<const Rebound&>())));
+   #endif
+}
 
-void test_destroy_throwing_destructor()
-{}
+void test_scoped_allocator_noexcept_all()
+{
+   using namespace boost::container;
+   typedef propagation_test_allocator<tagged_integer<0>, 0>   OuterAlloc;
+   typedef propagation_test_allocator<tagged_integer<9>, 0>   Rebound9OuterAlloc;
+   typedef propagation_test_allocator<tagged_integer<1>, 1>   InnerAlloc1;
+   typedef propagation_test_allocator<tagged_integer<2>, 2>   InnerAlloc2;
+   typedef scoped_allocator_adaptor< OuterAlloc >                                  Scoped0Inner;
+   typedef scoped_allocator_adaptor< OuterAlloc, InnerAlloc1 >                     Scoped1Inner;
+   typedef scoped_allocator_adaptor< OuterAlloc, InnerAlloc1, InnerAlloc2 >        Scoped2Inner;
+   typedef scoped_allocator_adaptor< Rebound9OuterAlloc >                          Rebound9Scoped0Inner;
+   typedef scoped_allocator_adaptor< Rebound9OuterAlloc, InnerAlloc1 >             Rebound9Scoped1Inner;
+   typedef scoped_allocator_adaptor< Rebound9OuterAlloc, InnerAlloc1, InnerAlloc2 > Rebound9Scoped2Inner;
 
-#endif   //BOOST_NO_EXCEPTIONS
+   //Constructors from the outer and the inner allocators
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped0Inner(declval<const OuterAlloc&>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped0Inner(declval<const Rebound9OuterAlloc&>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped1Inner(declval<const OuterAlloc&>(), declval<const InnerAlloc1&>()))));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped2Inner
+      (declval<const OuterAlloc&>(), declval<const InnerAlloc1&>(), declval<const InnerAlloc2&>()))));
+   #endif
+
+   //The defaulted default constructor is noexcept if the default constructors of
+   //all the allocators are noexcept (the user-provided body of old Clang versions is not)
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_DEFAULTED_FUNCTIONS) &&\
+       !(defined(__clang__) && defined(__apple_build_version__) && (__clang_major__ < 8)) &&\
+       !(defined(__clang__) && !defined(__apple_build_version__) &&\
+         ((__clang_major__ < 3) || ((__clang_major__ == 3) && (__clang_minor__ < 9))))
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped0Inner())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped1Inner())));
+   BOOST_CONTAINER_STATIC_ASSERT((noexcept(Scoped2Inner())));
+   //If the default constructor of the outer or of an inner allocator is not noexcept
+   typedef boost::container::test::throwing_default_ctor_allocator<int> ThrowingCtorAlloc;
+   typedef scoped_allocator_adaptor< ThrowingCtorAlloc >                           ThrowingScoped0Inner;
+   typedef scoped_allocator_adaptor< ThrowingCtorAlloc, InnerAlloc1 >              ThrowingScoped1Inner;
+   typedef scoped_allocator_adaptor< OuterAlloc, InnerAlloc1, ThrowingCtorAlloc >  ThrowingInnerScoped2Inner;
+   BOOST_CONTAINER_STATIC_ASSERT((!noexcept(ThrowingScoped0Inner())));
+   BOOST_CONTAINER_STATIC_ASSERT((!noexcept(ThrowingScoped1Inner())));
+   BOOST_CONTAINER_STATIC_ASSERT((!noexcept(ThrowingInnerScoped2Inner())));
+   #endif
+
+   test_scoped_allocator_noexcept<Scoped0Inner, Rebound9Scoped0Inner>();
+   test_scoped_allocator_noexcept<Scoped1Inner, Rebound9Scoped1Inner>();
+   test_scoped_allocator_noexcept<Scoped2Inner, Rebound9Scoped2Inner>();
+}
+
+//An allocator that records how it was constructed
+template<class T>
+class move_tracking_allocator
+{
+   BOOST_COPYABLE_AND_MOVABLE(move_tracking_allocator)
+
+   public:
+   typedef T value_type;
+
+   enum state_t { st_default, st_copied, st_moved };
+   state_t state;
+
+   move_tracking_allocator() : state(st_default) {}
+
+   move_tracking_allocator(const move_tracking_allocator &) : state(st_copied) {}
+
+   move_tracking_allocator(BOOST_RV_REF(move_tracking_allocator)) : state(st_moved) {}
+
+   template<class U>
+   move_tracking_allocator(const move_tracking_allocator<U> &) : state(st_copied) {}
+
+   template<class U>
+   move_tracking_allocator(BOOST_RV_REF_BEG move_tracking_allocator<U> BOOST_RV_REF_END) : state(st_moved) {}
+
+   move_tracking_allocator &operator=(BOOST_COPY_ASSIGN_REF(move_tracking_allocator))
+   {  state = st_copied; return *this;  }
+
+   move_tracking_allocator &operator=(BOOST_RV_REF(move_tracking_allocator))
+   {  state = st_moved; return *this;  }
+
+   T *allocate(std::size_t n)
+   {  return static_cast<T*>(::operator new(n * sizeof(T)));  }
+
+   void deallocate(T *p, std::size_t)
+   {  ::operator delete(p);  }
+
+   friend bool operator==(const move_tracking_allocator &, const move_tracking_allocator &)
+   {  return true;  }
+
+   friend bool operator!=(const move_tracking_allocator &, const move_tracking_allocator &)
+   {  return false;  }
+};
+
+//The converting constructor from an rvalue adaptor moves the allocators
+void test_converting_move_constructor()
+{
+   using namespace boost::container;
+   typedef move_tracking_allocator<char> char_alloc_t;
+   typedef move_tracking_allocator<int>  int_alloc_t;
+   {  //Without inner allocators
+      scoped_allocator_adaptor<char_alloc_t> src;
+      scoped_allocator_adaptor<int_alloc_t> dst(::boost::move(src));
+      BOOST_TEST(dst.outer_allocator().state == int_alloc_t::st_moved);
+      scoped_allocator_adaptor<int_alloc_t> cpy(src);
+      BOOST_TEST(cpy.outer_allocator().state == int_alloc_t::st_copied);
+   }
+   {  //With an inner allocator
+      scoped_allocator_adaptor<char_alloc_t, int_alloc_t> src;
+      scoped_allocator_adaptor<int_alloc_t, int_alloc_t> dst(::boost::move(src));
+      BOOST_TEST(dst.outer_allocator().state == int_alloc_t::st_moved);
+      BOOST_TEST(dst.inner_allocator().outer_allocator().state == int_alloc_t::st_moved);
+      scoped_allocator_adaptor<int_alloc_t, int_alloc_t> cpy(src);
+      BOOST_TEST(cpy.outer_allocator().state == int_alloc_t::st_copied);
+      BOOST_TEST(cpy.inner_allocator().outer_allocator().state == int_alloc_t::st_copied);
+   }
+}
+
+#if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//The outer allocator has a construct function with its own noexcept
+template<class T, bool Noexcept>
+class construct_allocator
+{
+   public:
+   typedef T value_type;
+   template<class U>
+   struct rebind
+   {  typedef construct_allocator<U, Noexcept> other;  };
+
+   construct_allocator() noexcept {}
+   template<class U>
+   construct_allocator(const construct_allocator<U, Noexcept> &) noexcept {}
+   T *allocate(std::size_t);
+   void deallocate(T *, std::size_t);
+   template<class U, class ...Args>
+   void construct(U *, Args &&...) noexcept(Noexcept);
+};
+
+template<class Allocator, class T, class ...Args>
+struct is_nothrow_scoped_construct
+{
+   static const bool value = noexcept(boost::move_detail::declval<Allocator&>().construct
+      ((T*)0, boost::move_detail::declval<Args>()...));
+};
+
+void test_construct_noexcept()
+{
+   using namespace boost::container;
+   typedef new_allocator<int>                            int_alloc;
+   typedef vector<int, int_alloc>                        int_vector;
+   typedef std::pair<int, int_vector>                    pair_t;
+
+   //The outer allocator does not have construct: the selected constructor is checked
+   typedef scoped_allocator_adaptor
+      <new_allocator<int_vector>, int_alloc>             scoped_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int_vector>::value));
+   //new_allocator objects are always equal, so the move of the vector does not allocate
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, int_vector, int_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t, try_emplace_t, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_t, pair_t, pair_t>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_t, pair_t, const pair_t &>::value));
+
+   //The outer allocator has construct: its noexcept is used
+   typedef scoped_allocator_adaptor
+      <construct_allocator<int_vector, true>, int_alloc>   scoped_true_t;
+   typedef scoped_allocator_adaptor
+      <construct_allocator<int_vector, false>, int_alloc>  scoped_false_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_true_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<scoped_true_t, pair_t, const pair_t &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, int, int>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, int_vector>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<scoped_false_t, pair_t>::value));
+
+   //Nested adaptors: the outermost allocator constructs
+   typedef scoped_allocator_adaptor<scoped_true_t, int_alloc>   nested_true_t;
+   typedef scoped_allocator_adaptor<scoped_false_t, int_alloc>  nested_false_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( is_nothrow_scoped_construct<nested_true_t, int_vector, const int_vector &>::value));
+   BOOST_CONTAINER_STATIC_ASSERT((!is_nothrow_scoped_construct<nested_false_t, int_vector>::value));
+}
+
+#endif
 
 int main()
 {
@@ -1426,6 +1605,14 @@ int main()
    }
 
    test_destroy_throwing_destructor();
+
+   test_scoped_allocator_noexcept_all();
+
+   test_converting_move_constructor();
+
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT) && !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+   test_construct_noexcept();
+   #endif
 
    return ::boost::report_errors();
 }

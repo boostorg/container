@@ -28,14 +28,6 @@
 namespace boost {
 namespace container {
 
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class BinaryPred>
-FwdIt1 segmented_find_end
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred);
-
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
-FwdIt1 segmented_find_end
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last);
-
 namespace detail_algo {
 
 //! Proxy-safe "pred(x, *it)" adaptor.  The needle iterator is held by value
@@ -75,7 +67,7 @@ struct find_end_pred_deref
 
 template <class FwdIt1, class FwdIt2, class Sent2, class BinaryPred, class Tag>
 BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c<!Tag::value, segtrio<FwdIt1, FwdIt2, bool> >::type
+typename dtl::enable_if_c<!Tag::value, segtrio<FwdIt1, FwdIt2, bool> >::type
 find_end_verify
    (FwdIt1 it, FwdIt1 last, FwdIt2 s_it, Sent2 s_last, BinaryPred pred, Tag)
 {
@@ -152,9 +144,9 @@ segtrio<SegIt, FwdIt2, bool> find_end_verify
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class BinaryPred>
-FwdIt1 find_end_scan
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred,
-    const std::forward_iterator_tag&)
+typename dtl::enable_if_c<!seg_is_bidir_range<FwdIt1, Sent1>::value, FwdIt1>::type
+find_end_scan
+   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {
    typedef typename segmented_iterator_traits<FwdIt1>::is_segmented_iterator tag_t;
 
@@ -221,9 +213,9 @@ FwdIt1 find_end_scan
 //////////////////////////////////////////////////////////////////////////////
 
 template <class FwdIt1, class FwdIt2, class Sent2, class BinaryPred>
-FwdIt1 find_end_scan
-   (FwdIt1 first, FwdIt1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred,
-    const std::bidirectional_iterator_tag&)
+typename dtl::enable_if_c<is_bidirectional_or_better_iterator<FwdIt1>::value, FwdIt1>::type
+find_end_scan
+   (FwdIt1 first, FwdIt1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {
    typedef typename segmented_iterator_traits<FwdIt1>::is_segmented_iterator tag_t;
 
@@ -282,9 +274,8 @@ BOOST_CONTAINER_FORCEINLINE
 FwdIt1 segmented_find_end
    (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last, BinaryPred pred)
 {
-   typedef detail_algo::sent_filter<FwdIt1, Sent1> sf;
    return detail_algo::find_end_scan
-      (first, last, s_first, s_last, pred, typename sf::cat_t());
+      (first, last, s_first, s_last, pred);
 }
 
 //! Finds the last occurrence of the subsequence [s_first, s_last) in

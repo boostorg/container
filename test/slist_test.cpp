@@ -7,6 +7,12 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <boost/container/slist.hpp>
 #include <boost/container/node_allocator.hpp>
 #include <boost/container/adaptive_pool.hpp>
@@ -19,7 +25,11 @@
 #include "allocator_test.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
 
@@ -201,7 +211,7 @@ bool test_previous()
    ++i;
    if(c.previous(i) != c.begin())
       return false;
-   if(c.previous(c.begin()) != c.end())
+   if(c.previous(c.begin()) != c.before_begin())
       return false;
    if(*c.previous(c.end()) != 3)
       return false;
@@ -238,6 +248,30 @@ bool test_insert_after_return()
    #endif
    return true;
 }
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::forward_container_iterators_are_nothrow
+   < boost::container::slist<int> >::value));
+
+//The operations that do not allocate memory or move elements cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_allocator_ops_are_nothrow
+   < boost::container::slist<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_basic_ops_are_nothrow
+   < boost::container::slist<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::slist<int> >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::slist<int, propagation_test_allocator<int, 0> > nonpropagating_slist_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_slist_t&>().swap(boost::move_detail::declval<nonpropagating_slist_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_slist_t&>(), boost::move_detail::declval<nonpropagating_slist_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::slist>()));
+#endif
 
 int main ()
 {

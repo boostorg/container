@@ -45,6 +45,7 @@
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
 #include <boost/container/detail/placement_new.hpp>
+#include <boost/container/detail/value_functors.hpp>
 #include <boost/move/detail/to_raw_pointer.hpp>
 #include <boost/container/detail/type_traits.hpp>
 // intrusive
@@ -56,6 +57,7 @@
 #include <boost/move/iterator.hpp>
 #include <boost/move/adl_move_swap.hpp>
 #include <boost/move/algo/detail/rotate.hpp>
+#include <boost/move/algo/detail/merge.hpp>
 #include <boost/move/detail/launder.hpp>
 // move/detail
 #include <boost/move/detail/move_helpers.hpp>
@@ -214,8 +216,11 @@ class node_header_guard
    Node *m_p;
 };
 
-template<class VoidPtr, class VoidAllocator>
-struct index_traits
+//The part of index_traits that does not depend on the allocator: all the
+//allocators with the same pointer type share it. The positions in the index are raw
+//pointers, because the arithmetic of a fancy pointer is slower.
+template<class VoidPtr>
+struct index_pointer_traits
 {
    typedef boost::intrusive::
       pointer_traits
@@ -230,13 +235,36 @@ struct index_traits
       pointer_traits<node_base_ptr>                   node_base_ptr_traits;
    typedef boost::intrusive::
       pointer_traits<node_base_ptr_ptr>               node_base_ptr_ptr_traits;
+   typedef node_base_ptr*                             index_position;
+
+   inline static node_base_ptr_ptr ptr_to_node_base_ptr(node_base_ptr &n)
+   {  return node_base_ptr_ptr_traits::pointer_to(n);   }
+
+   static void fix_up_pointers(index_position first, const index_position last)
+   {
+      for(; first != last; ++first){
+         node_base_ptr &nbp = *first;
+         nbp->up = index_pointer_traits::ptr_to_node_base_ptr(nbp);
+      }
+   }
+};
+
+template<class VoidPtr, class VoidAllocator>
+struct index_traits
+   : public index_pointer_traits<VoidPtr>
+{
+   typedef index_pointer_traits<VoidPtr>              base_t;
+   typedef typename base_t::node_base_type            node_base_type;
+   typedef typename base_t::node_base_ptr             node_base_ptr;
+   typedef typename base_t::node_base_ptr_ptr         node_base_ptr_ptr;
+   typedef typename base_t::node_base_ptr_traits      node_base_ptr_traits;
+   typedef typename base_t::node_base_ptr_ptr_traits  node_base_ptr_ptr_traits;
+   typedef typename base_t::index_position            index_position;
    typedef typename allocator_traits<VoidAllocator>::
          template portable_rebind_alloc
             <node_base_ptr>::type                     node_base_ptr_allocator;
    typedef ::boost::container::vector
       <node_base_ptr, node_base_ptr_allocator>        index_type;
-   typedef typename index_type::iterator              index_iterator;
-   typedef typename index_type::const_iterator        const_index_iterator;
    typedef typename index_type::size_type             size_type;
 
    BOOST_STATIC_CONSTEXPR size_type ExtraPointers = 3;
@@ -246,30 +274,31 @@ struct index_traits
    //    Node cache first is  *(this->index.end() - 2);
    //    Node cache last is   this->index.back();
 
-   inline static node_base_ptr_ptr ptr_to_node_base_ptr(node_base_ptr &n)
-   {  return node_base_ptr_ptr_traits::pointer_to(n);   }
+   //Precondition for the next three functions: index is not empty
+   inline static index_position get_end_node_position(index_type &index)
+   {  return index.data() + (index.size() - ExtraPointers); }
 
-   static void fix_up_pointers(index_iterator first, index_iterator last)
+   inline static index_position get_fix_up_end(index_type &index)
+   {  return index.data() + (index.size() - (ExtraPointers - 1u)); }
+
+   inline static node_base_ptr &get_pool_first(index_type &index)
+   {  return *index_traits::get_fix_up_end(index); }
+
+   inline static void fix_up_pointers_from(index_type & index, index_position first)
+   {  base_t::fix_up_pointers(first, index_traits::get_fix_up_end(index));   }
+
+   //Erases [first, last) and returns the position of the element that was in last
+   inline static index_position erase(index_type &index, index_position first, index_position last)
    {
-      while(first != last){
-         typedef typename index_type::reference node_base_ptr_ref;
-         node_base_ptr_ref nbp = *first;
-         nbp->up = index_traits::ptr_to_node_base_ptr(nbp);
-         ++first;
-      }
+      const index_position beg = index.data();
+      index.erase(index.nth(size_type(first - beg)), index.nth(size_type(last - beg)));
+      return first;
    }
-
-   inline static index_iterator get_fix_up_end(index_type &index)
-   {  return index.end() - (ExtraPointers - 1); }
-
-   inline static void fix_up_pointers_from(index_type & index, index_iterator first)
-   {  index_traits::fix_up_pointers(first, index_traits::get_fix_up_end(index));   }
 
    static void readjust_end_node(index_type &index, node_base_type &end_node)
    {
       if(!index.empty()){
-         index_iterator end_node_it(index_traits::get_fix_up_end(index));
-         node_base_ptr &end_node_idx_ref = *(--end_node_it);
+         node_base_ptr &end_node_idx_ref = *index_traits::get_end_node_position(index);
          end_node_idx_ref = node_base_ptr_traits::pointer_to(end_node);
          end_node.up      = node_base_ptr_ptr_traits::pointer_to(end_node_idx_ref);
       }
@@ -285,18 +314,18 @@ struct index_traits
          index.resize(ExtraPointers);
          node_base_ptr &end_node_ref = *index.data();
          end_node_ref = node_base_ptr_traits::pointer_to(end_node);
-         end_node.up = index_traits::ptr_to_node_base_ptr(end_node_ref);
+         end_node.up = base_t::ptr_to_node_base_ptr(end_node_ref);
       }
    }
 
    #ifdef STABLE_VECTOR_ENABLE_INVARIANT_CHECKING
    static bool invariants(index_type &index)
    {
-      for( index_iterator it = index.begin()
+      for( index_position it = index.data()
          , it_end = index_traits::get_fix_up_end(index)
          ; it != it_end
          ; ++it){
-         if((*it)->up != index_traits::ptr_to_node_base_ptr(*it)){
+         if((*it)->up != base_t::ptr_to_node_base_ptr(*it)){
             return false;
          }
       }
@@ -382,23 +411,28 @@ class stable_vector_iterator
    //Increment / Decrement
    inline stable_vector_iterator& operator++() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      node_base_ptr_ptr p(this->m_pn->up);
-      this->m_pn = *(++p);
+      const node_base_ptr *const p = boost::movelib::to_raw_pointer(this->m_pn->up);
+      //Iteration loads node->up and then the next node, so it is a dependent chain
+      //that has only one cache miss in flight. Prefetch the node three positions
+      //ahead to overlap the misses. p[3] is always in the index: after the last
+      //element there are three extra pointers (end node, pool first and pool last).
+      //They can be null or point to pool nodes, but a prefetch never faults.
+      BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(p[3]));
+      this->m_pn = p[1];
       return *this;
    }
 
    inline stable_vector_iterator operator++(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  stable_vector_iterator tmp(*this);  ++*this; return stable_vector_iterator(tmp); }
+   {  stable_vector_iterator tmp(*this);  ++*this; return tmp;  }
 
    inline stable_vector_iterator& operator--() BOOST_NOEXCEPT_OR_NOTHROW
    {
-      node_base_ptr_ptr p(this->m_pn->up);
-      this->m_pn = *(--p);
+      this->m_pn = this->m_pn->up[-1];
       return *this;
    }
 
    inline stable_vector_iterator operator--(int) BOOST_NOEXCEPT_OR_NOTHROW
-   {  stable_vector_iterator tmp(*this);  --*this; return stable_vector_iterator(tmp);  }
+   {  stable_vector_iterator tmp(*this);  --*this; return tmp;  }
 
    BOOST_CONTAINER_NODISCARD inline
       reference operator[](difference_type off) const BOOST_NOEXCEPT_OR_NOTHROW
@@ -471,15 +505,17 @@ class stable_vector_iterator
 
    #if defined(STABLE_VECTOR_ENABLE_INVARIANT_CHECKING)
 
-      #define BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT \
-               invariant_checker BOOST_JOIN(check_invariant_,__LINE__)(*this); \
+      #define BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(c) \
+               invariant_checker BOOST_JOIN(check_invariant_,__LINE__)(c); \
                BOOST_JOIN(check_invariant_,__LINE__).touch();
 
    #else //STABLE_VECTOR_ENABLE_INVARIANT_CHECKING
 
-      #define BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT
+      #define BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(c)
 
    #endif   //#if defined(STABLE_VECTOR_ENABLE_INVARIANT_CHECKING)
+
+   #define BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(*this)
 
 #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
@@ -501,7 +537,9 @@ class stable_vector_iterator
 //! the container is stable, i.e. references and iterators to an element of a stable_vector
 //! remain valid as long as the element is not erased, and an iterator that has been
 //! assigned the return value of end() always remain valid until the destruction of
-//! the associated  stable_vector.
+//! the associated stable_vector. swap(), and a move that transfers the nodes, keep the
+//! iterators, references and pointers to the elements valid: they refer to the same elements
+//! in the other stable_vector. The past-the-end iterator stays with its stable_vector.
 //!
 //! Operation complexity: The big-O complexities of stable_vector operations match
 //! exactly those of std::vector. In general, insertion/deletion is constant time at
@@ -548,9 +586,7 @@ class stable_vector
    typedef typename index_traits_type::
       node_base_ptr_ptr_traits                        node_base_ptr_ptr_traits;
    typedef typename index_traits_type::index_type     index_type;
-   typedef typename index_traits_type::index_iterator index_iterator;
-   typedef typename index_traits_type::
-      const_index_iterator                            const_index_iterator;
+   typedef typename index_traits_type::index_position index_position;
    typedef stable_vector_detail::node
       <typename ptr_traits::pointer>                  node_type;
    typedef typename ptr_traits::template
@@ -625,6 +661,11 @@ class stable_vector
 
    BOOST_COPYABLE_AND_MOVABLE(stable_vector)
    BOOST_STATIC_CONSTEXPR size_type ExtraPointers = index_traits_type::ExtraPointers;
+   //Loops that touch every node of an index range prefetch the node this many slots ahead
+   BOOST_STATIC_CONSTEXPR size_type PrefetchDistance = 8u;
+
+   typedef value_less<value_type>   value_less_t;
+   typedef value_equal<value_type>  value_equal_t;
 
    class insert_rollback;
    friend class insert_rollback;
@@ -638,6 +679,21 @@ class stable_vector
 
    class push_back_rollback;
    friend class push_back_rollback;
+
+   typedef value_init_construct_iterator<value_type>     value_init_iterator;
+   typedef default_init_construct_iterator<value_type>   default_init_iterator;
+   typedef constant_iterator<value_type>                 cvalue_iterator;
+
+   //Constructor body: inserts [first, last) in the empty container. If it throws,
+   //the elements and the node pool are freed before the exception leaves the constructor.
+   template<class InpIt>
+   void priv_construct_at_end(InpIt first, InpIt last)
+   {
+      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
+      this->insert(this->cend(), first, last);
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      cod.release();
+   }
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -652,7 +708,7 @@ class stable_vector
    //! <b>Throws</b>: If allocator_type's default constructor throws.
    //!
    //! <b>Complexity</b>: Constant.
-   inline stable_vector() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<ValueAllocator>::value)
+   inline stable_vector() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<allocator_type>::value)
       : internal_data(), index()
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
@@ -679,10 +735,7 @@ class stable_vector
    explicit stable_vector(size_type n)
       : internal_data(), index()
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(value_init_iterator(n), value_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector
@@ -697,10 +750,7 @@ class stable_vector
    stable_vector(size_type n, default_init_t)
       : internal_data(), index()
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n, default_init);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(default_init_iterator(n), default_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -713,10 +763,7 @@ class stable_vector
    explicit stable_vector(size_type n, const allocator_type &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(value_init_iterator(n), value_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -731,10 +778,7 @@ class stable_vector
    stable_vector(size_type n, default_init_t, const allocator_type &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->resize(n, default_init);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(default_init_iterator(n), default_init_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -747,10 +791,7 @@ class stable_vector
    stable_vector(size_type n, const T& t, const allocator_type& al = allocator_type())
       : internal_data(al), index(al)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), n, t);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(cvalue_iterator(t, n), cvalue_iterator());
    }
 
    //! <b>Effects</b>: Constructs a stable_vector that will use a copy of allocator a
@@ -768,10 +809,7 @@ class stable_vector
       )
       : internal_data(al), index(al)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), first, last);
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(first, last);
    }
 
    //! <b>Effects</b>: Copy constructs a stable_vector.
@@ -785,10 +823,7 @@ class stable_vector
       , index(allocator_traits<allocator_type>::
          select_on_container_copy_construction(x.index.get_stored_allocator()))
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), x.begin(), x.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(x.begin(), x.end());
    }
 
 #if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
@@ -802,10 +837,7 @@ class stable_vector
    stable_vector(std::initializer_list<value_type> il, const allocator_type& l = allocator_type())
       : internal_data(l), index(l)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      insert(cend(), il.begin(), il.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(il.begin(), il.end());
    }
 #endif
 
@@ -828,10 +860,7 @@ class stable_vector
    stable_vector(const stable_vector& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
       : internal_data(a), index(a)
    {
-      stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-      this->insert(this->cend(), x.begin(), x.end());
-      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      cod.release();
+      this->priv_construct_at_end(x.begin(), x.end());
    }
 
    //! <b>Effects</b>: Move constructor using the specified allocator.
@@ -850,10 +879,7 @@ class stable_vector
          this->priv_swap_members(x);
       }
       else{
-         stable_vector_detail::clear_on_destroy<stable_vector> cod(*this);
-         this->insert(this->cend(), boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
-         BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-         cod.release();
+         this->priv_construct_at_end(boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
       }
    }
 
@@ -865,7 +891,7 @@ class stable_vector
    //! <b>Complexity</b>: Linear to the number of elements.
    ~stable_vector()
    {
-      this->clear();
+      this->priv_destroy_all_nodes(alloc_version());
       this->priv_clear_pool();
    }
 
@@ -881,7 +907,7 @@ class stable_vector
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if (BOOST_LIKELY(this != &x)) {
-         node_allocator_type &this_alloc     = this->priv_node_alloc();
+         const node_allocator_type &this_alloc     = this->priv_node_alloc();
          const node_allocator_type &x_alloc  = x.priv_node_alloc();
          dtl::bool_<allocator_traits_type::
             propagate_on_container_copy_assignment::value> flag;
@@ -896,17 +922,20 @@ class stable_vector
       return *this;
    }
 
-   //! <b>Effects</b>: Move assignment. All x's values are transferred to *this.
+   //! <b>Effects</b>: Move assignment. If allocator_traits_type::propagate_on_container_move_assignment
+   //!   is true or this->get_allocator() == x.get_allocator(), the elements of x are transferred
+   //!   to *this: iterators, references and pointers to them remain valid and refer to elements
+   //!   of *this. Otherwise, each element of x is moved to an element of *this.
    //!
-   //! <b>Postcondition</b>: x.empty(). *this contains a the elements x had
-   //!   before the function.
+   //! <b>Postcondition</b>: *this contains the elements x had before the function. If the
+   //!   elements were transferred, x.empty(). Otherwise, x is in a valid but unspecified state.
    //!
    //! <b>Throws</b>: If allocator_traits_type::propagate_on_container_move_assignment
    //!   is false and (allocation throws or T's move constructor throws)
    //!
    //! <b>Complexity</b>: Constant if allocator_traits_type::
    //!   propagate_on_container_move_assignment is true or
-   //!   this->get>allocator() == x.get_allocator(). Linear otherwise.
+   //!   this->get_allocator() == x.get_allocator(). Linear otherwise.
    stable_vector& operator=(BOOST_RV_REF(stable_vector) x)
       BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_move_assignment::value
                                   || allocator_traits_type::is_always_equal::value)
@@ -942,7 +971,6 @@ class stable_vector
    //! <b>Complexity</b>: Linear to n.
    inline void assign(size_type n, const T& t)
    {
-      typedef constant_iterator<value_type> cvalue_iterator;
       this->assign(cvalue_iterator(t, n), cvalue_iterator());
    }
 
@@ -962,7 +990,7 @@ class stable_vector
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       iterator first1   = this->begin();
-      iterator last1    = this->end();
+      const iterator last1    = this->end();
       for ( ; first1 != last1 && first != last; ++first1, ++first)
          *first1 = *first;
       if (first == last){
@@ -992,7 +1020,7 @@ class stable_vector
    //!
    //! <b>Complexity</b>: Constant.
    BOOST_CONTAINER_NODISCARD inline
-      allocator_type get_allocator() const
+      allocator_type get_allocator() const BOOST_NOEXCEPT_OR_NOTHROW
    {  return this->priv_node_alloc();  }
 
    //! <b>Effects</b>: Returns a reference to the internal allocator.
@@ -1181,7 +1209,6 @@ class stable_vector
    //! <b>Complexity</b>: Linear to the difference between size() and new_size.
    void resize(size_type n)
    {
-      typedef value_init_construct_iterator<value_type> value_init_iterator;
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(n > this->size())
          this->insert( this->cend()
@@ -1200,7 +1227,6 @@ class stable_vector
    //! <b>Note</b>: Non-standard extension
    void resize(size_type n, default_init_t)
    {
-      typedef default_init_construct_iterator<value_type> default_init_iterator;
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(n > this->size())
          this->insert(this->cend(), default_init_iterator(n - this->size()), default_init_iterator());
@@ -1248,6 +1274,8 @@ class stable_vector
    //!   n; otherwise, capacity() is unchanged. In either case, size() is unchanged.
    //!
    //! <b>Throws</b>: If memory allocation allocation throws.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void reserve(size_type n)
    {
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
@@ -1255,16 +1283,16 @@ class stable_vector
          throw_length_error("stable_vector::reserve max_size() exceeded");
       }
 
-      size_type sz         = this->size();
-      size_type old_capacity = this->capacity();
+      const size_type sz         = this->size();
+      const size_type old_capacity = this->capacity();
       if(n > old_capacity){
          index_traits_type::initialize_end_node(this->index, this->internal_data.end_node, n);
-         const void * old_ptr = &index[0];
+         const void * const old_ptr = &index[0];
          this->index.reserve(n + ExtraPointers);
-         bool realloced = &index[0] != old_ptr;
+         const bool realloced = &index[0] != old_ptr;
          //Fix the pointers for the newly allocated buffer
          if(realloced){
-            index_traits_type::fix_up_pointers_from(this->index, this->index.begin());
+            index_traits_type::fix_up_pointers_from(this->index, this->index.data());
          }
          //Now fill pool if data is not enough
          if((n - sz) > this->internal_data.pool_size){
@@ -1279,6 +1307,8 @@ class stable_vector
    //! <b>Throws</b>: If memory allocation throws.
    //!
    //! <b>Complexity</b>: Linear to size().
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void shrink_to_fit()
    {
       if(this->capacity()){
@@ -1292,12 +1322,12 @@ class stable_vector
          }
          //Otherwise, try to shrink-to-fit the index and readjust pointers if necessary
          else{
-            const void* old_ptr = &index[0];
+            const void* const old_ptr = &index[0];
             this->index.shrink_to_fit();
-            bool realloced = &index[0] != old_ptr;
+            const bool realloced = &index[0] != old_ptr;
             //Fix the pointers for the newly allocated buffer
             if(realloced){
-               index_traits_type::fix_up_pointers_from(this->index, this->index.begin());
+               index_traits_type::fix_up_pointers_from(this->index, this->index.data());
             }
          }
       }
@@ -1514,6 +1544,8 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    template<class ...Args>
    reference emplace_back(Args &&...args)
    {
@@ -1533,11 +1565,13 @@ class stable_vector
    //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    template<class ...Args>
    iterator emplace(const_iterator p, Args && ...args)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(p));
-      difference_type pos_n = p - cbegin();
+      const difference_type pos_n = p - cbegin();
       typedef emplace_functor<Args...>         EmplaceFunctor;
       typedef emplace_iterator<value_type, EmplaceFunctor> EmplaceIterator;
       EmplaceFunctor &&ef = EmplaceFunctor(boost::forward<Args>(args)...);
@@ -1584,6 +1618,8 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void push_back(const T &x);
 
    //! <b>Effects</b>: Constructs a new element in the end of the stable_vector
@@ -1593,6 +1629,8 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Amortized constant time.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    void push_back(T &&x);
    #else
    BOOST_MOVE_CONVERSION_AWARE_CATCH(push_back, T, void, priv_push_back)
@@ -1610,6 +1648,8 @@ class stable_vector
    //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    iterator insert(const_iterator p, const T &x);
 
    //! <b>Requires</b>: p must be a valid iterator of *this.
@@ -1623,6 +1663,8 @@ class stable_vector
    //!
    //! <b>Complexity</b>: If p is end(), amortized constant time
    //!   Linear time otherwise.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    iterator insert(const_iterator p, T &&x);
    #else
    BOOST_MOVE_CONVERSION_AWARE_CATCH_1ARG(insert, T, iterator, priv_insert, const_iterator, const_iterator)
@@ -1638,11 +1680,12 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Linear to n.
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    iterator insert(const_iterator p, size_type n, const T& t)
    {
       BOOST_ASSERT(this->priv_in_range_or_end(p));
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
-      typedef constant_iterator<value_type> cvalue_iterator;
       return this->insert(p, cvalue_iterator(t, n), cvalue_iterator());
    }
 
@@ -1658,6 +1701,8 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Linear to distance [il.begin(), il.end()).
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    inline iterator insert(const_iterator p, std::initializer_list<value_type> il)
    {
       //Position checks done by insert()
@@ -1677,6 +1722,8 @@ class stable_vector
    //!   If an exception is thrown, there are no effects.
    //!
    //! <b>Complexity</b>: Linear to distance [first, last).
+   //!
+   //! <b>Note</b>: No iterator, reference or pointer is invalidated.
    template <class InputIterator>
    iterator insert(const_iterator p, InputIterator first, InputIterator last
          #if !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
@@ -1685,7 +1732,7 @@ class stable_vector
          ,  typename dtl::disable_if_or
                < void
                , dtl::is_convertible<InputIterator, size_type>
-               , dtl::is_not_input_iterator<InputIterator>
+               , dtl::is_forward_or_better_iterator<InputIterator>
                >::type* = 0
          #endif
          )
@@ -1708,8 +1755,8 @@ class stable_vector
       }
       BOOST_CONTAINER_CATCH_END
       if (this->size() != old_size) {
-         const index_iterator ib(this->index.begin());
-         const index_iterator ie(ib + difference_type(this->size()));
+         const index_position ib(this->index.data());
+         const index_position ie(ib + difference_type(this->size()));
          boost::movelib::rotate_gcd(ib + pos_n, ib + difference_type(old_size), ie);
          index_traits_type::fix_up_pointers(ib + pos_n, ie);
       }
@@ -1721,7 +1768,7 @@ class stable_vector
    typename dtl::disable_if_or
       < iterator
       , dtl::is_convertible<FwdIt, size_type>
-      , dtl::is_input_iterator<FwdIt>
+      , dtl::not_<dtl::is_forward_or_better_iterator<FwdIt> >
       >::type
       insert(const_iterator p, FwdIt first, FwdIt last)
    {
@@ -1734,8 +1781,8 @@ class stable_vector
          //If a new buffer was needed fixes up pointers up to idx so
          //past-new nodes are not aligned until the end of this function
          //or in a rollback in case of exception
-         index_iterator it_past_newly_constructed(this->priv_insert_forward_non_templated(idx, num_new));
-         const index_iterator it_past_new(it_past_newly_constructed + difference_type(num_new));
+         index_position it_past_newly_constructed(this->priv_insert_forward_non_templated(idx, num_new));
+         const index_position it_past_new(it_past_newly_constructed + difference_type(num_new));
          BOOST_CONTAINER_TRY{
             //Prepare rollback: removes the slots of the elements that are not constructed
             insert_rollback rollback(*this, it_past_newly_constructed, it_past_new);
@@ -1789,9 +1836,9 @@ class stable_vector
       BOOST_ASSERT(this->priv_in_range(p));
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       const difference_type d = p - this->cbegin();
-      index_iterator it = this->index.begin() + d;
+      const index_position it = this->index.data() + d;
       this->priv_delete_node(p.node_pointer());
-      it = this->index.erase(it);
+      this->index.erase(this->index.nth(size_type(d)));
       index_traits_type::fix_up_pointers_from(this->index, it);
       return iterator(node_ptr_traits::static_cast_from(*it));
    }
@@ -1810,26 +1857,124 @@ class stable_vector
       const const_iterator cbeg(this->cbegin());
       const size_type d1 = static_cast<size_type>(first - cbeg),
                       d2 = static_cast<size_type>(last  - cbeg);
-      size_type d_dif = d2 - d1;
+      const size_type d_dif = d2 - d1;
       if(d_dif){
          multiallocation_chain holder;
-         const index_iterator it1(this->index.begin() + difference_type(d1));
-         const index_iterator it2(it1 + difference_type(d_dif));
-         index_iterator it(it1);
-         while(d_dif){
-            --d_dif;
-            node_base_ptr &nb = *it;
-            ++it;
-            node_type &n = *node_ptr_traits::static_cast_from(nb);
-            this->priv_destroy_node(n);
-            holder.push_back(node_ptr_traits::pointer_to(n));
+         const index_position it1(this->index.data() + difference_type(d1));
+         const index_position it2(it1 + difference_type(d_dif));
+         index_position it(it1);
+         //The nodes can be scattered in memory. Prefetch the node some slots ahead to
+         //overlap the cache misses.
+         const index_position ie(this->index.data() + this->index.size());
+         const difference_type pd = difference_type(PrefetchDistance);
+         //pe = min(it2, index.end() - PrefetchDistance), but not before it1
+         const index_position pe((ie - it2) >= pd ? it2 : (ie - it1) > pd ? ie - pd : it1);
+         for(; it != pe; ++it){
+            BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(it[pd]));
+            this->priv_destroy_node_to_chain(*it, holder);
+         }
+         for(; it != it2; ++it){
+            this->priv_destroy_node_to_chain(*it, holder);
          }
          this->priv_put_in_pool(holder);
-         const index_iterator e = this->index.erase(it1, it2);
+         const index_position e = index_traits_type::erase(this->index, it1, it2);
          index_traits_type::fix_up_pointers_from(this->index, e);
       }
       return iterator(last.node_pointer());
    }
+
+   //! <b>Requires</b>: p must be a valid iterator of *this. x must not be *this.
+   //!   The allocator of x must compare equal to the allocator of *this.
+   //!
+   //! <b>Effects</b>: Transfers all the elements of x to *this, before p. No element
+   //!   is copied, moved or destroyed. x is empty after the call.
+   //!
+   //! <b>Throws</b>: if size() + x.size() > max_size(), or
+   //!   if the index of *this must grow and the allocation fails. In both cases
+   //!   neither *this nor x is changed.
+   //!
+   //! <b>Complexity</b>: Linear to x.size() plus the number of elements of *this
+   //!   from p to the end.
+   //!
+   //! <b>Note</b>: Iterators, pointers and references to the elements of x remain valid
+   //!   and refer to the same elements, which are now elements of *this.
+   //!   Iterators of *this from p to the end are invalidated.
+   void splice(const_iterator p, stable_vector &x)
+   {
+      BOOST_ASSERT(this != &x);
+      this->splice(p, x, x.cbegin(), x.cend());
+   }
+
+   //! <b>Effects</b>: Same as splice(p, x), with x an rvalue.
+   inline void splice(const_iterator p, BOOST_RV_REF(stable_vector) x)
+   {  this->splice(p, static_cast<stable_vector&>(x));  }
+
+   //! <b>Requires</b>: p must be a valid iterator of *this. i must be a valid
+   //!   dereferenceable iterator of x. The allocator of x must compare equal to
+   //!   the allocator of *this. x can be *this.
+   //!
+   //! <b>Effects</b>: Transfers the element pointed by i from x to *this, before p.
+   //!   No element is copied, moved or destroyed. If p == i or p == i + 1, there are
+   //!   no effects.
+   //!
+   //! <b>Throws</b>: If x is *this, nothing. Otherwise, if
+   //!   size() == max_size(), or if the index of *this must grow
+   //!   and the allocation fails. In both cases neither *this nor x is changed.
+   //!
+   //! <b>Complexity</b>: If x is *this, linear to the distance between p and i.
+   //!   Otherwise, linear to the number of elements of *this from p to the end plus
+   //!   the number of elements of x after i.
+   //!
+   //! <b>Note</b>: Iterators, pointers and references to the element remain valid and
+   //!   refer to the same element.
+   void splice(const_iterator p, stable_vector &x, const_iterator i)
+   {
+      BOOST_ASSERT(x.priv_in_range(i));
+      const_iterator n(i);
+      this->splice(p, x, i, ++n);
+   }
+
+   //! <b>Effects</b>: Same as splice(p, x, i), with x an rvalue.
+   inline void splice(const_iterator p, BOOST_RV_REF(stable_vector) x, const_iterator i)
+   {  this->splice(p, static_cast<stable_vector&>(x), i);  }
+
+   //! <b>Requires</b>: p must be a valid iterator of *this. [first, last) must be a
+   //!   valid range of x. The allocator of x must compare equal to the allocator of
+   //!   *this. x can be *this, but then p must not be in the range (first, last).
+   //!
+   //! <b>Effects</b>: Transfers the elements in [first, last) from x to *this, before p.
+   //!   No element is copied, moved or destroyed.
+   //!
+   //! <b>Throws</b>: If x is *this, nothing. Otherwise, if
+   //!   size() + distance(first, last) > max_size(), or if the index of
+   //!   *this must grow and the allocation fails. In both cases neither *this nor x
+   //!   is changed.
+   //!
+   //! <b>Complexity</b>: If x is *this, linear to the distance between the first and the
+   //!   last of p, first and last. Otherwise, linear to distance(first, last) plus the
+   //!   number of elements of *this from p to the end plus the number of elements of x
+   //!   from last to the end.
+   //!
+   //! <b>Note</b>: Iterators, pointers and references to the transferred elements remain
+   //!   valid and refer to the same elements.
+   void splice(const_iterator p, stable_vector &x, const_iterator first, const_iterator last)
+   {
+      BOOST_ASSERT(this->priv_in_range_or_end(p));
+      BOOST_ASSERT(first == last ||
+         (first < last && x.priv_in_range(first) && x.priv_in_range_or_end(last)));
+      BOOST_ASSERT(this->priv_node_alloc() == x.priv_node_alloc());
+      if(this == &x){
+         BOOST_ASSERT(p <= first || last <= p);
+         this->priv_splice_self(p, first, last);
+      }
+      else{
+         this->priv_splice_other(p, x, first, last);
+      }
+   }
+
+   //! <b>Effects</b>: Same as splice(p, x, first, last), with x an rvalue.
+   inline void splice(const_iterator p, BOOST_RV_REF(stable_vector) x, const_iterator first, const_iterator last)
+   {  this->splice(p, static_cast<stable_vector&>(x), first, last);  }
 
    //! <b>Effects</b>: Removes all the elements that compare equal to value.
    //!
@@ -1861,34 +2006,173 @@ class stable_vector
       BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
       if(this->empty())
          return 0u;
-      const index_iterator ie = this->index.end() - difference_type(ExtraPointers);
-      index_iterator in = this->index.begin();
-      //The elements before the first removed one stay in their position
-      while(in != ie && !pred(node_ptr_traits::static_cast_from(*in)->get_data()))
-         ++in;
-      if(in == ie)
-         return 0u;
+      return this->priv_erase_if(this->index.data(), index_value_remove_if<Pred>(pred));
+   }
 
-      //Only the index pointers of the kept elements are moved
-      const size_type old_size = this->size();
-      {
-         const index_iterator first_erased(in);
-         index_iterator out(in);
-         multiallocation_chain erased;
-         erase_if_guard guard(*this, first_erased, out, in, erased);
-         do{
-            node_type &n = *node_ptr_traits::static_cast_from(*in);
-            this->priv_destroy_node(n);
-            erased.push_back(node_ptr_traits::pointer_to(n));
-            ++in;
-            while(in != ie && !pred(node_ptr_traits::static_cast_from(*in)->get_data())){
-               *out = *in;
-               ++out;
-               ++in;
-            }
-         } while(in != ie);
+   //! <b>Effects</b>: Removes all but the first element from every group of
+   //!   consecutive elements that compare equal.
+   //!
+   //! <b>Returns</b>: The number of removed elements.
+   //!
+   //! <b>Throws</b>: If comparison throws. The elements that are not compared yet are kept.
+   //!
+   //! <b>Complexity</b>: Linear time. It performs exactly size() - 1 comparisons for
+   //!   equality if the container is not empty.
+   //!
+   //! <b>Note</b>: The elements that are not removed are not moved: their relative order
+   //!   is unchanged and references and iterators to them remain valid.
+   size_type unique()
+   {  return this->unique(value_equal_t());  }
+
+   //! <b>Effects</b>: Removes all but the first element from every group of
+   //!   consecutive elements for which binary_pred(k, e) is true, where k is the
+   //!   last element that is kept and e is the element that is tested.
+   //!
+   //! <b>Returns</b>: The number of removed elements.
+   //!
+   //! <b>Throws</b>: If binary_pred throws. The elements that are not tested yet are kept.
+   //!
+   //! <b>Complexity</b>: Linear time. It performs exactly size() - 1 calls to binary_pred
+   //!   if the container is not empty.
+   //!
+   //! <b>Note</b>: The elements that are not removed are not moved: their relative order
+   //!   is unchanged and references and iterators to them remain valid.
+   template <class BinaryPredicate>
+   size_type unique(BinaryPredicate binary_pred)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      if(this->size() < 2u)
+         return 0u;
+      return this->priv_erase_if( this->index.data() + 1
+                                , index_value_unique<BinaryPredicate>(binary_pred));
+   }
+
+   //! <b>Requires</b>: *this and x must be sorted according to operator<.
+   //!   The allocator of x must compare equal to the allocator of *this.
+   //!
+   //! <b>Effects</b>: Same as merge(x, less), where less compares the elements with operator<.
+   void merge(stable_vector &x)
+   {  this->merge(x, value_less_t());  }
+
+   //! <b>Effects</b>: Same as merge(x), with x an rvalue.
+   inline void merge(BOOST_RV_REF(stable_vector) x)
+   {  this->merge(static_cast<stable_vector&>(x));  }
+
+   //! <b>Requires</b>: comp must induce a strict weak ordering, and *this and x must be
+   //!   sorted according to that ordering. The allocator of x must compare equal to the
+   //!   allocator of *this.
+   //!
+   //! <b>Effects</b>: If x is *this, there are no effects. Otherwise, transfers all the
+   //!   elements of x to *this, in order. No element is copied, moved or destroyed and
+   //!   x is empty after the call. The merge is stable: if an element of *this is equivalent
+   //!   to an element of x, the element of *this comes first.
+   //!
+   //! <b>Throws</b>: length_error if size() + x.size() > max_size(), or bad_alloc
+   //!   if the index of *this must grow and the allocation fails. In both cases neither
+   //!   *this nor x is changed. If comp throws, the elements that are not merged yet stay
+   //!   in x, the other ones are in *this, and both containers stay sorted.
+   //!
+   //! <b>Complexity</b>: Linear: at most size() + x.size() - 1 calls to comp.
+   //!
+   //! <b>Note</b>: Iterators, pointers and references to the elements of both containers
+   //!   remain valid and refer to the same elements, which are now elements of *this.
+   template <class Compare>
+   void merge(stable_vector &x, Compare comp)
+   {
+      BOOST_ASSERT(this->priv_node_alloc() == x.priv_node_alloc());
+      if(this == &x || x.empty()){
+         return;
       }
-      return size_type(old_size - this->size());
+      else if(this->empty()){
+         this->priv_splice_other(this->cend(), x, x.cbegin(), x.cend());
+      }
+      else{
+         this->priv_merge(x, comp);
+      }
+   }
+
+   //! <b>Effects</b>: Same as merge(x, comp), with x an rvalue.
+   template <class Compare>
+   inline void merge(BOOST_RV_REF(stable_vector) x, Compare comp)
+   {  this->merge(static_cast<stable_vector&>(x), comp);  }
+
+   //! <b>Effects</b>: Sorts the elements according to operator<. The sort is stable:
+   //!   the relative order of equivalent elements is kept.
+   //!
+   //! <b>Throws</b>: If comparison throws. Then the container holds the same elements
+   //!   in an unspecified order.
+   //!
+   //! <b>Complexity</b>: O(N log N) comparisons and O(N log^2 N) moves of internal
+   //!   pointers, where N is size(). No memory is allocated.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   void sort()
+   {  this->sort(value_less_t());  }
+
+   //! <b>Requires</b>: comp must induce a strict weak ordering.
+   //!
+   //! <b>Effects</b>: Sorts the elements according to comp. The sort is stable:
+   //!   the relative order of equivalent elements is kept.
+   //!
+   //! <b>Throws</b>: If comp throws. Then the container holds the same elements
+   //!   in an unspecified order.
+   //!
+   //! <b>Complexity</b>: O(N log N) calls to comp and O(N log^2 N) moves of internal
+   //!   pointers, where N is size(). No memory is allocated.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   template <class Compare>
+   void sort(Compare comp)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      const size_type n = this->size();
+      if(n < 2u)
+         return;
+      const index_position ib = this->index.data();
+      //The node pointers are fixed when the sort ends, also if comp throws
+      const fix_up_guard guard(ib, ib + difference_type(n));
+      const index_value_compare<Compare> c(comp);
+      //Bottom-up merge sort. The merges only compare before they move pointers,
+      //so the index is a permutation of the elements when comp throws.
+      for(size_type w = 1u; w < n; w = size_type(w*2u)){
+         for(size_type lo = 0u; lo < n && size_type(n - lo) > w; lo = size_type(lo + 2u*w)){
+            const size_type mid = size_type(lo + w);
+            const size_type hi  = size_type(n - mid) > w ? size_type(mid + w) : n;
+            //Ranges that are already in order are not merged
+            if(c(ib[difference_type(mid)], ib[difference_type(mid - 1u)])){
+               boost::movelib::merge_bufferless_ONlogN
+                  (ib + difference_type(lo), ib + difference_type(mid), ib + difference_type(hi), c);
+            }
+         }
+      }
+   }
+
+   //! <b>Effects</b>: Reverses the order of the elements.
+   //!
+   //! <b>Throws</b>: Nothing.
+   //!
+   //! <b>Complexity</b>: Linear.
+   //!
+   //! <b>Note</b>: No element is copied, moved or destroyed. Iterators, pointers and
+   //!   references remain valid and refer to the same elements.
+   void reverse() BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      const size_type n = this->size();
+      if(n < 2u)
+         return;
+      const index_position ib = this->index.data();
+      const index_position il = ib + difference_type(n);
+      index_position f = ib, l = il;
+      //A loop with a known trip count is easier to unroll and vectorize
+      for(size_type i = 0, m = n/2u; i != m; ++i){
+         --l;
+         boost::adl_move_swap(*f, *l);
+         ++f;
+      }
+      index_traits_type::fix_up_pointers(ib, il);
    }
 
    //! <b>Effects</b>: Swaps the contents of *this and x.
@@ -1896,9 +2180,7 @@ class stable_vector
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(stable_vector & x)
-      BOOST_NOEXCEPT_IF( allocator_traits_type::propagate_on_container_swap::value
-                                || allocator_traits_type::is_always_equal::value)
+   void swap(stable_vector & x) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(allocator_traits_type::propagate_on_container_swap::value ||
                    allocator_traits_type::is_always_equal::value ||
@@ -1971,35 +2253,103 @@ class stable_vector
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
 
+   //Erases the elements for which tester(out, in) is true, starting from "in".
+   //"out" is the write position and out[-1] is the last kept element.
+   // Only the index pointers of the kept elements are moved.
+   template<class Tester>
+   size_type priv_erase_if(index_position in, Tester tester)
+   {
+      const index_position ie = index_traits_type::get_end_node_position(this->index);
+      //The elements before the first removed one stay in their position
+      while(in != ie && !tester(in, in))
+         ++in;
+      if(in == ie)
+         return 0u;
+
+      const size_type old_size = this->size();
+      {
+         index_position out(in);
+         multiallocation_chain erased;
+         const erase_if_guard guard(*this, out, in, erased);
+         do{
+            node_type &n = *node_ptr_traits::static_cast_from(*in);
+            this->priv_destroy_node(n);
+            erased.push_back(node_ptr_traits::pointer_to(n));
+            ++in;
+            while(in != ie && !tester(out, in)){
+               //Fix the up pointer now: the node is in cache after the call to the tester
+               node_base_ptr &o = *out;
+               o = *in;
+               o->up = index_traits_type::ptr_to_node_base_ptr(o);
+               ++out;
+               ++in;
+            }
+         } while(in != ie);
+      }
+      return size_type(old_size - this->size());
+   }
+
+   //Tester for priv_erase_if: pred(e), where e is the tested element
+   template<class Pred>
+   class index_value_remove_if
+   {
+      public:
+      BOOST_CONTAINER_FORCEINLINE explicit index_value_remove_if(Pred &pred)
+         : m_pred(pred)
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE bool operator()(index_position, index_position in) const
+      {  return m_pred(node_ptr_traits::static_cast_from(*in)->get_data());  }
+
+      private:
+      Pred &m_pred;
+   };
+
+   //Tester for priv_erase_if: pred(k, e), where k is the last kept element
+   //and e is the tested element
+   template<class BinaryPredicate>
+   class index_value_unique
+   {
+      public:
+      BOOST_CONTAINER_FORCEINLINE explicit index_value_unique(BinaryPredicate &pred)
+         : m_pred(pred)
+      {}
+
+      BOOST_CONTAINER_FORCEINLINE bool operator()(index_position out, index_position in) const
+      {
+         return m_pred( node_ptr_traits::static_cast_from(out[-1])->get_data()
+                      , node_ptr_traits::static_cast_from(*in)->get_data());
+      }
+
+      private:
+      BinaryPredicate &m_pred;
+   };
+
    //Moves the index pointers that are not tested yet after the kept ones, puts the
    //erased nodes in the pool and erases the tail of the index. It also runs if
    //the predicate throws: the elements that are not tested yet are kept.
+   //The kept elements before "out" already have a correct up pointer.
    class erase_if_guard
    {
       public:
-      erase_if_guard( stable_vector &sv, const index_iterator &first_erased
-                    , index_iterator &out, index_iterator &in, multiallocation_chain &erased)
-         : m_sv(sv), m_first_erased(first_erased), m_iwrite(out), m_iread(in), m_erased(erased)
+      erase_if_guard( stable_vector &sv, index_position &out, index_position &in
+                    , multiallocation_chain &erased)
+         : m_sv(sv), m_iwrite(out), m_iread(in), m_erased(erased)
       {}
 
-      ~erase_if_guard()
+      //Inlined, so that the positions can stay in registers in the loop of priv_erase_if
+      BOOST_CONTAINER_FORCEINLINE ~erase_if_guard()
       {
-         const index_iterator ie = m_sv.index.end() - difference_type(ExtraPointers);
-         while(m_iread != ie){
-            *m_iwrite = *m_iread;
-            ++m_iwrite;
-            ++m_iread;
-         }
          m_sv.priv_put_in_pool(m_erased);
-         m_sv.index.erase(m_iwrite, ie);
-         index_traits_type::fix_up_pointers_from(m_sv.index, m_first_erased);
+         //The gap holds only pointers to nodes that are in the pool now. Erase them
+         index_traits_type::erase(m_sv.index, m_iwrite, m_iread);
+         index_traits_type::fix_up_pointers_from(m_sv.index, m_iwrite);
       }
 
       private:
       stable_vector &m_sv;
-      const index_iterator &m_first_erased;
-      index_iterator &m_iwrite;
-      index_iterator &m_iread;
+      index_position &m_iwrite;
+      index_position &m_iread;
       multiallocation_chain &m_erased;
    };
 
@@ -2033,6 +2383,172 @@ class stable_vector
       }
    }
 
+   void priv_splice_self(const_iterator p, const_iterator first, const_iterator last) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      const const_iterator cbeg(this->cbegin());
+      const difference_type dp = p - cbeg;
+      const difference_type df = first - cbeg;
+      const difference_type dl = last - cbeg;
+      const index_position ib(this->index.data());
+      //Only the order of the index changes: no allocation is needed
+      if(dp < df){
+         boost::movelib::rotate_gcd(ib + dp, ib + df, ib + dl);
+         index_traits_type::fix_up_pointers(ib + dp, ib + dl);
+      }
+      else if(dl < dp){
+         boost::movelib::rotate_gcd(ib + df, ib + dl, ib + dp);
+         index_traits_type::fix_up_pointers(ib + df, ib + dp);
+      }
+   }
+
+   void priv_splice_other(const_iterator p, stable_vector &x, const_iterator first, const_iterator last)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(x);
+      const size_type num = static_cast<size_type>(last - first);
+      if(!num){
+         return;
+      }
+      if(num > size_type(this->max_size() - this->size())){
+         throw_length_error("stable_vector::splice max_size() exceeded");
+      }
+      const difference_type idx   = p - this->cbegin();
+      const difference_type x_idx = first - x.cbegin();
+      //The next two steps can throw. Then neither container is changed: initialize_end_node
+      //allocates only the index of an empty container, with room for the num new pointers,
+      //and the insertion has the strong guarantee
+      index_traits_type::initialize_end_node(this->index, this->internal_data.end_node, num);
+      const node_base_ptr *const old_buffer = this->index.data();
+      const index_position x_first(x.index.data() + x_idx);
+      const index_position x_last (x_first + difference_type(num));
+      this->index.insert(this->index.nth(size_type(idx)), x_first, x_last);
+      const index_position ib = this->index.data();
+      index_traits_type::fix_up_pointers_from(this->index, ib != old_buffer ? ib : ib + idx);
+      //The nodes now belong to *this: remove them from the index of x
+      const index_position e = index_traits_type::erase(x.index, x_first, x_last);
+      index_traits_type::fix_up_pointers_from(x.index, e);
+      this->priv_give_excess_pool_to(x);
+   }
+
+   //Moves the pool nodes of *this that do not fit in the spare capacity of the index
+   //to the pool of x. Called after elements are transferred from x: they fit there.
+   void priv_give_excess_pool_to(stable_vector &x) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      const size_type spare = size_type(this->index.capacity() - this->index.size());
+      if(this->internal_data.pool_size > spare){
+         multiallocation_chain holder;
+         for(size_type n = size_type(this->internal_data.pool_size - spare); n; --n){
+            holder.push_front(this->priv_get_from_pool());
+         }
+         x.priv_put_in_pool(holder);
+         BOOST_ASSERT(x.internal_data.pool_size <= size_type(x.index.capacity() - x.index.size()));
+      }
+   }
+
+   //Compares two index pointers by the values of their nodes
+   template<class Compare>
+   class index_value_compare
+   {
+      public:
+      explicit index_value_compare(Compare &comp)
+         : m_comp(comp)
+      {}
+
+      bool operator()(const node_base_ptr &a, const node_base_ptr &b) const
+      {
+         return m_comp( node_ptr_traits::static_cast_from(a)->get_data()
+                      , node_ptr_traits::static_cast_from(b)->get_data());
+      }
+
+      private:
+      Compare &m_comp;
+   };
+
+   //Fixes the node pointers of [first, last) when it is destroyed
+   class fix_up_guard
+   {
+      public:
+      fix_up_guard(index_position first, index_position last)
+         : m_first(first), m_last(last)
+      {}
+
+      ~fix_up_guard()
+      {  index_traits_type::fix_up_pointers(m_first, m_last);  }
+
+      private:
+      const index_position m_first;
+      const index_position m_last;
+   };
+
+   //The index of the destination holds, in order: [0, ni) the elements that are not merged yet,
+   //[ni, ni + nj) free slots and then the merged elements. The index of the source holds
+   //[0, nj) the elements that are not merged yet and then elements that are already in the
+   //destination. The guard removes the free slots and the moved elements, and fixes the
+   //node pointers. It also runs if the comparison throws.
+   class merge_guard
+   {
+      public:
+      merge_guard( stable_vector &dst, stable_vector &src, const size_type &ni, const size_type &nj
+                 , const bool reallocated)
+         : m_dst(dst), m_src(src), m_ni(ni), m_nj(nj), m_reallocated(reallocated)
+      {}
+
+      ~merge_guard()
+      {
+         const index_position dst_ni(m_dst.index.data() + difference_type(m_ni));
+         index_traits_type::erase(m_dst.index, dst_ni, dst_ni + difference_type(m_nj));
+         index_traits_type::fix_up_pointers_from(m_dst.index, m_reallocated ? m_dst.index.data() : dst_ni);
+         const index_position src_nj(m_src.index.data() + difference_type(m_nj));
+         index_traits_type::erase(m_src.index, src_nj, index_traits_type::get_end_node_position(m_src.index));
+         index_traits_type::fix_up_pointers_from(m_src.index, src_nj);
+         m_dst.priv_give_excess_pool_to(m_src);
+      }
+
+      private:
+      stable_vector &m_dst;
+      stable_vector &m_src;
+      const size_type &m_ni;
+      const size_type &m_nj;
+      const bool m_reallocated;
+   };
+
+   //Precondition: both containers are not empty, x is not *this
+   template<class Compare>
+   void priv_merge(stable_vector &x, Compare &comp)
+   {
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT;
+      BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF(x);
+      size_type ni = this->size();
+      size_type nj = x.size();
+      if(nj > size_type(this->max_size() - ni)){
+         throw_length_error("stable_vector::merge max_size() exceeded");
+      }
+      //Room for the elements of x. This can throw: then neither container is changed
+      const node_base_ptr *const old_buffer = this->index.data();
+      this->index.insert(this->index.end() - difference_type(ExtraPointers), nj, node_base_ptr());
+      const index_position ib(this->index.data());
+      const index_position xb(x.index.data());
+      const merge_guard guard(*this, x, ni, nj, this->index.data() != old_buffer);
+      const index_value_compare<Compare> c(comp);
+      //Merge from the back: a slot is written only after its element was read
+      while(ni && nj){
+         const index_position out(ib + difference_type(ni + nj - 1u));
+         if(c(xb[difference_type(nj - 1u)], ib[difference_type(ni - 1u)])){
+            *out = ib[difference_type(ni - 1u)];
+            --ni;
+         }
+         else{
+            *out = xb[difference_type(nj - 1u)];
+            --nj;
+         }
+      }
+      //The rest of x goes to the front
+      for(; nj; --nj){
+         ib[difference_type(nj - 1u)] = xb[difference_type(nj - 1u)];
+      }
+   }
+
    bool priv_in_range(const_iterator pos) const
    {
       return (this->begin() <= pos) && (pos < this->end());
@@ -2045,17 +2561,23 @@ class stable_vector
 
    inline size_type priv_index_of(node_ptr p) const
    {
+      //Test empty() before reading the node: the load does not delay the result then
+      if(BOOST_UNLIKELY(this->index.empty()))
+         return 0u;
+      //index.data() is a raw pointer, but the up pointer can be a fancy pointer
+      const node_base_ptr *const up   = boost::movelib::to_raw_pointer(p->up);
+      const node_base_ptr *const data = boost::movelib::to_raw_pointer(this->index.data());
       //Check range
-      BOOST_ASSERT(this->index.empty() || (this->index.data() <= p->up));
-      BOOST_ASSERT(this->index.empty() || p->up <= (this->index.data() + this->index.size()));
-      return this->index.empty() ? 0u : size_type(p->up - this->index.data());
+      BOOST_ASSERT(data <= up);
+      BOOST_ASSERT(up <= (data + this->index.size()));
+      return size_type(up - data);
    }
 
    class insert_rollback
    {
       public:
 
-      insert_rollback(stable_vector &sv, index_iterator &it_past_constructed, const index_iterator &it_past_new)
+      insert_rollback(stable_vector &sv, index_position &it_past_constructed, const index_position &it_past_new)
          : m_sv(sv), m_it_past_constructed(it_past_constructed), m_it_past_new(it_past_new), m_active(true)
       {}
 
@@ -2065,13 +2587,13 @@ class stable_vector
       ~insert_rollback()
       {
          if(m_active){
-            index_iterator e = m_it_past_constructed;
+            index_position e = m_it_past_constructed;
             if(m_it_past_constructed != m_it_past_new){
                //The node in *m_it_past_constructed (null if not taken from the pool yet)
                //has no constructed element: return it to the pool
                if(!!*m_it_past_constructed)
                   m_sv.priv_put_in_pool(node_ptr_traits::static_cast_from(*m_it_past_constructed));
-               e = m_sv.index.erase(m_it_past_constructed, m_it_past_new);
+               e = index_traits_type::erase(m_sv.index, m_it_past_constructed, m_it_past_new);
             }
             //Fix up the pointers of the nodes after the inserted ones
             index_traits_type::fix_up_pointers_from(m_sv.index, e);
@@ -2080,8 +2602,8 @@ class stable_vector
 
       private:
       stable_vector &m_sv;
-      index_iterator &m_it_past_constructed;
-      const index_iterator &m_it_past_new;
+      index_position &m_it_past_constructed;
+      const index_position &m_it_past_new;
       bool m_active;
    };
 
@@ -2107,13 +2629,13 @@ class stable_vector
       node_ptr m_p;
    };
 
-   index_iterator priv_insert_forward_non_templated(size_type idx, size_type num_new)
+   index_position priv_insert_forward_non_templated(size_type idx, size_type num_new)
    {
       index_traits_type::initialize_end_node(this->index, this->internal_data.end_node, num_new);
 
       //First make room in the index
-      const node_base_ptr_ptr old_buffer = this->index.data();
-      this->index.insert(this->index.begin() + (difference_type)idx, num_new, node_ptr());
+      const node_base_ptr *const old_buffer = this->index.data();
+      this->index.insert(this->index.nth(idx), num_new, node_ptr());
       const bool new_buffer = this->index.data() != old_buffer;
 
       //Now try to fill the pool with new data
@@ -2124,10 +2646,9 @@ class stable_vector
          BOOST_CONTAINER_CATCH(...){
             //Remove the new null pointers. If the index was reallocated, all the nodes point
             //to the old buffer; otherwise the nodes after idx are back in their old position.
-            this->index.erase( this->index.begin() + (difference_type)idx
-                             , this->index.begin() + difference_type(idx + num_new));
+            this->index.erase(this->index.nth(idx), this->index.nth(size_type(idx + num_new)));
             if(new_buffer){
-               index_traits_type::fix_up_pointers_from(this->index, this->index.begin());
+               index_traits_type::fix_up_pointers_from(this->index, this->index.data());
             }
             BOOST_CONTAINER_RETHROW
          }
@@ -2135,7 +2656,7 @@ class stable_vector
       }
 
       //Fix the pointers for the newly allocated buffer
-      const index_iterator index_beg = this->index.begin();
+      const index_position index_beg = this->index.data();
       if(new_buffer){
          index_traits_type::fix_up_pointers(index_beg, index_beg + (difference_type)idx);
       }
@@ -2162,8 +2683,9 @@ class stable_vector
             rollback.release();
          }
          //This can't throw as there is room for a new elements in the index
-         index_iterator new_index = this->index.insert(this->index.end() - ExtraPointers, p);
-         index_traits_type::fix_up_pointers_from(this->index, new_index);
+         const size_type sz = this->size();
+         this->index.insert(this->index.nth(sz), p);
+         index_traits_type::fix_up_pointers_from(this->index, this->index.data() + sz);
       }
       else{
          this->insert(this->cend(), ::boost::forward<U>(x));
@@ -2176,10 +2698,52 @@ class stable_vector
    inline iterator priv_insert(const_iterator p, BOOST_RV_REF(T) x)
    {  return this->emplace(p, boost::move(x));  }
 
+   template<class Version>
+   void priv_destroy_all_nodes(Version) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      //version_2 allocator can directly deallocate the pool chain
+      this->clear();
+   }
+
+   void priv_destroy_all_nodes(version_1) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      if(this->index.empty())
+         return;
+      const index_position ib = this->index.data();
+      const index_position ie = index_traits_type::get_end_node_position(this->index);
+      const size_type n = size_type(ie - ib);
+      const index_position pe = n > PrefetchDistance ? ie - difference_type(PrefetchDistance) : ib;
+      index_position it = ib;
+      //Version 1 allocators deallocate one node at a time. Deallocate the nodes in
+      //index order instead of walking the pool chain so that we can prefetch
+      for(; it != pe; ++it){
+         BOOST_CONTAINER_PREFETCH(boost::movelib::to_raw_pointer(it[difference_type(PrefetchDistance)]));
+         this->priv_destroy_and_deallocate_node(*it);
+      }
+      for(; it != ie; ++it){
+         this->priv_destroy_and_deallocate_node(*it);
+      }
+      index_traits_type::erase(this->index, ib, ie);
+   }
+
+   inline void priv_destroy_node_to_chain(const node_base_ptr &p, multiallocation_chain &ch) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      node_type &n = *node_ptr_traits::static_cast_from(p);
+      this->priv_destroy_node(n);
+      ch.push_back(node_ptr_traits::pointer_to(n));
+   }
+
+   inline void priv_destroy_and_deallocate_node(const node_base_ptr &p) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      node_type &n = *node_ptr_traits::static_cast_from(p);
+      this->priv_destroy_node(n);
+      this->deallocate_one(node_ptr_traits::pointer_to(n));
+   }
+
    void priv_clear_pool()
    {
       if(!this->index.empty() && this->index.back()){
-         node_base_ptr &pool_first_ref = *(this->index.end() - 2);
+         node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(this->index);
          node_base_ptr &pool_last_ref  = this->index.back();
 
          multiallocation_chain holder;
@@ -2195,7 +2759,7 @@ class stable_vector
 
    void priv_increase_pool(size_type n)
    {
-      node_base_ptr &pool_first_ref = *(this->index.end() - 2);
+      node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(this->index);
       node_base_ptr &pool_last_ref  = this->index.back();
       multiallocation_chain holder;
       holder.incorporate_after( holder.before_begin()
@@ -2206,14 +2770,14 @@ class stable_vector
       this->allocate_individual(n, m);
       holder.splice_after(holder.before_begin(), m, m.before_begin(), m.last(), n);
       this->internal_data.pool_size += n;
-      typename multiallocation_chain::pointer_pair data(holder.extract_data());
+      const typename multiallocation_chain::pointer_pair data(holder.extract_data());
       pool_first_ref = data.first;
       pool_last_ref = data.second;
    }
 
    void priv_put_in_pool(const node_ptr &p)
    {
-      node_base_ptr &pool_first_ref = *(this->index.end()-2);
+      node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(this->index);
       node_base_ptr &pool_last_ref  = this->index.back();
       multiallocation_chain holder;
       holder.incorporate_after( holder.before_begin()
@@ -2222,14 +2786,14 @@ class stable_vector
                               , internal_data.pool_size);
       holder.push_front(p);
       ++this->internal_data.pool_size;
-      typename multiallocation_chain::pointer_pair ret(holder.extract_data());
+      const typename multiallocation_chain::pointer_pair ret(holder.extract_data());
       pool_first_ref = ret.first;
       pool_last_ref  = ret.second;
    }
 
    void priv_put_in_pool(multiallocation_chain &ch)
    {
-      node_base_ptr &pool_first_ref = *(this->index.end()-(ExtraPointers-1));
+      node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(this->index);
       node_base_ptr &pool_last_ref  = this->index.back();
       ch.incorporate_after( ch.before_begin()
                           , node_ptr_traits::static_cast_from(pool_first_ref)
@@ -2245,14 +2809,14 @@ class stable_vector
    {
       //Precondition: index is not empty
       BOOST_ASSERT(!this->index.empty());
-      node_base_ptr &pool_first_ref = *(this->index.end() - (ExtraPointers-1));
+      node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(this->index);
       node_base_ptr &pool_last_ref  = this->index.back();
       multiallocation_chain holder;
       holder.incorporate_after( holder.before_begin()
                               , node_ptr_traits::static_cast_from(pool_first_ref)
                               , node_ptr_traits::static_cast_from(pool_last_ref)
                               , internal_data.pool_size);
-      node_ptr ret = holder.pop_front();
+      const node_ptr ret = holder.pop_front();
       --this->internal_data.pool_size;
       if(!internal_data.pool_size){
          pool_first_ref = pool_last_ref = node_ptr();
@@ -2281,7 +2845,7 @@ class stable_vector
    }
 
    template<class Iterator>
-   void priv_build_node_from_it(const node_ptr &p, const index_iterator &up_index, const Iterator &it)
+   void priv_build_node_from_it(const node_ptr &p, const index_position up_index, const Iterator &it)
    {
       node_type *praw = ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t())
          node_type(index_traits_type::ptr_to_node_base_ptr(*up_index));
@@ -2298,7 +2862,7 @@ class stable_vector
    template<class ValueConvertible>
    void priv_build_node_from_convertible(const node_ptr &p, BOOST_FWD_REF(ValueConvertible) value_convertible)
    {
-      node_type *praw = ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t()) node_type;
+      node_type *const praw = ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t()) node_type;
       //On exception the caller's rollback returns the node to the pool
       stable_vector_detail::node_header_guard<node_type> guard(praw);
       //This can throw
@@ -2342,9 +2906,9 @@ class stable_vector
          return false;
       }
 
-      size_type n = this->capacity() - this->size();
-      node_base_ptr &pool_first_ref = *(index_ref.end() - (ExtraPointers-1));
-      node_base_ptr &pool_last_ref  = index_ref.back();
+      const size_type n = this->capacity() - this->size();
+      const node_base_ptr &pool_first_ref = index_traits_type::get_pool_first(index_ref);
+      const node_base_ptr &pool_last_ref  = index_ref.back();
       multiallocation_chain holder;
       holder.incorporate_after( holder.before_begin()
                               , node_ptr_traits::static_cast_from(pool_first_ref)
@@ -2424,6 +2988,7 @@ stable_vector(InputIterator, InputIterator, Allocator const&) ->
 #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
 #undef BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT
+#undef BOOST_CONTAINER_STABLE_VECTOR_CHECK_INVARIANT_OF
 
 //! <b>Effects</b>: Erases all elements that compare equal to v from the container c.
 //!   The other elements are not moved: references and iterators to them stay valid.

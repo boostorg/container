@@ -15,10 +15,10 @@
 #  pragma once 
 #endif
 
-#include <boost/config.hpp>
+#include <boost/container/detail/config_begin.hpp>
+#include <boost/container/detail/workaround.hpp>   //BOOST_CONTAINER_ASSUME
 #include <boost/move/detail/type_traits.hpp>
 #include <boost/move/utility_core.hpp>
-#include <boost/container/detail/workaround.hpp>   //BOOST_CONTAINER_ASSUME
 #include <boost/container/detail/dispatch_uses_allocator.hpp>
 #include <boost/container/new_allocator.hpp>
 #include <boost/container/pmr/memory_resource.hpp>
@@ -131,6 +131,8 @@ class polymorphic_allocator
    //! <b>Throws</b>: Nothing unless the constructor for T throws.
    template < typename U, class ...Args>
    void construct(U* p, BOOST_FWD_REF(Args)...args)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_uses_allocator_construct
+                           <new_allocator<U>, polymorphic_allocator &, U, Args...>::value))
    {
       new_allocator<U> na;
       dtl::dispatch_uses_allocator
@@ -185,5 +187,7 @@ bool operator!=(const polymorphic_allocator<T1>& a, const polymorphic_allocator<
 }  //namespace pmr {
 }  //namespace container {
 }  //namespace boost {
+
+#include <boost/container/detail/config_end.hpp>
 
 #endif   //BOOST_CONTAINER_PMR_POLYMORPHIC_ALLOCATOR_HPP

@@ -18,6 +18,7 @@
 #include <boost/container/experimental/segmented_iterator_traits.hpp>
 #include <boost/container/experimental/wrapped_iterator.hpp>
 #include <boost/container/vector.hpp>
+#include <boost/move/detail/iterator_traits.hpp>
 #include <cstddef>
 #include <iterator>
 #include <ostream>
@@ -147,15 +148,85 @@ public:
 // iterators of an outer level) have the same category, except for random
 // access: then they are bidirectional (seg_outer_cat).
 //
+// seg_random_access_tag gives random-access iterators at every level: the
+// segmented iterators are random access too.  Their random-access operations
+// walk the segments, so they take time proportional to the number of
+// segments.  Use it to test the random-access paths of the algorithms on
+// segmented ranges.
+//
+// The iterators that walk the elements are contiguous for random access and
+// for seg_random_access_tag.
+//
+// seg_contiguous_tag gives contiguous iterators that walk the elements whose
+// category is not the random-access tag but a tag derived from it
+// (std::contiguous_iterator_tag when the standard library has it). The
+// algorithms must not compare the category with the random-access tag only.
+// The other iterators are bidirectional, as for random access.
+//
 // An iterator with a category weaker than random access is a wrapped_iterator,
 // which does not compile an operation that its category does not offer.  An
 // algorithm that uses such an operation fails to compile in the test.
 //
 //////////////////////////////////////////////////////////////////////////////
 
+//! Cat for ranges whose iterators that walk the elements are contiguous.
+struct seg_contiguous_tag
+   : std::random_access_iterator_tag
+{};
+
+//! Contiguous iterator with the random-access category. The iterator_concept
+//! member makes boost::movelib::is_contiguous_iterator true in all standards.
+template<class It>
+class contiguous_test_iterator
+{
+   It it_;
+
+public:
+   typedef typename boost::container::iterator_traits<It>::value_type       value_type;
+   typedef typename boost::container::iterator_traits<It>::difference_type  difference_type;
+   typedef typename boost::container::iterator_traits<It>::pointer          pointer;
+   typedef typename boost::container::iterator_traits<It>::reference        reference;
+   typedef std::random_access_iterator_tag                                  iterator_category;
+   typedef boost::movelib::contiguous_iterator_tag                          iterator_concept;
+
+   contiguous_test_iterator() : it_() {}
+   explicit contiguous_test_iterator(It it) : it_(it) {}
+
+   reference operator*() const  {  return *it_;  }
+   pointer operator->() const   {  return &*it_;  }
+   reference operator[](difference_type n) const {  return it_[n];  }
+
+   contiguous_test_iterator& operator++() {  ++it_; return *this;  }
+   contiguous_test_iterator operator++(int) {  contiguous_test_iterator t(*this); ++it_; return t;  }
+   contiguous_test_iterator& operator--() {  --it_; return *this;  }
+   contiguous_test_iterator operator--(int) {  contiguous_test_iterator t(*this); --it_; return t;  }
+   contiguous_test_iterator& operator+=(difference_type n) {  it_ += n; return *this;  }
+   contiguous_test_iterator& operator-=(difference_type n) {  it_ -= n; return *this;  }
+
+   friend contiguous_test_iterator operator+(contiguous_test_iterator x, difference_type n)
+   {  return x += n;  }
+   friend contiguous_test_iterator operator+(difference_type n, contiguous_test_iterator x)
+   {  return x += n;  }
+   friend contiguous_test_iterator operator-(contiguous_test_iterator x, difference_type n)
+   {  return x -= n;  }
+   friend difference_type operator-(const contiguous_test_iterator& a, const contiguous_test_iterator& b)
+   {  return a.it_ - b.it_;  }
+
+   friend bool operator==(const contiguous_test_iterator& a, const contiguous_test_iterator& b) {  return a.it_ == b.it_;  }
+   friend bool operator!=(const contiguous_test_iterator& a, const contiguous_test_iterator& b) {  return a.it_ != b.it_;  }
+   friend bool operator<(const contiguous_test_iterator& a, const contiguous_test_iterator& b)  {  return a.it_ < b.it_;  }
+   friend bool operator>(const contiguous_test_iterator& a, const contiguous_test_iterator& b)  {  return a.it_ > b.it_;  }
+   friend bool operator<=(const contiguous_test_iterator& a, const contiguous_test_iterator& b) {  return a.it_ <= b.it_;  }
+   friend bool operator>=(const contiguous_test_iterator& a, const contiguous_test_iterator& b) {  return a.it_ >= b.it_;  }
+};
+
 template<class Cat>
 struct seg_outer_cat
 {  typedef Cat type;  };
+
+template<>
+struct seg_outer_cat<seg_contiguous_tag>
+{  typedef std::bidirectional_iterator_tag type;  };
 
 template<>
 struct seg_outer_cat<std::random_access_iterator_tag>
@@ -170,6 +241,10 @@ template<class It>
 struct cat_iterator<It, std::random_access_iterator_tag>
 {  typedef It type;  };
 
+template<class It>
+struct cat_iterator<It, seg_contiguous_tag>
+{  typedef contiguous_test_iterator<It> type;  };
+
 template<class Cat>
 struct is_bidirectional_cat
 {
@@ -177,11 +252,133 @@ struct is_bidirectional_cat
       <const Cat*, const std::bidirectional_iterator_tag*>::value;
 };
 
+//! Cat for ranges with random-access iterators at every level.
+struct seg_random_access_tag
+   : std::random_access_iterator_tag
+{};
+
+template<>
+struct seg_outer_cat<seg_random_access_tag>
+{  typedef std::random_access_iterator_tag type;  };
+
+template<class It>
+struct cat_iterator<It, seg_random_access_tag>
+{  typedef It type;  };
+
+template<class Cat>
+struct is_seg_random_access_cat
+{
+   static const bool value = boost::container::dtl::is_same<Cat, seg_random_access_tag>::value;
+};
+
+//! Random-access operations of the segmented iterators.  SegIt has the members
+//! seg_ and local_ and the static functions seg_begin and seg_end.  Each
+//! position is normalized: local_ never is the end of a non-sentinel segment.
+template<class SegIt>
+struct seg_ra_ops
+{
+   typedef typename SegIt::difference_type difference_type;
+
+   static void advance(SegIt &it, difference_type n)
+   {
+      if(n >= 0) {
+         //Empty segments have no elements: they are skipped
+         for(;;) {
+            const difference_type rem = SegIt::seg_end(it.seg_) - it.local_;
+            if(n < rem) {
+               it.local_ += n;
+               return;
+            }
+            n -= rem;
+            ++it.seg_;
+            it.local_ = SegIt::seg_begin(it.seg_);
+         }
+      }
+      else {
+         n = -n;
+         for(;;) {
+            const difference_type before = it.local_ - SegIt::seg_begin(it.seg_);
+            if(n <= before) {
+               it.local_ -= n;
+               return;
+            }
+            n -= before;
+            --it.seg_;
+            it.local_ = SegIt::seg_end(it.seg_);
+         }
+      }
+   }
+
+   static difference_type distance(const SegIt &from, const SegIt &to)
+   {
+      if(from.seg_ == to.seg_)
+         return to.local_ - from.local_;
+      if(to.seg_ < from.seg_)
+         return -distance(to, from);
+      difference_type d = SegIt::seg_end(from.seg_) - from.local_;
+      for(typename SegIt::seg_iter_t s = from.seg_ + 1; s != to.seg_; ++s)
+         d += SegIt::seg_end(s) - SegIt::seg_begin(s);
+      return d + (to.local_ - SegIt::seg_begin(to.seg_));
+   }
+
+   static bool less(const SegIt &a, const SegIt &b)
+   {  return a.seg_ < b.seg_ || (a.seg_ == b.seg_ && a.local_ < b.local_);  }
+};
+
+//! Base of the segmented iterators: the random-access operations, which
+//! compile only for seg_random_access_tag.
+template<class Derived, class Cat, class Difference, class Reference>
+class seg_ra_iterator_ops
+{
+   Derived &derived()             {  return static_cast<Derived&>(*this);  }
+   const Derived &derived() const {  return static_cast<const Derived&>(*this);  }
+
+   public:
+   Derived& operator+=(Difference n)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      seg_ra_ops<Derived>::advance(derived(), n);
+      return derived();
+   }
+
+   Derived& operator-=(Difference n)
+   {  return *this += -n;  }
+
+   Derived operator+(Difference n) const
+   {  Derived tmp(derived()); tmp += n; return tmp;  }
+
+   Derived operator-(Difference n) const
+   {  Derived tmp(derived()); tmp -= n; return tmp;  }
+
+   Reference operator[](Difference n) const
+   {  return *(derived() + n);  }
+
+   friend Derived operator+(Difference n, const Derived& x)
+   {  return x + n;  }
+
+   friend Difference operator-(const Derived& a, const Derived& b)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      return seg_ra_ops<Derived>::distance(b, a);
+   }
+
+   friend bool operator<(const Derived& a, const Derived& b)
+   {
+      BOOST_CONTAINER_STATIC_ASSERT_MSG(is_seg_random_access_cat<Cat>::value, "the category is not random access");
+      return seg_ra_ops<Derived>::less(a, b);
+   }
+
+   friend bool operator>(const Derived& a, const Derived& b)  {  return b < a;  }
+   friend bool operator<=(const Derived& a, const Derived& b) {  return !(b < a);  }
+   friend bool operator>=(const Derived& a, const Derived& b) {  return !(a < b);  }
+};
+
 // Cat selects the iterator categories, see above.  Algorithms such as
 // segmented_find_last have distinct segmented implementations for forward and
 // for bidirectional iterators, so both have to be instantiable from a test.
 template<class T, class Cat = std::random_access_iterator_tag>
 class seg_vector_iterator
+   : public seg_ra_iterator_ops<seg_vector_iterator<T, Cat>, Cat, std::ptrdiff_t, T&>
 {
 public:
    typedef T                                          value_type;
@@ -368,6 +565,7 @@ sentinel_wrapper<Iter> make_sentinel(Iter it) { return sentinel_wrapper<Iter>(it
 
 template<class T, class Cat = std::random_access_iterator_tag>
 class seg2_vector_iterator
+   : public seg_ra_iterator_ops<seg2_vector_iterator<T, Cat>, Cat, std::ptrdiff_t, T&>
 {
 public:
    typedef T                                     value_type;
@@ -390,6 +588,9 @@ public:
    seg2_vector_iterator(seg_iter_t s, local_iter_t l)
       : seg_(s), local_(l)
    {}
+
+   static local_iter_t seg_begin(seg_iter_t s) { return s->begin(); }
+   static local_iter_t seg_end(seg_iter_t s)   { return s->end(); }
 
    reference operator*()  const { return *local_; }
    pointer   operator->() const { return &*local_; }
@@ -612,11 +813,13 @@ public:
 // live behind a pointer or reference.
 //   for_each_shape_all_cat<T, Cat>(vals, n, filler, f)
 //      f(c, n, spec) once per feasible spec, depth 0, then 1, then 2, with
-//      iterators of category Cat (see "Iterator categories").
+//      iterators of category Cat (see "Iterator categories").  With
+//      seg_random_access_tag the segmented iterators are random access.
 // 
 //   for_each_shape_all_bidir_and_better<T>(vals, n, filler, f)
-//      the same for random-access and for bidirectional iterators, for
-//      algorithms that need bidirectional iterators.
+//      the same for random-access, bidirectional and contiguous
+//      (seg_contiguous_tag) iterators, for algorithms that need bidirectional
+//      iterators.
 // 
 //   for_each_shape_all_fwd_and_better<T>(vals, n, filler, f)
 //      the same for random-access, bidirectional and forward iterators, for
@@ -628,14 +831,19 @@ public:
 // 
 //   for_each_shape2_all_cat<T1, T2, Cat>(v1, n1, v2, n2, filler, f)
 //      f(c1, n1, spec1, c2, n2, spec2) over the cross product of the two
-//      ranges' specs.  Both ranges have the same category.  Range 2 doubles
+//      ranges' specs.  Both ranges have the same category.  The
+//      bidir_and_better and fwd_and_better forms also run contiguous
+//      iterators for one range and random-access iterators for the other
+//      (for_each_shape2_all_cat2<T1, T2, Cat1, Cat2>).  Range 2 doubles
 //      as the output range of a copy-style algorithm; build it with an array
 //      of fill values.
 // 
 //   for_each_shape3_all_bidir_and_better<T1, T2, T3>(v1, n1, v2, n2, v3, n3, filler, f)
 // 
 //   for_each_shape3_all_fwd_and_better<T1, T2, T3>(v1, n1, v2, n2, v3, n3, filler, f)
-//      the same for three ranges, e.g. two inputs and one output.
+//      the same for three ranges, e.g. two inputs and one output.  The
+//      contiguous runs give contiguous iterators to the third range or to the
+//      first two (for_each_shape3_all_cat3).
 // 
 //   for_each_dest_shape_all_bidir_and_better<T>(n, fill, filler, g)
 // 
@@ -694,6 +902,20 @@ inline bool shape_feasible(const char* spec, std::size_t n)
       }
    }
    return true;
+}
+
+//! Fills c with the values first, first + 1, ... first + n - 1 in segments of
+//! block elements. With growing, the segment sizes are 1, 2, ... block, 1, 2,
+//! ... so that the segment ends of two ranges are at different positions.
+template<class T, class Cat>
+void make_blocks(seg_vector<T, Cat>& c, std::size_t n, std::size_t block, int first = 0, bool growing = false)
+{
+   boost::container::vector<int> vals(n + 1u);
+   for(std::size_t i = 0; i != n; ++i)
+      vals[i] = first + int(i);
+   std::size_t sz = growing ? 1u : block;
+   for(std::size_t i = 0; i < n; i += sz, sz = growing ? sz % block + 1u : block)
+      c.add_segment_from_ints(&vals[i], &vals[0] + (i + sz < n ? i + sz : n));
 }
 
 template<class T, class Cat>
@@ -850,6 +1072,7 @@ void for_each_shape_all_bidir_and_better(const int* vals, std::size_t n, int fil
 {
    for_each_shape_all_cat<T, std::random_access_iterator_tag>(vals, n, filler, f);
    for_each_shape_all_cat<T, std::bidirectional_iterator_tag>(vals, n, filler, f);
+   for_each_shape_all_cat<T, seg_contiguous_tag>(vals, n, filler, f);
 }
 
 //! Shapes for every category that an algorithm that accepts forward iterators accepts.
@@ -903,9 +1126,10 @@ struct shape2_outer
 };
 
 //! Cross product of the branch specs of two independently segmented ranges,
-//! both with iterators of category Cat.  Calls f(c1, n1, spec1, c2, n2, spec2).
-template<class T1, class T2, class Cat, class F>
-void for_each_shape2_all_cat(const int* v1, std::size_t n1, const int* v2, std::size_t n2, int filler, F f)
+//! with iterators of category Cat1 and Cat2.  Calls
+//! f(c1, n1, spec1, c2, n2, spec2).
+template<class T1, class T2, class Cat1, class Cat2, class F>
+void for_each_shape2_all_cat2(const int* v1, std::size_t n1, const int* v2, std::size_t n2, int filler, F f)
 {
    for(std::size_t d1 = 0u; d1 <= max_shape_depth(); ++d1) {
       std::size_t cnt1 = 0;
@@ -917,21 +1141,32 @@ void for_each_shape2_all_cat(const int* v1, std::size_t n1, const int* v2, std::
             const char* const* sp2 = shape_specs(d2, cnt2);
             for(std::size_t j = 0; j != cnt2; ++j) {
                if(!shape_feasible(sp2[j], n2)) continue;
-               with_shape<T1, Cat>
+               with_shape<T1, Cat1>
                   (d1, sp1[i], v1, n1, filler,
-                   shape2_outer<T2, Cat, F>(d2, sp2[j], v2, n2, filler, f));
+                   shape2_outer<T2, Cat2, F>(d2, sp2[j], v2, n2, filler, f));
             }
          }
       }
    }
 }
 
-//! for_each_shape2_all_cat for random-access and bidirectional iterators.
+//! for_each_shape2_all_cat2 with the same category Cat for both ranges.
+template<class T1, class T2, class Cat, class F>
+void for_each_shape2_all_cat(const int* v1, std::size_t n1, const int* v2, std::size_t n2, int filler, F f)
+{
+   for_each_shape2_all_cat2<T1, T2, Cat, Cat>(v1, n1, v2, n2, filler, f);
+}
+
+//! for_each_shape2_all_cat for random-access and bidirectional iterators, and
+//! with contiguous iterators (seg_contiguous_tag) for one range and
+//! random-access iterators for the other.
 template<class T1, class T2, class F>
 void for_each_shape2_all_bidir_and_better(const int* v1, std::size_t n1, const int* v2, std::size_t n2, int filler, F f)
 {
    for_each_shape2_all_cat<T1, T2, std::random_access_iterator_tag>(v1, n1, v2, n2, filler, f);
    for_each_shape2_all_cat<T1, T2, std::bidirectional_iterator_tag>(v1, n1, v2, n2, filler, f);
+   for_each_shape2_all_cat2<T1, T2, seg_contiguous_tag, std::random_access_iterator_tag>(v1, n1, v2, n2, filler, f);
+   for_each_shape2_all_cat2<T1, T2, std::random_access_iterator_tag, seg_contiguous_tag>(v1, n1, v2, n2, filler, f);
 }
 
 //! for_each_shape2_all_cat for random-access, bidirectional and forward
@@ -987,31 +1222,44 @@ struct shape3_outer
 };
 
 //! Cross product of the branch specs of three independently segmented ranges,
-//! all with iterators of category Cat.  Calls
+//! with iterators of category Cat1, Cat2 and Cat3.  Calls
 //! f(c1, n1, spec1, c2, n2, spec2, c3, n3, spec3).  Typically two input ranges
 //! and one output range.
-template<class T1, class T2, class T3, class Cat, class F>
-void for_each_shape3_all_cat(const int* v1, std::size_t n1, const int* v2, std::size_t n2,
-                             const int* v3, std::size_t n3, int filler, F f)
+template<class T1, class T2, class T3, class Cat1, class Cat2, class Cat3, class F>
+void for_each_shape3_all_cat3(const int* v1, std::size_t n1, const int* v2, std::size_t n2,
+                              const int* v3, std::size_t n3, int filler, F f)
 {
    for(std::size_t d3 = 0u; d3 <= max_shape_depth(); ++d3) {
       std::size_t cnt3 = 0;
       const char* const* sp3 = shape_specs(d3, cnt3);
       for(std::size_t k = 0; k != cnt3; ++k) {
          if(!shape_feasible(sp3[k], n3)) continue;
-         for_each_shape2_all_cat<T1, T2, Cat>(v1, n1, v2, n2, filler,
-                                              shape3_outer<T3, Cat, F>(d3, sp3[k], v3, n3, filler, f));
+         for_each_shape2_all_cat2<T1, T2, Cat1, Cat2>(v1, n1, v2, n2, filler,
+                                                      shape3_outer<T3, Cat3, F>(d3, sp3[k], v3, n3, filler, f));
       }
    }
 }
 
-//! for_each_shape3_all_cat for random-access and bidirectional iterators.
+//! for_each_shape3_all_cat3 with the same category Cat for the three ranges.
+template<class T1, class T2, class T3, class Cat, class F>
+void for_each_shape3_all_cat(const int* v1, std::size_t n1, const int* v2, std::size_t n2,
+                             const int* v3, std::size_t n3, int filler, F f)
+{
+   for_each_shape3_all_cat3<T1, T2, T3, Cat, Cat, Cat>(v1, n1, v2, n2, v3, n3, filler, f);
+}
+
+//! for_each_shape3_all_cat for random-access and bidirectional iterators, and
+//! with contiguous iterators (seg_contiguous_tag) for the third range or for
+//! the first two ranges, and random-access iterators for the others.
 template<class T1, class T2, class T3, class F>
 void for_each_shape3_all_bidir_and_better(const int* v1, std::size_t n1, const int* v2, std::size_t n2,
                                           const int* v3, std::size_t n3, int filler, F f)
 {
-   for_each_shape3_all_cat<T1, T2, T3, std::random_access_iterator_tag>(v1, n1, v2, n2, v3, n3, filler, f);
+   typedef std::random_access_iterator_tag ra_t;
+   for_each_shape3_all_cat<T1, T2, T3, ra_t>(v1, n1, v2, n2, v3, n3, filler, f);
    for_each_shape3_all_cat<T1, T2, T3, std::bidirectional_iterator_tag>(v1, n1, v2, n2, v3, n3, filler, f);
+   for_each_shape3_all_cat3<T1, T2, T3, ra_t, ra_t, seg_contiguous_tag>(v1, n1, v2, n2, v3, n3, filler, f);
+   for_each_shape3_all_cat3<T1, T2, T3, seg_contiguous_tag, seg_contiguous_tag, ra_t>(v1, n1, v2, n2, v3, n3, filler, f);
 }
 
 //! for_each_shape3_all_cat for random-access, bidirectional and forward

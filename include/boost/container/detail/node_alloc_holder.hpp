@@ -24,12 +24,14 @@
 
 // container
 #include <boost/container/allocator_traits.hpp>
+#include <boost/container/throw_exception.hpp>
 // container/detail
 #include <boost/container/detail/addressof.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/compare_functors.hpp>
 #include <boost/container/detail/allocator_version_traits.hpp>
 #include <boost/container/detail/construct_in_place.hpp>
-#include <boost/container/detail/destroyers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/move/detail/iterator_to_raw_pointer.hpp>
 #include <boost/move/detail/launder.hpp>
 #include <boost/container/detail/mpl.hpp>
@@ -362,6 +364,69 @@ struct node_alloc_holder
                      , static_cast<NodeAlloc &>(x), flag);
    }
 
+   //First step of a copy assignment: copies the allocator of x if it propagates.
+   //If the new allocator is not equal, the nodes are destroyed first,
+   //because only the old allocator can deallocate them.
+   void copy_assign_alloc_and_clear(const node_alloc_holder &x)
+   {
+      const bool propagate = allocator_traits_type::propagate_on_container_copy_assignment::value;
+      if(propagate && this->node_alloc() != x.node_alloc()){
+         this->clear(alloc_version());
+      }
+      this->copy_assign_alloc(x);
+   }
+
+   //Move assignment when the nodes of x can be used by *this: destroys the
+   //nodes of *this, moves the allocator if it propagates and takes the nodes of x.
+   void move_assign_steal(node_alloc_holder &x)
+   {
+      this->clear(alloc_version());
+      this->move_assign_alloc(x);
+      this->icont() = boost::move(x.icont());
+   }
+
+   //Helpers for the sequence containers (list and slist).
+
+   //Returns true if n elements can be added without exceeding max_size().
+   bool can_add(size_type n) const BOOST_NOEXCEPT_OR_NOTHROW
+   {  return n <= size_type(this->max_size() - this->icont().size());  }
+
+   template <class ValuePred>
+   size_type remove_and_destroy_if(ValuePred pred)
+   {
+      typedef value_to_node_compare<Node, ValuePred> node_pred_t;
+      return this->icont().remove_and_dispose_if(node_pred_t(pred), Destroyer(this->node_alloc()));
+   }
+
+   template <class ValuePred>
+   size_type unique_and_destroy(ValuePred pred)
+   {
+      typedef value_to_node_compare<Node, ValuePred> node_pred_t;
+      return this->icont().unique_and_dispose(node_pred_t(pred), Destroyer(this->node_alloc()));
+   }
+
+   template <class ValueCompare>
+   void merge_nodes(node_alloc_holder &x, ValueCompare comp, const char *max_size_msg)
+   {
+      //Boost.Intrusive merge has no effect if &x == this
+      BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      if(this != &x && !this->can_add(x.icont().size())){
+         boost::container::throw_length_error(max_size_msg);
+      }
+      typedef value_to_node_compare<Node, ValueCompare> node_comp_t;
+      this->icont().merge(x.icont(), node_comp_t(comp));
+   }
+
+   template <class ValueCompare>
+   void sort_nodes(ValueCompare comp)
+   {
+      //Nothing to do if the container has less than two elements
+      if (this->icont().size() < 2)
+         return;
+      typedef value_to_node_compare<Node, ValueCompare> node_comp_t;
+      this->icont().sort(node_comp_t(comp));
+   }
+
    inline ~node_alloc_holder()
    {  this->clear(alloc_version()); }
 
@@ -379,7 +444,7 @@ struct node_alloc_holder
    template<class ...Args>
    NodePtr create_node(Args &&...args)
    {
-      NodePtr p = this->allocate_one();
+      const NodePtr p = this->allocate_one();
       NodeAlloc &nalloc = this->node_alloc();
       Deallocator node_deallocator(p, nalloc);
       ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t())
@@ -411,7 +476,7 @@ struct node_alloc_holder
    template<class It>
    NodePtr create_node_from_it(const It &it)
    {
-      NodePtr p = this->allocate_one();
+      const NodePtr p = this->allocate_one();
       NodeAlloc &nalloc = this->node_alloc();
       Deallocator node_deallocator(p, nalloc);
       ::new(boost::movelib::iterator_to_raw_pointer(p), boost_container_new_t())
@@ -449,7 +514,7 @@ struct node_alloc_holder
          NodeAlloc &nalloc = this->node_alloc();
          node_allocator_version_traits_type::allocate_individual(nalloc, n, chain);
          multialloc_iterator_t itbeg  = chain.begin();
-         multialloc_iterator_t itlast = chain.last();
+         const multialloc_iterator_t itlast = chain.last();
          chain.clear();
 
          BOOST_CONTAINER_TRY{
@@ -487,9 +552,8 @@ struct node_alloc_holder
    void clear(version_2)
    {
       typename NodeAlloc::multiallocation_chain chain;
-      allocator_node_destroyer_and_chain_builder<NodeAlloc> builder(this->node_alloc(), chain);
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> builder(this->node_alloc(), chain);
       this->icont().clear_and_dispose(builder);
-      //BOOST_CONTAINER_STATIC_ASSERT((::boost::has_move_emulation_enabled<typename NodeAlloc::multiallocation_chain>::value == true));
       if(!chain.empty())
          this->node_alloc().deallocate_individual(chain);
    }
@@ -501,8 +565,22 @@ struct node_alloc_holder
    {
       NodeAlloc & nalloc = this->node_alloc();
       typename NodeAlloc::multiallocation_chain chain;
-      allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
       icont_iterator ret_it = this->icont().erase_and_dispose(first, last, chain_builder);
+      nalloc.deallocate_individual(chain);
+      return ret_it;
+   }
+
+   //Erases (before_first, last): only for singly linked containers
+   icont_iterator erase_after_range(const icont_iterator &before_first, const icont_iterator &last, version_1)
+   {  return this->icont().erase_after_and_dispose(before_first, last, Destroyer(this->node_alloc())); }
+
+   icont_iterator erase_after_range(const icont_iterator &before_first, const icont_iterator &last, version_2)
+   {
+      NodeAlloc & nalloc = this->node_alloc();
+      typename NodeAlloc::multiallocation_chain chain;
+      const allocator_node_destroyer_and_chain_builder<NodeAlloc> chain_builder(nalloc, chain);
+      icont_iterator ret_it = this->icont().erase_after_and_dispose(before_first, last, chain_builder);
       nalloc.deallocate_individual(chain);
       return ret_it;
    }

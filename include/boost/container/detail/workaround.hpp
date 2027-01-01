@@ -326,6 +326,35 @@ namespace boost {
   } while(0)
 #endif
 
+//Tells the compiler that the condition is not predictable, so that it uses a
+//conditional move instead of a branch. No-op on compilers lacking the builtin
+//(e.g. GCC and MSVC).
+#if BOOST_CONTAINER_HAS_BUILTIN(__builtin_unpredictable)
+#define BOOST_CONTAINER_UNPREDICTABLE(cond) __builtin_unpredictable(cond)
+#else
+#define BOOST_CONTAINER_UNPREDICTABLE(cond) (cond)
+#endif
+
+//Defined if the target processor has an instruction that selects one of two integer
+//registers without a branch. Only processors with verified code generation are listed.
+#if defined(__x86_64__) || defined(_M_X64)                           //cmov
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(__i686__) || defined(__SSE__)                          //cmov, since Pentium Pro
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(_M_IX86_FP)
+#if (_M_IX86_FP >= 1)                                                //cmov, /arch:SSE or higher
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#endif
+#elif defined(__aarch64__) || defined(_M_ARM64)                      //csel
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(_M_ARM) || (defined(__arm__) && (!defined(__thumb__) || defined(__thumb2__)))
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE                         //conditional mov, not in Thumb-1
+#elif defined(_ARCH_PWR8)                                            //isel
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#elif defined(__riscv_zicond)                                        //czero.eqz, czero.nez
+#define BOOST_CONTAINER_HAS_CONDITIONAL_MOVE
+#endif
+
 //Marks a pointer-returning function as never returning null, so callers can
 //elide the implicit null check (e.g. the one a new-expression performs on the
 //result of a custom placement operator new). No-op on compilers lacking the
@@ -372,6 +401,34 @@ namespace boost {
 #endif
 #if defined(__GNUC__) || defined(__clang__)
 #  pragma GCC diagnostic pop
+#endif
+
+//Marks a function that returns a new block pointer that does not alias any
+//pointer that is valid when the function returns, optimizing cached values.
+//Never use it on a function that can return a block that is already in use
+//(reallocation, expansion in place, allocation_command).
+#if defined(__has_attribute)
+#  if __has_attribute(malloc)
+#     define BOOST_CONTAINER_MALLOC_LIKE __attribute__((malloc))
+#  endif
+#endif
+#if !defined(BOOST_CONTAINER_MALLOC_LIKE) && defined(_MSC_VER)
+#  define BOOST_CONTAINER_MALLOC_LIKE __declspec(restrict)
+#endif
+#ifndef BOOST_CONTAINER_MALLOC_LIKE
+#  define BOOST_CONTAINER_MALLOC_LIKE
+#endif
+
+//Tells the compiler that the returned pointer is aligned to the value of
+//parameter IDX (1-based; in a non-static member function 'this' is 1).
+//The value must be a non-zero power of two: anything else is undefined.
+#if defined(__has_attribute)
+#  if __has_attribute(alloc_align)
+#     define BOOST_CONTAINER_ALLOC_ALIGN(IDX) __attribute__((alloc_align(IDX)))
+#  endif
+#endif
+#ifndef BOOST_CONTAINER_ALLOC_ALIGN
+#  define BOOST_CONTAINER_ALLOC_ALIGN(IDX)
 #endif
 
 //Software prefetch hint for a raw pointer 'p' (no fancy-pointer support).

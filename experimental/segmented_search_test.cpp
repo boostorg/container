@@ -654,6 +654,85 @@ void test_search_sentinel_not_found()
    test_search_sentinel_not_found_cont(v);
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// One-byte integral elements: the candidates are found with segmented_find
+// (memchr). Haystacks of few distinct values give many candidates and
+// partial matches. The needles are taken from the haystack, so they are
+// found, or are changed in the last element.
+//////////////////////////////////////////////////////////////////////////////
+
+//Position of the first occurrence of [n, n + nn) in [h, h + hn), or hn
+template<class E>
+std::size_t naive_search_pos(const E *h, std::size_t hn, const E *n, std::size_t nn)
+{
+   for(std::size_t i = 0; i + nn <= hn; ++i) {
+      std::size_t j = 0;
+      while(j != nn && h[i + j] == n[j])
+         ++j;
+      if(j == nn)
+         return i;
+   }
+   return hn;
+}
+
+template<class E, class Cont>
+void check_search_bytes(Cont &c, const E *h, std::size_t hn, const E *n, std::size_t nn)
+{
+   const std::size_t pos = naive_search_pos(h, hn, n, nn);
+   typename Cont::iterator expected = c.begin();
+   for(std::size_t i = 0; i != pos; ++i)
+      ++expected;
+   test_detail::seg_vector<E> sn;
+   for(std::size_t i = 0; i < nn; i += 3u)
+      sn.add_segment_range(n + i, n + (i + 3u < nn ? i + 3u : nn));
+   const boost::container::vector<E> vn(n, n + nn);
+   BOOST_TEST(segmented_search(c.begin(), c.end(), vn.begin(), vn.end()) == expected);
+   BOOST_TEST(segmented_search(c.begin(), c.end(), sn.begin(), sn.end()) == expected);
+}
+
+template<class E>
+void test_search_bytes_impl(unsigned alpha)
+{
+   const std::size_t hn = 600u;
+   E h[hn];
+   unsigned x = 12345u;
+   for(std::size_t i = 0; i != hn; ++i) {
+      x = x * 1103515245u + 12345u;
+      h[i] = static_cast<E>(200u + (x >> 16) % alpha);
+   }
+   const std::size_t lens[] = { 1u, 2u, 3u, 8u };
+   const std::size_t starts[] = { 0u, 1u, 250u, 590u };
+   const std::size_t blocks[] = { 1u, 7u, 64u };
+   for(std::size_t l = 0; l != sizeof(lens)/sizeof(lens[0]); ++l) {
+      for(std::size_t st = 0; st != sizeof(starts)/sizeof(starts[0]); ++st) {
+         const std::size_t nn = lens[l];
+         E n[8];
+         for(std::size_t i = 0; i != nn; ++i)
+            n[i] = h[starts[st] + i];
+         for(int changed = 0; changed != 2; ++changed) {
+            if(changed)
+               n[nn - 1u] = static_cast<E>(n[nn - 1u] + 1);
+            for(std::size_t b = 0; b != sizeof(blocks)/sizeof(blocks[0]); ++b) {
+               test_detail::seg_vector<E> c;
+               for(std::size_t i = 0; i < hn; i += blocks[b])
+                  c.add_segment_range(h + i, h + (i + blocks[b] < hn ? i + blocks[b] : hn));
+               check_search_bytes(c, h, hn, n, nn);
+            }
+            boost::container::vector<E> v(h, h + hn);
+            check_search_bytes(v, h, hn, n, nn);
+         }
+      }
+   }
+}
+
+void test_search_bytes()
+{
+   test_search_bytes_impl<char>(2u);
+   test_search_bytes_impl<char>(26u);
+   test_search_bytes_impl<signed char>(3u);
+   test_search_bytes_impl<unsigned char>(3u);
+}
+
 int main()
 {
    test_search_shape_matrix();
@@ -679,5 +758,6 @@ int main()
    test_search_forward_match_before_last_segment();
    test_search_comparison_count();
    test_search_sentinel_not_found();
+   test_search_bytes();
    return boost::report_errors();
 }

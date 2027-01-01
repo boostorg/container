@@ -107,6 +107,9 @@ struct intrusive_list_type
 //! not be invalidated or made to point to different elements unless that invalidation
 //! or mutation is explicit.
 //!
+//! swap(), and a move that transfers the nodes, keep the iterators, references and pointers
+//! to the elements valid: they refer to the same elements in the other list.
+//!
 //! \tparam T The type of object that is stored in the list
 //! \tparam Allocator The allocator used for all internal memory management. Use void
 //!   for the default allocator. An allocator whose \c value_type is \c void
@@ -175,7 +178,7 @@ class list
    //! <b>Throws</b>: If allocator_type's default constructor throws.
    //!
    //! <b>Complexity</b>: Constant.
-   list() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<ValueAllocator>::value)
+   list() BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<allocator_type>::value)
       : AllocHolder()
    {}
 
@@ -252,11 +255,11 @@ class list
       : AllocHolder(a)
    {  this->insert(this->cbegin(), x.begin(), x.end());   }
 
-   //! <b>Effects</b>: Move constructor sing the specified allocator.
+   //! <b>Effects</b>: Move constructor using the specified allocator.
    //!                 Moves x's resources to *this.
    //!
    //! <b>Throws</b>: Nothing if allocator_traits_type::is_always_equal::value is true.
-   //!   Otherwise, if allocation or value_type's copy constructor throws.
+   //!   Otherwise, if allocation or value_type's move constructor throws.
    //!
    //! <b>Complexity</b>: Constant if a == x.get_allocator(), linear otherwise.
    list(BOOST_RV_REF(list) x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type) &a)
@@ -264,7 +267,7 @@ class list
       : AllocHolder(a)
    {
       if(this->node_alloc() == x.node_alloc()){
-         this->icont().swap(x.icont());
+         this->icont().splice(this->icont().end(), x.icont());
       }
       else{
          this->insert(this->cbegin(), boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
@@ -322,30 +325,26 @@ class list
    list& operator=(BOOST_COPY_ASSIGN_REF(list) x)
    {
       if (BOOST_LIKELY(this != &x)) {
-         NodeAlloc &this_alloc     = this->node_alloc();
-         const NodeAlloc &x_alloc  = x.node_alloc();
-         dtl::bool_<allocator_traits_type::
-            propagate_on_container_copy_assignment::value> flag;
-         if(flag && this_alloc != x_alloc){
-            this->clear();
-         }
-         this->AllocHolder::copy_assign_alloc(x);
+         this->AllocHolder::copy_assign_alloc_and_clear(x);
          this->assign(x.begin(), x.end());
       }
       return *this;
    }
 
-   //! <b>Effects</b>: Move assignment. All x's values are transferred to *this.
+   //! <b>Effects</b>: Move assignment. If allocator_traits_type::propagate_on_container_move_assignment
+   //!   is true or this->get_allocator() == x.get_allocator(), the elements of x are transferred
+   //!   to *this: iterators, references and pointers to them remain valid and refer to elements
+   //!   of *this. Otherwise, each element of x is moved to an element of *this.
    //!
-   //! <b>Postcondition</b>: x.empty(). *this contains a the elements x had
-   //!   before the function.
+   //! <b>Postcondition</b>: *this contains the elements x had before the function. If the
+   //!   elements were transferred, x.empty(). Otherwise, x is in a valid but unspecified state.
    //!
    //! <b>Throws</b>: If allocator_traits_type::propagate_on_container_move_assignment
    //!   is false and (allocation throws or value_type's move constructor throws)
    //!
    //! <b>Complexity</b>: Constant if allocator_traits_type::
    //!   propagate_on_container_move_assignment is true or
-   //!   this->get>allocator() == x.get_allocator(). Linear otherwise.
+   //!   this->get_allocator() == x.get_allocator(). Linear otherwise.
    list& operator=(BOOST_RV_REF(list) x)
       BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_move_assignment::value
                                   || allocator_traits_type::is_always_equal::value)
@@ -406,8 +405,10 @@ class list
       const iterator last1 = this->end();
       for ( ; first1 != last1 && first != last; ++first1, ++first)
          *first1 = *first;
-      if (first == last)
-         this->erase(first1, last1);
+      if (first == last){
+         if (first1 != last1)
+            this->erase(first1, last1);
+      }
       else{
          this->insert(last1, first, last);
       }
@@ -749,7 +750,7 @@ class list
    iterator emplace(const_iterator position, BOOST_FWD_REF(Args)... args)
    {
       BOOST_ASSERT((priv_is_linked)(position));
-      NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
+      const NodePtr pnode(AllocHolder::create_node(boost::forward<Args>(args)...));
       return iterator(this->icont().insert(position.get(), *pnode));
    }
 
@@ -767,7 +768,7 @@ class list
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace(const_iterator position BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      BOOST_ASSERT(position == this->cend() || (--(++position) == position) );\
+      BOOST_ASSERT((priv_is_linked)(position));\
       NodePtr pnode (AllocHolder::create_node(BOOST_MOVE_FWD##N));\
       return iterator(this->icont().insert(position.get(), *pnode));\
    }\
@@ -882,7 +883,7 @@ class list
       #if !defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
       , typename dtl::enable_if_c
          < !dtl::is_convertible<InpIt, size_type>::value
-            && (dtl::is_input_iterator<InpIt>::value
+            && (!dtl::is_forward_or_better_iterator<InpIt>::value
                 || dtl::is_same<alloc_version, version_1>::value
                )
          >::type * = 0
@@ -912,18 +913,17 @@ class list
    iterator insert(const_iterator position, FwdIt first, FwdIt last
       , typename dtl::enable_if_c
          < !dtl::is_convertible<FwdIt, size_type>::value
-            && !(dtl::is_input_iterator<FwdIt>::value
-                || dtl::is_same<alloc_version, version_1>::value
-               )
+            && dtl::is_forward_or_better_iterator<FwdIt>::value
+            && !dtl::is_same<alloc_version, version_1>::value
          >::type * = 0
       )
    {
       BOOST_ASSERT((priv_is_linked)(position));
       //Optimized allocation and construction
-      insertion_functor func(this->icont(), position.get());
+      const insertion_functor func(this->icont(), position.get());
       typename Icont::iterator ret;
       BOOST_CONTAINER_TRY{
-         ret = this->allocate_many_and_construct(first, boost::container::iterator_udistance(first, last), func);
+         ret = this->allocate_many_and_construct(first, size_type(boost::container::iterator_udistance(first, last)), func);
       }
       BOOST_CONTAINER_CATCH(...){
          //No effects: erase the inserted elements (func.result() is the first one)
@@ -1009,9 +1009,7 @@ class list
    //! <b>Throws</b>: Nothing.
    //!
    //! <b>Complexity</b>: Constant.
-   void swap(list& x)
-      BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_swap::value
-                               || allocator_traits_type::is_always_equal::value)
+   void swap(list& x) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(allocator_traits_type::propagate_on_container_swap::value ||
                    allocator_traits_type::is_always_equal::value ||
@@ -1034,7 +1032,8 @@ class list
    //////////////////////////////////////////////
 
    //! <b>Requires</b>: p must point to an element contained
-   //!   by the list. x != *this. this' allocator and x's allocator shall compare equal
+   //!   by the list. x != *this. this' allocator and x's allocator shall compare equal.
+   //!   size() + x.size() <= max_size().
    //!
    //! <b>Effects</b>: Transfers all the elements of list x to this list, before the
    //!   the element pointed by p. No destructors or copy constructors are called.
@@ -1050,11 +1049,13 @@ class list
       BOOST_ASSERT((priv_is_linked)(p));
       BOOST_ASSERT(this != &x);
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      BOOST_ASSERT(this->AllocHolder::can_add(x.size()));
       this->icont().splice(p.get(), x.icont());
    }
 
    //! <b>Requires</b>: p must point to an element contained
-   //!   by the list. x != *this. this' allocator and x's allocator shall compare equal
+   //!   by the list. x != *this. this' allocator and x's allocator shall compare equal.
+   //!   size() + x.size() <= max_size().
    //!
    //! <b>Effects</b>: Transfers all the elements of list x to this list, before the
    //!   the element pointed by p. No destructors or copy constructors are called.
@@ -1073,6 +1074,7 @@ class list
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. i must point to an element contained in list x.
+   //!   If x is not *this, size() < max_size().
    //!   this' allocator and x's allocator shall compare equal
    //!
    //! <b>Effects</b>: Transfers the value pointed by i, from list x to this list,
@@ -1089,11 +1091,13 @@ class list
    {
       BOOST_ASSERT((priv_is_linked)(p));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(1u));
       this->icont().splice(p.get(), x.icont(), i.get());
    }
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. i must point to an element contained in list x.
+   //!   If x is not *this, size() < max_size().
    //!   this' allocator and x's allocator shall compare equal.
    //!
    //! <b>Effects</b>: Transfers the value pointed by i, from list x to this list,
@@ -1115,6 +1119,7 @@ class list
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. first and last must point to elements contained in list x.
+   //!   If x is not *this, size() + distance(first, last) <= max_size().
    //!   this' allocator and x's allocator shall compare equal
    //!
    //! <b>Effects</b>: Transfers the range pointed by first and last from list x to this list,
@@ -1132,11 +1137,13 @@ class list
       BOOST_ASSERT(first == last || (first != x.cend() && x.priv_is_linked(first)));
       BOOST_ASSERT(first == last || x.priv_is_linked(last));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(static_cast<size_type>(boost::container::iterator_udistance(first, last))));
       this->icont().splice(p.get(), x.icont(), first.get(), last.get());
    }
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. first and last must point to elements contained in list x.
+   //!   If x is not *this, size() + distance(first, last) <= max_size().
    //!   this' allocator and x's allocator shall compare equal.
    //!
    //! <b>Effects</b>: Transfers the range pointed by first and last from list x to this list,
@@ -1157,6 +1164,7 @@ class list
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. first and last must point to elements contained in list x.
+   //!   If x is not *this, size() + distance(first, last) <= max_size().
    //!   n == distance(first, last). this' allocator and x's allocator shall compare equal
    //!
    //! <b>Effects</b>: Transfers the range pointed by first and last from list x to this list,
@@ -1172,12 +1180,17 @@ class list
    //! <b>Note</b>: Non-standard extension
    void splice(const_iterator p, list &x, const_iterator first, const_iterator last, size_type n) BOOST_NOEXCEPT_OR_NOTHROW
    {
+      BOOST_ASSERT((priv_is_linked)(p));
+      BOOST_ASSERT(first == last || (first != x.cend() && x.priv_is_linked(first)));
+      BOOST_ASSERT(first == last || x.priv_is_linked(last));
       BOOST_ASSERT(this->node_alloc() == x.node_alloc());
+      BOOST_ASSERT(this == &x || this->AllocHolder::can_add(n));
       this->icont().splice(p.get(), x.icont(), first.get(), last.get(), n);
    }
 
    //! <b>Requires</b>: p must point to an element contained
    //!   by this list. first and last must point to elements contained in list x.
+   //!   If x is not *this, size() + distance(first, last) <= max_size().
    //!   n == distance(first, last). this' allocator and x's allocator shall compare equal
    //!
    //! <b>Effects</b>: Transfers the range pointed by first and last from list x to this list,
@@ -1220,10 +1233,7 @@ class list
    //!   and iterators to elements that are not removed remain valid.
    template <class Pred>
    size_type remove_if(Pred pred)
-   {
-      typedef value_to_node_compare<Node, Pred> value_to_node_compare_type;
-      return this->icont().remove_and_dispose_if(value_to_node_compare_type(pred), Destroyer(this->node_alloc()));
-   }
+   {  return this->AllocHolder::remove_and_destroy_if(pred);  }
 
    //! <b>Effects</b>: Removes adjacent duplicate elements or adjacent
    //!   elements that are equal from the list.
@@ -1252,10 +1262,7 @@ class list
    //!   and iterators to elements that are not removed remain valid.
    template <class BinaryPredicate>
    size_type unique(BinaryPredicate binary_pred)
-   {
-      typedef value_to_node_compare<Node, BinaryPredicate> value_to_node_compare_type;
-      return this->icont().unique_and_dispose(value_to_node_compare_type(binary_pred), Destroyer(this->node_alloc()));
-   }
+   {  return this->AllocHolder::unique_and_destroy(binary_pred);  }
 
    //! <b>Effects</b>: If x is *this, the function has no effect. Otherwise,
    //!   this function removes all of x's elements and inserts them
@@ -1263,7 +1270,9 @@ class list
    //!   that is, if an element from *this is equivalent to one from x, then the element
    //!   from *this will precede the one from x.
    //!
-   //! <b>Throws</b>: If comparison throws.
+   //! <b>Throws</b>: If comparison throws, or
+   //!   length_error if x is not *this and size() + x.size() > max_size().
+   //!   In that case neither *this nor x is changed.
    //!
    //! <b>Complexity</b>: This function is linear time: it performs at most
    //!   size() + x.size() - 1 comparisons.
@@ -1276,7 +1285,9 @@ class list
    //!   that is, if an element from *this is equivalent to one from x, then the element
    //!   from *this will precede the one from x.
    //!
-   //! <b>Throws</b>: If comparison throws.
+   //! <b>Throws</b>: If comparison throws, or
+   //!   length_error if x is not *this and size() + x.size() > max_size().
+   //!   In that case neither *this nor x is changed.
    //!
    //! <b>Complexity</b>: This function is linear time: it performs at most
    //!   size() + x.size() - 1 comparisons.
@@ -1291,7 +1302,9 @@ class list
    //!   in order into *this. The merge is stable; that is, if an element from *this is
    //!   equivalent to one from x, then the element from *this will precede the one from x.
    //!
-   //! <b>Throws</b>: If comp throws.
+   //! <b>Throws</b>: If comp throws, or
+   //!   length_error if x is not *this and size() + x.size() > max_size().
+   //!   In that case neither *this nor x is changed.
    //!
    //! <b>Complexity</b>: This function is linear time: it performs at most
    //!   size() + x.size() - 1 comparisons.
@@ -1299,12 +1312,7 @@ class list
    //! <b>Note</b>: Iterators and references to *this are not invalidated.
    template <class StrictWeakOrdering>
    void merge(list &x, const StrictWeakOrdering &comp)
-   {
-      //Boost.Intrusive merge has no effect if &x == this
-      BOOST_ASSERT(this->node_alloc() == x.node_alloc());
-      typedef value_to_node_compare<Node, StrictWeakOrdering> value_to_node_compare_type;
-      this->icont().merge(x.icont(), value_to_node_compare_type(comp));
-   }
+   {  this->AllocHolder::merge_nodes(x, comp, "list::merge max_size() exceeded");  }
 
    //! <b>Requires</b>: p must be a comparison function that induces a strict weak
    //!   ordering and both *this and x must be sorted according to that ordering
@@ -1314,7 +1322,9 @@ class list
    //!   in order into *this. The merge is stable; that is, if an element from *this is
    //!   equivalent to one from x, then the element from *this will precede the one from x.
    //!
-   //! <b>Throws</b>: If comp throws.
+   //! <b>Throws</b>: If comp throws, or
+   //!   length_error if x is not *this and size() + x.size() > max_size().
+   //!   In that case neither *this nor x is changed.
    //!
    //! <b>Complexity</b>: This function is linear time: it performs at most
    //!   size() + x.size() - 1 comparisons.
@@ -1347,13 +1357,7 @@ class list
    //!   is the list's size.
    template <class StrictWeakOrdering>
    void sort(StrictWeakOrdering comp)
-   {
-      // nothing if the list has length 0 or 1.
-      if (this->size() < 2)
-         return;
-      typedef value_to_node_compare<Node, StrictWeakOrdering> value_to_node_compare_type;
-      this->icont().sort(value_to_node_compare_type(comp));
-   }
+   {  this->AllocHolder::sort_nodes(comp);  }
 
    //! <b>Effects</b>: Reverses the order of elements in the list.
    //!
@@ -1410,8 +1414,7 @@ class list
    //! <b>Effects</b>: x.swap(y)
    //!
    //! <b>Complexity</b>: Constant.
-   inline friend void swap(list& x, list& y)
-       BOOST_NOEXCEPT_IF(BOOST_NOEXCEPT(x.swap(y)))
+   inline friend void swap(list& x, list& y) BOOST_NOEXCEPT_OR_NOTHROW
    {  x.swap(y);  }
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
@@ -1423,12 +1426,7 @@ class list
 
    void priv_move_assign(BOOST_RV_REF(list) x, dtl::bool_<true> /*steal_resources*/)
    {
-      //Destroy objects but retain memory in case x reuses it in the future
-      this->clear();
-      //Move allocator if needed
-      this->AllocHolder::move_assign_alloc(x);
-      //Obtain resources
-      this->icont() = boost::move(x.icont());
+      this->AllocHolder::move_assign_steal(x);
    }
 
    void priv_move_assign(BOOST_RV_REF(list) x, dtl::bool_<false> /*steal_resources*/)
@@ -1481,14 +1479,14 @@ class list
    iterator priv_insert(const_iterator p, const T &x)
    {
       BOOST_ASSERT((priv_is_linked)(p));
-      NodePtr tmp = AllocHolder::create_node(x);
+      const NodePtr tmp = AllocHolder::create_node(x);
       return iterator(this->icont().insert(p.get(), *tmp));
    }
 
    iterator priv_insert(const_iterator p, BOOST_RV_REF(T) x)
    {
       BOOST_ASSERT((priv_is_linked)(p));
-      NodePtr tmp = AllocHolder::create_node(boost::move(x));
+      const NodePtr tmp = AllocHolder::create_node(boost::move(x));
       return iterator(this->icont().insert(p.get(), *tmp));
    }
 

@@ -17,7 +17,9 @@ int main() { return 0; }
 #include <boost/config.hpp>
 #include <boost/config/workaround.hpp>
 #include <boost/container/hub.hpp>
+#include "deduction_guides_test.hpp"
 #include "allocator_test.hpp"
+#include "propagation_test_allocator.hpp"
 #include <boost/container/new_allocator.hpp>
 #include <boost/container/pmr/hub.hpp>
 #include <boost/container/throw_exception.hpp>
@@ -52,6 +54,8 @@ int main() { return 0; }
 #include <utility>
 #include <vector>
 #include "hub_utility.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 
 enum tracked_provenance { ab_ovo = 0, from_copy, from_move };
 
@@ -562,6 +566,29 @@ void test(const typename Hub::allocator_type& al = {})
     x.clear();
     BOOST_TEST(x.empty());
   }
+  {
+    /* clear() with full and partially full blocks */
+    Hub x{rng.begin(), rng.end(), al};
+    auto it = x.begin();
+    for(std::size_t i = 0; it != x.end(); ++i) {
+      if(i % 3 == 0) it = x.erase(it);
+      else ++it;
+    }
+    auto const cap = x.capacity();
+    auto const e = x.end();
+    x.clear();
+    BOOST_TEST(x.empty());
+    BOOST_TEST_EQ(x.size(), 0u);
+    BOOST_TEST(x.begin() == x.end());
+    BOOST_TEST(x.end() == e);
+    BOOST_TEST_EQ(x.capacity(), cap);
+    x.insert(rng.begin(), rng.end());
+    BOOST_TEST_EQ(x.capacity(), cap);
+    BOOST_TEST_EQ(x.size(), rng.size());
+    x.clear();
+    BOOST_TEST(x.empty());
+    BOOST_TEST_EQ(x.capacity(), cap);
+  }
 
   /* hive operations */
 
@@ -611,6 +638,9 @@ void test(const typename Hub::allocator_type& al = {})
       auto p = boost::pointer_traits<const_pointer>::pointer_to(*it);
       BOOST_TEST(x.get_iterator(p) == it);
       BOOST_TEST(cx.get_iterator(p) == it);
+      //get_iterator cannot throw
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(x.get_iterator(p)) ));
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(cx.get_iterator(p)) ));
     }
   }
 
@@ -765,6 +795,44 @@ const char *get_shared_memory_name()
    static std::string str = s.str();
    return str.c_str();
 }
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::hub>()));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub({1, 2, 3}))
+   , boost::container::hub<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub({1, 2, 3}, std::allocator<int>()))
+   , boost::container::hub<int, std::allocator<int> > >::value));
+#if !defined(BOOST_CONTAINER_HUB_NO_RANGES)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub(boost::container::from_range, std::vector<short>()))
+   , boost::container::hub<short> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
+   < decltype(boost::container::hub(boost::container::from_range, std::vector<short>(), std::allocator<short>()))
+   , boost::container::hub<short, std::allocator<short> > >::value));
+#endif
+#endif
+
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::bidirectional_container_iterators_are_nothrow
+   < boost::container::hub<int> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//The operations that do not allocate memory or move elements cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_basic_ops_are_nothrow
+   < boost::container::hub<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_reverse_ops_are_nothrow
+   < boost::container::hub<int> >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::hub<int, propagation_test_allocator<int, 0> > nonpropagating_hub_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_hub_t&>().swap(boost::move_detail::declval<nonpropagating_hub_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_hub_t&>(), boost::move_detail::declval<nonpropagating_hub_t&>())) ));
 #endif
 
 int main()

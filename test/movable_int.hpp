@@ -14,6 +14,7 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/move/utility_core.hpp>
+#include <boost/move/detail/type_traits.hpp>
 #include <ostream>
 #include <climits>
 #include <boost/assert.hpp>
@@ -69,14 +70,14 @@ class movable_int
       ++count;
    }
 
-   movable_int(BOOST_RV_REF(movable_int) mmi)
+   movable_int(BOOST_RV_REF(movable_int) mmi) BOOST_NOEXCEPT_OR_NOTHROW
       :  m_int(mmi.m_int)
    {
       BOOST_ASSERT(&mmi != this);
       mmi.m_int = 0; ++count;
    }
 
-   movable_int & operator= (BOOST_RV_REF(movable_int) mmi)
+   movable_int & operator= (BOOST_RV_REF(movable_int) mmi) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(&mmi != this);
       this->m_int = mmi.m_int;   mmi.m_int = 0; return *this;
@@ -177,7 +178,7 @@ class moveconstruct_int
       ++count;
    }
 
-   moveconstruct_int(BOOST_RV_REF(moveconstruct_int) mmi)
+   moveconstruct_int(BOOST_RV_REF(moveconstruct_int) mmi) BOOST_NOEXCEPT_OR_NOTHROW
       : m_int(mmi.m_int)
    {
       BOOST_ASSERT(&mmi != this);
@@ -319,7 +320,7 @@ class movable_and_copyable_int
       ++count;
    }
 
-   movable_and_copyable_int(BOOST_RV_REF(movable_and_copyable_int) mmi)
+   movable_and_copyable_int(BOOST_RV_REF(movable_and_copyable_int) mmi) BOOST_NOEXCEPT_OR_NOTHROW
       :  m_int(mmi.m_int)
    {
       BOOST_ASSERT(&mmi != this);
@@ -337,7 +338,7 @@ class movable_and_copyable_int
    movable_and_copyable_int &operator= (BOOST_COPY_ASSIGN_REF(movable_and_copyable_int) mi)
    {  this->m_int = mi.m_int;    return *this;  }
 
-   movable_and_copyable_int & operator= (BOOST_RV_REF(movable_and_copyable_int) mmi)
+   movable_and_copyable_int & operator= (BOOST_RV_REF(movable_and_copyable_int) mmi) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_ASSERT(&mmi != this);
       this->m_int = mmi.m_int;   mmi.m_int = 0;    return *this;
@@ -425,14 +426,14 @@ class copyable_int
       ++count;
    }
 
-   copyable_int(const copyable_int& mmi)
+   copyable_int(const copyable_int& mmi) BOOST_NOEXCEPT_OR_NOTHROW
       :  m_int(mmi.m_int)
    { ++count; }
 
    copyable_int & operator= (int i)
    {  this->m_int = i;  BOOST_ASSERT(this->m_int != INT_MIN); return *this;  }
 
-   copyable_int & operator= (const copyable_int &ci)
+   copyable_int & operator= (const copyable_int &ci) BOOST_NOEXCEPT_OR_NOTHROW
    {  this->m_int = ci.m_int;  BOOST_ASSERT(this->m_int != INT_MIN); return *this;  }
 
    ~copyable_int()
@@ -497,6 +498,61 @@ struct is_copyable<copyable_int>
 {
    static const bool value = true;
 };
+
+}  //namespace test {
+}  //namespace container {
+}  //namespace boost {
+
+#if defined(BOOST_NO_CXX11_NOEXCEPT) || defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+//The traits can not detect the operations that do not throw
+namespace boost {
+namespace move_detail {
+
+template<>
+struct is_nothrow_move_constructible< ::boost::container::test::movable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_assignable< ::boost::container::test::movable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_constructible< ::boost::container::test::moveconstruct_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_constructible< ::boost::container::test::movable_and_copyable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_assignable< ::boost::container::test::movable_and_copyable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_copy_constructible< ::boost::container::test::copyable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_copy_assignable< ::boost::container::test::copyable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_constructible< ::boost::container::test::copyable_int >
+{  static const bool value = true;  };
+
+template<>
+struct is_nothrow_move_assignable< ::boost::container::test::copyable_int >
+{  static const bool value = true;  };
+
+}  //namespace move_detail {
+}  //namespace boost {
+
+#endif
+
+namespace boost {
+namespace container {
+namespace test {
 
 /////////////////////////
 //

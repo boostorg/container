@@ -34,13 +34,12 @@
 #include <boost/container/throw_exception.hpp>
 #include <boost/container/options.hpp>
 
-#include <boost/container/detail/guards_dended.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
-#include <boost/container/detail/destroyers.hpp>
 #include <boost/container/detail/min_max.hpp>
 #include <boost/container/detail/next_capacity.hpp>
 #include <boost/container/detail/alloc_helpers.hpp>
+#include <boost/container/detail/rollback_utils.hpp>
 #include <boost/container/detail/advanced_insert_int.hpp>
 #include <boost/container/detail/addressof.hpp>
 
@@ -303,18 +302,6 @@ struct devector_base
       return boost::movelib::to_raw_pointer(this->m_buffer) + this->m_front_idx;
    }
 
-   BOOST_CONTAINER_NODISCARD BOOST_CONTAINER_FORCEINLINE
-   size_type pos_to_index(const_iterator i) const 
-   {
-      return static_cast<size_type>(i - cbegin());
-   }
-
-   BOOST_CONTAINER_NODISCARD BOOST_CONTAINER_FORCEINLINE
-   bool should_move_back(const_iterator i) const 
-   {
-      return static_cast<size_type>(this->pos_to_index(i)) >= this->size()/2u;
-   }
-
    inline static iterator unconst_iterator(const_iterator i)
    {
       return boost::intrusive::pointer_traits<pointer>::const_cast_from(i);
@@ -410,8 +397,6 @@ struct devector_base_of
 struct reserve_only_tag_t {};
 struct reserve_uninitialized_t {};
 
-//struct unsafe_uninitialized_tag_t {};
-
 /**
  * A vector-like sequence container providing front and back operations
  * (e.g: `push_front`/`pop_front`/`push_back`/`pop_back`) with amortized constant complexity.
@@ -452,6 +437,9 @@ struct reserve_uninitialized_t {};
  *
  * **Remark**: If a method invalidates some iterators, it also invalidates references
  * and pointers to the elements pointed by the invalidated iterators.
+ *
+ * swap(), and a move that transfers the buffer, keep the iterators, references and pointers
+ * to the elements valid: they refer to the same elements in the other devector.
  *
  *! \tparam Options A type produced from \c boost::container::devector_options.
  *
@@ -542,7 +530,7 @@ class devector
    using base_t::set_capacity;
 
    // Guard to deallocate buffer on exception
-   typedef typename detail::allocation_guard<allocator_type> allocation_guard;
+   typedef dtl::scoped_array_deallocator<allocator_type> allocation_guard;
 
    // Random access pseudo iterator always yielding to the same result
    typedef constant_iterator<T> cvalue_iterator;
@@ -664,7 +652,7 @@ class devector
    {
       this->priv_reserve(n, 0u, n);
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, al);
+      allocation_guard buffer_guard(this->m_buffer, al, this->m_capacity);
       boost::container::uninitialized_value_init_alloc_n(al, n, this->priv_raw_begin());
       buffer_guard.release();
       BOOST_ASSERT(invariants_ok());
@@ -686,7 +674,7 @@ class devector
    {
       this->priv_reserve(n, 0u, n);
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, al);
+      allocation_guard buffer_guard(this->m_buffer, al, this->m_capacity);
       boost::container::uninitialized_default_init_alloc_n(al, n, this->priv_raw_begin());
       buffer_guard.release();
       BOOST_ASSERT(invariants_ok());
@@ -708,8 +696,7 @@ class devector
    devector(size_type n, const T& value, const allocator_type& a = allocator_type())
       : alloc_holder_t(a)
    {
-      this->priv_reserve(n, 0u, n);
-      construct_from_range(cvalue_iterator(value, n), cvalue_iterator());
+      this->priv_construct_from_range(cvalue_iterator(value, n), cvalue_iterator(), n);
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -741,7 +728,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
       : alloc_holder_t(a)
@@ -753,7 +740,7 @@ class devector
          BOOST_ASSERT(invariants_ok());
       }
       BOOST_CONTAINER_CATCH(...){
-         this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
+         this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
          this->deallocate_buffer();
          BOOST_CONTAINER_RETHROW
       }
@@ -768,14 +755,12 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
       : alloc_holder_t(a)
    {
-      const size_type n = boost::container::iterator_udistance(first, last);
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(first, last);
+      this->priv_construct_from_range(first, last, boost::container::iterator_udistance(first, last));
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -797,9 +782,7 @@ class devector
    devector(const devector& x)
       : alloc_holder_t(allocator_traits_type::select_on_container_copy_construction(static_cast<const allocator_type&>(x)))
    {
-      const size_type n = x.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(x.begin(), x.end());
+      this->priv_construct_from_range(x.begin(), x.end(), x.size());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -819,9 +802,7 @@ class devector
    devector(const devector& x, const BOOST_CONTAINER_DOC1ST(allocator_type, typename dtl::type_identity<allocator_type>::type)& a)
       : alloc_holder_t(a)
    {
-      const size_type n = x.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(x.begin(), x.end());
+      this->priv_construct_from_range(x.begin(), x.end(), x.size());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -844,10 +825,7 @@ class devector
       #ifdef BOOST_CONTAINER_DEVECTOR_ALLOC_STATS
       this->m_capacity_alloc_count = 0;
       #endif
-      rhs.m_buffer = pointer();
-      rhs.set_front_idx(0u);
-      rhs.set_back_idx(0u);
-      rhs.set_capacity(0u);
+      rhs.priv_reset();
       BOOST_ASSERT(      invariants_ok());
       BOOST_ASSERT(rhs.invariants_ok());
    }
@@ -871,21 +849,12 @@ class devector
    {
       if (allocator_traits_type::is_always_equal::value || static_cast<allocator_type&>(*this) == static_cast<allocator_type&>(rhs)) {
          //Equal allocators: take the buffer of rhs
-         this->m_buffer = rhs.m_buffer;
-         this->set_front_idx(rhs.m_front_idx);
-         this->set_back_idx(rhs.m_back_idx);
-         this->set_capacity(rhs.m_capacity);
-         rhs.m_capacity = 0u;
-         rhs.m_buffer = pointer();
-         rhs.m_front_idx = 0;
-         rhs.m_back_idx = 0;
+         this->priv_steal(rhs);
       }
-      else if (const size_type n = rhs.size()) {
-         //Unequal allocators, we can take rhs's so we need to allocate
-         this->m_buffer = this->allocate(n);
-         this->set_capacity(n);
-         this->set_back_idx(n);
-         this->construct_from_range(boost::make_move_iterator(rhs.begin()), boost::make_move_iterator(rhs.end()));
+      else {
+         //Unequal allocators: allocate and move the elements
+         this->priv_construct_from_range
+            (boost::make_move_iterator(rhs.begin()), boost::make_move_iterator(rhs.end()), rhs.size());
       }
       BOOST_ASSERT(      invariants_ok());
       BOOST_ASSERT(rhs.invariants_ok());
@@ -898,9 +867,7 @@ class devector
    devector(const std::initializer_list<T>& il, const allocator_type& a = allocator_type())
       : alloc_holder_t(a)
    {
-      const size_type n = il.size();
-      this->priv_reserve(n, 0u, n);
-      this->construct_from_range(il.begin(), il.end());
+      this->priv_construct_from_range(il.begin(), il.end(), il.size());
       BOOST_ASSERT(invariants_ok());
    }
    #endif
@@ -913,7 +880,7 @@ class devector
    */
 ~devector() BOOST_NOEXCEPT
 {
-   this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
+   this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
    this->deallocate_buffer();
 }
 
@@ -955,25 +922,13 @@ class devector
             this->clear();
             this->deallocate_buffer();
             //Leave a valid empty devector in case the copy below throws
-            this->m_capacity = 0u;
-            this->m_buffer = pointer();
-            this->m_front_idx = 0u;
-            this->set_back_idx(0u);
+            this->priv_reset();
          }
-         dtl::bool_<do_propagate> flag;
-         dtl::assign_alloc(this_alloc, other_alloc, flag);
+         //Before C++17 this branch is always instantiated: do not require an assignable allocator
+         dtl::assign_alloc(this_alloc, other_alloc, dtl::bool_<do_propagate>());
       }
 
-      size_type n = x.size();
-      if (this->m_capacity >= n) {
-         this->overwrite_buffer(x.begin(), x.end());
-      }
-      else {
-         this->allocate_and_copy_range(x.begin(), x.end());
-      }
-
-      BOOST_ASSERT(invariants_ok());
-
+      this->assign(x.begin(), x.end());
       return *this;
    }
 
@@ -993,7 +948,7 @@ class devector
    *
    * **Complexity**: Constant if allocator_traits_type::
    *   propagate_on_container_move_assignment is true or
-   *   this->get>allocator() == x.get_allocator(). Linear otherwise.
+   *   this->get_allocator() == x.get_allocator(). Linear otherwise.
    */
    devector& operator=(BOOST_RV_REF(devector) x)
       BOOST_NOEXCEPT_IF(allocator_traits_type::propagate_on_container_move_assignment::value
@@ -1070,7 +1025,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
    {
@@ -1089,7 +1044,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
    {
@@ -1130,8 +1085,8 @@ class devector
    inline void assign(size_type n, const T& u)
    {
       BOOST_ASSERT(!this->priv_is_element_address(dtl::addressof(u)));
-      cvalue_iterator first(u, n);
-      cvalue_iterator last;
+      const cvalue_iterator first(u, n);
+      const cvalue_iterator last;
       this->assign(first, last);
    }
 
@@ -1363,7 +1318,9 @@ class devector
    *
    * **Postcondition**: `sz == size()`.
    *
-   * **Exceptions**: Strong exception guarantee.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `sz`.
    *
@@ -1396,7 +1353,9 @@ class devector
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Strong exception guarantee.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `sz`.
    */
@@ -1416,7 +1375,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1425,22 +1386,24 @@ class devector
     */
    inline void resize_front(size_type sz)
    {
-      resize_front_impl(sz, dtl::insert_value_initialized_n_proxy<allocator_type>());
+      resize_front_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, value_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
    /**
     * **Effects**: If `sz` is greater than the size of `*this`,
-    * additional value-initialized elements are inserted
+    * additional default-initialized elements are inserted
     * to the front. Invalidates iterators if reallocation is needed.
-    * If `sz` is smaller than than the size of `*this`,
+    * If `sz` is smaller than the size of `*this`,
     * elements are popped from the front.
     *
     * **Requires**: T shall be [MoveInsertable] into *this and default_initializable.
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1448,7 +1411,7 @@ class devector
     */
    inline void resize_front(size_type sz, default_init_t)
    {
-      resize_front_impl(sz, dtl::insert_default_initialized_n_proxy<allocator_type>());
+      resize_front_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, default_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -1465,7 +1428,9 @@ class devector
     *
     * **Requires**: `T` shall be [CopyInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     */
@@ -1486,7 +1451,9 @@ class devector
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1495,22 +1462,24 @@ class devector
     */
    inline void resize_back(size_type sz)
    {
-      resize_back_impl(sz, dtl::insert_value_initialized_n_proxy<allocator_type>());
+      resize_back_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, value_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
    /**
     * **Effects**: If `sz` is greater than the size of `*this`,
-    * additional value-initialized elements are inserted
+    * additional default-initialized elements are inserted
     * to the back. Invalidates iterators if reallocation is needed.
-    * If `sz` is smaller than than the size of `*this`,
+    * If `sz` is smaller than the size of `*this`,
     * elements are popped from the back.
     *
     * **Requires**: T shall be [MoveInsertable] into *this and default initializable.
     *
     * **Postcondition**: `sz == size()`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     *
@@ -1518,7 +1487,7 @@ class devector
     */
    inline void resize_back(size_type sz, default_init_t)
    {
-      resize_back_impl(sz, dtl::insert_default_initialized_n_proxy<allocator_type>());
+      resize_back_impl(sz, dtl::insert_initialized_n_proxy<allocator_type, default_init_t>());
       BOOST_ASSERT(invariants_ok());
    }
 
@@ -1534,7 +1503,9 @@ class devector
     *
     * **Requires**: `T` shall be [CopyInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of `*this` and `sz`.
     */
@@ -1561,7 +1532,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: length_error if `new_capacity > max_size()`.
     */
@@ -1590,7 +1563,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: `length_error` if `new_capacity > max_size()`.
     */
@@ -1618,7 +1593,9 @@ class devector
     *
     * **Complexity**: Linear in the size of *this.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Throws**: length_error if `new_capacity > max_size()`.
     */
@@ -1646,20 +1623,23 @@ class devector
    /**
     * [MoveInsertable]: http://en.cppreference.com/w/cpp/concept/MoveInsertable
     *
-    * **Effects**: Moves the elements to a new buffer of `size()` elements, with no free space
-    * at the front or at the back: `front_free_capacity() == 0 && back_free_capacity() == 0`.
-    * Invalidates iterators. `capacity()` can then be smaller than `size()` (see `capacity()`).
+    * **Effects**: If there is free space at the front or at the back, moves the elements to a new
+    * buffer of `size()` elements and invalidates iterators. Otherwise, there are no effects.
+    * After the call, `front_free_capacity() == 0 && back_free_capacity() == 0`.
+    * `capacity()` can then be smaller than `size()` (see `capacity()`).
     *
     * **Requires**: `T` shall be [MoveInsertable] into `*this`.
     *
-    * **Exceptions**: Strong exception guarantee.
+    * **Exceptions**:
+    * - No effects if the move construction of `T` is `noexcept`.
+    * - Otherwise: The elements can change, but the devector is valid.
     *
     * **Complexity**: Linear in the size of *this.
     */
    inline void shrink_to_fit()
    {
-      if(this->front_capacity() || this->back_capacity())
-            this->reallocate_at(size(), 0);
+      if(this->front_free_capacity() || this->back_free_capacity())
+         this->reallocate_at(size(), 0);
    }
 
    // element access:
@@ -1819,16 +1799,15 @@ class devector
    /**
    * **Effects**: Pushes a new element to the front of the devector.
    * The element is constructed in-place, using the perfect forwarded `args`
-   * as constructor arguments. Invalidates iterators if reallocation is needed.
-   * (`front_free_capacity() == 0`)
+   * as constructor arguments. If `front_free_capacity() == 0`, the elements are
+   * relocated inside the buffer or moved to a new buffer and all iterators are
+   * invalidated. Otherwise, no iterator is invalidated.
    *
    * **Requires**: `T` shall be [EmplaceConstructible] from `args` and [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `front_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1842,7 +1821,7 @@ class devector
    {
       if (BOOST_LIKELY(front_free_capacity() != 0)) // fast path
       {
-         pointer const p = this->m_buffer + (this->m_front_idx - 1u);
+         T *const p = this->priv_raw_begin() - 1;
          this->alloc_construct(p, boost::forward<Args>(args)...);
          --this->m_front_idx;
          BOOST_ASSERT(invariants_ok());
@@ -1863,7 +1842,7 @@ class devector
    {\
       if (front_free_capacity())\
       {\
-         pointer const p = this->m_buffer + (this->m_front_idx - 1u);\
+         T *const p = this->priv_raw_begin() - 1;\
          this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
          --this->m_front_idx;\
          return *p;\
@@ -1885,16 +1864,15 @@ class devector
    * [CopyInsertable]: http://en.cppreference.com/w/cpp/concept/CopyInsertable
    *
    * **Effects**: Pushes the copy of `x` to the front of the devector.
-   * Invalidates iterators if reallocation is needed.
-   * (`front_free_capacity() == 0`)
+   * If `front_free_capacity() == 0`, the elements are relocated inside the buffer
+   * or moved to a new buffer and all iterators are invalidated. Otherwise, no
+   * iterator is invalidated.
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `front_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1905,16 +1883,16 @@ class devector
    * [MoveInsertable]: http://en.cppreference.com/w/cpp/concept/MoveInsertable
    *
    * **Effects**: Move constructs a new element at the front of the devector using `x`.
-   * Invalidates iterators if reallocation is needed.
-   * (`front_free_capacity() == 0`)
+   * If `front_free_capacity() == 0`, the elements are relocated inside the buffer
+   * or moved to a new buffer and all iterators are invalidated. Otherwise, no
+   * iterator is invalidated.
    *
    * **Requires**: `T` shall be [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`front_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * If `front_free_capacity() > 0` or if the `relocate_never` option is used, strong exception
-   * guarantee, not regarding the state of `x`.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `front_free_capacity() > 0`)
@@ -1937,7 +1915,7 @@ class devector
    void pop_front() BOOST_NOEXCEPT
    {
       BOOST_ASSERT(!empty());
-      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(this->m_buffer + this->m_front_idx));
+      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), this->priv_raw_begin());
       ++this->m_front_idx;
       BOOST_ASSERT(invariants_ok());
    }
@@ -1945,17 +1923,16 @@ class devector
    /**
    * **Effects**: Pushes a new element to the back of the devector.
    * The element is constructed in-place, using the perfect forwarded `args`
-   * as constructor arguments. Invalidates iterators if reallocation is needed.
-   * (`back_free_capacity() == 0`)
+   * as constructor arguments. If `back_free_capacity() == 0`, the elements are 
+   * relocated inside the buffer or moved to a new buffer and all iterators
+   * are invalidated. Otherwise, only the past-the-end iterator is invalidated.
    *
    * **Requires**: `T` shall be [EmplaceConstructible] from `args` and [MoveInsertable] into `*this`,
    * and [MoveAssignable].
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `back_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -1969,7 +1946,7 @@ class devector
    inline reference emplace_back(Args&&... args)
    {
       if (BOOST_LIKELY(this->back_free_capacity() != 0)){
-         pointer const p = this->m_buffer + this->m_back_idx;
+         T *const p = this->priv_raw_end();
          this->alloc_construct(p, boost::forward<Args>(args)...);
          ++this->m_back_idx;
          BOOST_ASSERT(invariants_ok());
@@ -1988,7 +1965,7 @@ class devector
    inline reference emplace_back(BOOST_MOVE_UREF##N)\
    {\
       if (this->back_free_capacity()){\
-         pointer const p = this->m_buffer + this->m_back_idx;\
+         T *const p = this->priv_raw_end();\
          this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
          ++this->m_back_idx;\
          return *p;\
@@ -2010,16 +1987,15 @@ class devector
    * [CopyInsertable]: http://en.cppreference.com/w/cpp/concept/CopyInsertable
    *
    * **Effects**: Pushes the copy of `x` to the back of the devector.
-   * Invalidates iterators if reallocation is needed.
-   * (`back_free_capacity() == 0`)
+   * If `back_free_capacity() == 0`, the elements are relocated inside the buffer
+   * or moved to a new buffer and all iterators are invalidated. Otherwise, only the
+   * past-the-end iterator is invalidated.
    *
    * **Requires**: `T` shall be [CopyInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * Strong exception guarantee if `back_free_capacity() > 0` or if the `relocate_never`
-   * option is used (the elements are never relocated).
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -2030,16 +2006,16 @@ class devector
    * [MoveInsertable]: http://en.cppreference.com/w/cpp/concept/MoveInsertable
    *
    * **Effects**: Move constructs a new element at the back of the devector using `x`.
-   * Invalidates iterators if reallocation is needed.
-   * (`back_free_capacity() == 0`)
+   * If `back_free_capacity() == 0`, the elements are relocated inside the buffer
+   * or moved to a new buffer and all iterators are invalidated. Otherwise, only
+   * the past-the-end iterator is invalidated.
    *
    * **Requires**: `T` shall be [MoveInsertable] into `*this`.
    *
-   * **Exceptions**: Basic exception guarantee: if the elements are relocated inside the
-   * buffer (`back_free_capacity() == 0` and there is free capacity at the other end) and the
-   * construction of the new element throws, the devector can lose its elements.
-   * If `back_free_capacity() > 0` or if the `relocate_never` option is used, strong exception
-   * guarantee, not regarding the state of `x`.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Amortized constant in the size of `*this`.
    * (Constant, if `back_free_capacity() > 0`)
@@ -2063,22 +2039,27 @@ class devector
    {
       BOOST_ASSERT(! empty());
       --this->m_back_idx;
-      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(this->m_buffer + this->m_back_idx));
+      allocator_traits_type::destroy(static_cast<allocator_type&>(*this), this->priv_raw_end());
       BOOST_ASSERT(invariants_ok());
    }
 
    /**
    * **Effects**: Constructs a new element before the element pointed by `position`.
    * The element is constructed in-place, using the perfect forwarded `args`
-   * as constructor arguments. Invalidates iterators if reallocation is needed.
+   * as constructor arguments.
+   * If the elements are relocated inside the buffer or moved to a new buffer, all iterators are
+   * invalidated. Otherwise, the elements on one side of `position` are moved: if the elements after
+   * `position` are moved, the iterators in [`position`, `end()`] are invalidated; if the elements
+   * before `position` are moved, the iterators in [`begin()`, `position`) are invalidated.
    *
    * **Requires**: `T` shall be [EmplaceConstructible], and [MoveInsertable] into `*this`,
    * and [MoveAssignable].
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2090,59 +2071,8 @@ class devector
    template <class... Args>
    iterator emplace(const_iterator position, Args&&... args)
    {
-      BOOST_ASSERT(position >= begin());
-      BOOST_ASSERT(position <= end());
       typedef dtl::insert_emplace_proxy<allocator_type, Args...> proxy_t;
-      bool prefer_move_back;
-      if (position == end()){
-         if(back_free_capacity()) // fast path
-         {
-            pointer const p = this->m_buffer + this->m_back_idx;
-            this->alloc_construct(p, boost::forward<Args>(args)...);
-            ++this->m_back_idx;
-            return iterator(p);
-         }
-         prefer_move_back = true;
-      }
-      else if (position == begin()){
-         if(front_free_capacity()) // secondary fast path
-         {
-            pointer const p = this->m_buffer + (this->m_front_idx - 1);
-            this->alloc_construct(p, boost::forward<Args>(args)...);
-            --this->m_front_idx;
-            return iterator(p);
-         }
-         prefer_move_back = false;
-      }
-      else{
-         iterator nonconst_pos = unconst_iterator(position);
-         prefer_move_back = should_move_back(position);
-         allocator_type &al = static_cast<allocator_type&>(*this);
-
-         if(prefer_move_back){
-            if(back_free_capacity()){
-               boost::container::expand_forward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , this->priv_raw_end()
-                  , 1, proxy_t(::boost::forward<Args>(args)...));
-               ++this->m_back_idx;
-               return nonconst_pos;
-            }
-         }
-         else{
-            if (front_free_capacity()){
-               boost::container::expand_backward_and_insert_nonempty_middle_alloc
-               (al
-                  , this->priv_raw_begin()
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , 1, proxy_t(::boost::forward<Args>(args)...));
-               --this->m_front_idx;
-               return --nonconst_pos;
-            }
-         }
-      }
-      return this->insert_range_slow_path(position, 1, proxy_t(::boost::forward<Args>(args)...));
+      return this->priv_insert_proxy(position, 1u, proxy_t(::boost::forward<Args>(args)...));
    }
 
    #else //defined(BOOST_CONTAINER_DOXYGEN_INVOKED) || !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -2151,59 +2081,8 @@ class devector
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
    iterator emplace(const_iterator position BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
-      BOOST_ASSERT(position >= begin());\
-      BOOST_ASSERT(position <= end());\
       typedef dtl::insert_emplace_proxy_arg##N<allocator_type  BOOST_MOVE_I##N BOOST_MOVE_TARG##N> proxy_t;\
-      bool prefer_move_back;\
-      if (position == end()){\
-         if(back_free_capacity())\
-         {\
-            pointer const p = this->m_buffer + this->m_back_idx;\
-            this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-            ++this->m_back_idx;\
-            return iterator(p);\
-         }\
-         prefer_move_back = true;\
-      }\
-      else if (position == begin()){\
-         if(front_free_capacity())\
-         {\
-            pointer const p = this->m_buffer + (this->m_front_idx - 1);\
-            this->alloc_construct(p BOOST_MOVE_I##N BOOST_MOVE_FWD##N);\
-            --this->m_front_idx;\
-            return iterator(p);\
-         }\
-         prefer_move_back = false;\
-      }\
-      else{\
-         iterator nonconst_pos = unconst_iterator(position);\
-         prefer_move_back = should_move_back(position);\
-         allocator_type &al = static_cast<allocator_type&>(*this);\
-         \
-         if(prefer_move_back){\
-            if(back_free_capacity()){\
-               boost::container::expand_forward_and_insert_nonempty_middle_alloc\
-                  ( al\
-                  , boost::movelib::to_raw_pointer(nonconst_pos)\
-                  , this->priv_raw_end()\
-                  , 1, proxy_t(BOOST_MOVE_FWD##N));\
-               ++this->m_back_idx;\
-               return nonconst_pos;\
-            }\
-         }\
-         else{\
-            if (front_free_capacity()){\
-               boost::container::expand_backward_and_insert_nonempty_middle_alloc\
-               (al\
-                  , this->priv_raw_begin()\
-                  , boost::movelib::to_raw_pointer(nonconst_pos)\
-                  , 1, proxy_t(BOOST_MOVE_FWD##N));\
-               --this->m_front_idx;\
-               return --nonconst_pos;\
-            }\
-         }\
-      }\
-      return this->insert_range_slow_path(position, 1, proxy_t(BOOST_MOVE_FWD##N));\
+      return this->priv_insert_proxy(position, 1u, proxy_t(BOOST_MOVE_FWD##N));\
    }\
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEVECTOR_EMPLACE)
@@ -2215,14 +2094,19 @@ class devector
    #if defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
    /**
    * **Effects**: Copy constructs a new element before the element pointed by `position`,
-   * using `x` as constructor argument. Invalidates iterators if reallocation is needed.
+   * using `x` as constructor argument.
+   * If the elements are relocated inside the buffer or moved to a new buffer, all iterators are
+   * invalidated. Otherwise, the elements on one side of `position` are moved: if the elements after
+   * `position` are moved, the iterators in [`position`, `end()`] are invalidated; if the elements
+   * before `position` are moved, the iterators in [`begin()`, `position`) are invalidated.
    *
-   * **Requires**: `T` shall be [CopyInsertable] into `*this` and and [CopyAssignable].
+   * **Requires**: `T` shall be [CopyInsertable] into `*this` and [CopyAssignable].
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2233,15 +2117,20 @@ class devector
 
    /**
    * **Effects**: Move constructs a new element before the element pointed by `position`,
-   * using `x` as constructor argument. Invalidates iterators if reallocation is needed.
+   * using `x` as constructor argument.
+   * If the elements are relocated inside the buffer or moved to a new buffer, all iterators are
+   * invalidated. Otherwise, the elements on one side of `position` are moved: if the elements after
+   * `position` are moved, the iterators in [`position`, `end()`] are invalidated; if the elements
+   * before `position` are moved, the iterators in [`begin()`, `position`) are invalidated.
    *
-   * **Requires**: `T` shall be [MoveInsertable] into `*this` and and [CopyAssignable].
+   * **Requires**: `T` shall be [MoveInsertable] into `*this` and [CopyAssignable].
    *
    * **Returns**: Iterator pointing to the newly constructed element.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable` (not regarding the state of `x`),
-   * Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects (not regarding the state of `x`) if the move construction and the move
+   *   assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this`.
    *
@@ -2255,14 +2144,19 @@ class devector
 
    /**
    * **Effects**: Copy constructs `n` elements before the element pointed by `position`,
-   * using `x` as constructor argument. Invalidates iterators if reallocation is needed.
+   * using `x` as constructor argument.
+   * If the elements are relocated inside the buffer or moved to a new buffer, all iterators are
+   * invalidated. Otherwise, the elements on one side of `position` are moved: if the elements after
+   * `position` are moved, the iterators in [`position`, `end()`] are invalidated; if the elements
+   * before `position` are moved, the iterators in [`begin()`, `position`) are invalidated.
    *
-   * **Requires**: `T` shall be [CopyInsertable] into `*this` and and [CopyAssignable].
+   * **Requires**: `T` shall be [CopyInsertable] into `*this` and [CopyAssignable].
    *
    * **Returns**: Iterator pointing to the first inserted element, or `position`, if `n` is zero.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Complexity**: Linear in the size of `*this` and `n`.
    *
@@ -2272,15 +2166,18 @@ class devector
    inline iterator insert(const_iterator position, size_type n, const T& x)
    {
       BOOST_ASSERT(!(this->priv_insertion_moves_elements(position, n) && this->priv_is_element_address(dtl::addressof(x))));
-      cvalue_iterator first(x, n);
-      cvalue_iterator last = first + n;
-      return this->insert_range(position, first, last);
+      return this->priv_insert_proxy(position, n, dtl::insert_n_copies_proxy<allocator_type>(x));
    }
 
    /**
    * **Effects**: Copy constructs elements before the element pointed by position
    * using each element in the range pointed by `first` and `last` as constructor arguments.
-   * Invalidates iterators if reallocation is needed.
+   * If the elements are relocated inside the buffer or moved to a new buffer, all iterators are
+   * invalidated. Otherwise, the elements on one side of `position` are moved: if the elements after
+   * `position` are moved, the iterators in [`position`, `end()`] are invalidated; if the elements
+   * before `position` are moved, the iterators in [`begin()`, `position`) are invalidated.
+   * If the iterators are input iterators, the new elements are inserted at the back and then
+   * rotated to `position`, so the iterators in [`position`, `end()`] are always invalidated.
    *
    * **Requires**: `T` shall be [EmplaceConstructible] into `*this` from `*first`. If the specified iterator
    * does not meet the forward iterator requirements, `T` shall also be [MoveInsertable] into `*this`
@@ -2295,8 +2192,9 @@ class devector
    * are of forward, bidirectional, or random access categories. It makes 2N calls to the copy constructor of `T`
    * and `O(log(N))` reallocations if they are just input iterators.
    *
-   * **Exceptions**: Strong exception guarantee if `T` is `NothrowConstructible`
-   * and `NothrowAssignable`, Basic exception guarantee otherwise.
+   * **Exceptions**:
+   * - No effects if the move construction and the move assignment of `T` are `noexcept`.
+   * - Otherwise: The elements can change, but the devector is valid.
    *
    * **Remarks**: Each iterator in the range `[first,last)` shall be dereferenced exactly once,
    * unless an exception is thrown.
@@ -2311,30 +2209,18 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<InputIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_not_input_iterator<InputIterator>
+            BOOST_MOVE_I dtl::is_forward_or_better_iterator<InputIterator>
             >::type * = 0)
       )
    {
       const size_type insert_index = static_cast<size_type>(position - this->cbegin());
-      const size_type old_size = static_cast<size_type>(this->size());
 
       //Append the new elements, then rotate them to the position
-      BOOST_CONTAINER_TRY{
-         for (; first != last; ++first) {
-            this->emplace_back(*first);
-         }
+      dtl::append_rollback<devector> rollback(*this);
+      for (; first != last; ++first) {
+         this->emplace_back(*first);
       }
-      BOOST_CONTAINER_CATCH(...){
-         //No effects: destroy the new elements at the back
-         while (this->size() > old_size) {
-            this->pop_back();
-         }
-         BOOST_CONTAINER_RETHROW
-      }
-      BOOST_CONTAINER_CATCH_END
-      iterator rit (this->begin() + difference_type(insert_index));
-      boost::movelib::rotate_gcd(rit, this->begin() + difference_type(old_size), this->end());
-      return rit;
+      return rollback.release_and_rotate(insert_index);
    }
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
@@ -2345,7 +2231,7 @@ class devector
       BOOST_CONTAINER_DOCIGN(BOOST_MOVE_I typename dtl::disable_if_or
             < void
             BOOST_MOVE_I dtl::is_convertible<ForwardIterator BOOST_MOVE_I size_type>
-            BOOST_MOVE_I dtl::is_input_iterator<ForwardIterator>
+            BOOST_MOVE_I dtl::not_<dtl::is_forward_or_better_iterator<ForwardIterator> >
             >::type * = 0)
       )
    {
@@ -2381,6 +2267,7 @@ class devector
    * **Complexity**: Linear in half the size of `*this`.
    */
    iterator erase(const_iterator position)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<T>::value)
    {
       return erase(position, position + 1);
    }
@@ -2405,9 +2292,10 @@ class devector
    * plus the distance between `first` and `last`.
    */
    iterator erase(const_iterator first, const_iterator last)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<T>::value)
    {
-      iterator nc_first = unconst_iterator(first);
-      iterator nc_last  = unconst_iterator(last);
+      const iterator nc_first = unconst_iterator(first);
+      const iterator nc_last  = unconst_iterator(last);
       return erase(nc_first, nc_last);
    }
 
@@ -2430,20 +2318,20 @@ class devector
    * **Complexity**: Linear in half the size of `*this`.
    */
    iterator erase(iterator first, iterator last)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_move_assignable<T>::value)
    {
       if (BOOST_UNLIKELY(first == last))  //An empty range is a no-op
          return first;
-      size_type front_distance = pos_to_index(last);
-      size_type back_distance  = size_type(end() - first);
-      size_type n = boost::container::iterator_udistance(first, last);
+      T *const raw_beg   = this->priv_raw_begin();
+      T *const raw_end   = this->priv_raw_end();
+      T *const raw_first = boost::movelib::to_raw_pointer(first);
+      T *const raw_last  = boost::movelib::to_raw_pointer(last);
+      const size_type n  = static_cast<size_type>(raw_last - raw_first);
 
-      if (front_distance < back_distance) {
+      if ((raw_last - raw_beg) < (raw_end - raw_first)) {
             // move n to the right
-            boost::container::move_backward(begin(), first, last);
-
-            for (iterator i = begin(); i != begin() + n; ++i) {
-               allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(i));
-            }
+            (void)boost::container::move_backward(raw_beg, raw_first, raw_last);
+            this->destroy_elements(raw_beg, raw_beg + n);
             //n is always less than max stored_size_type
             this->set_front_idx(this->m_front_idx + n);
 
@@ -2452,12 +2340,8 @@ class devector
       }
       else {
             // move n to the left
-            boost::container::move(last, end(), first);
-
-            for (iterator i = end() - n; i != end(); ++i)
-            {
-               allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(i));
-            }
+            (void)boost::container::move(raw_last, raw_end, raw_first);
+            this->destroy_elements(raw_end - n, raw_end);
             //n is always less than max stored_size_type
             this->set_back_idx(this->m_back_idx - n);
 
@@ -2471,21 +2355,18 @@ class devector
    *
    * **Effects**: exchanges the contents of `*this` and `b`.
    *
-   * **Requires**: instances of `T` must be swappable by unqualified call of `swap`
-   * and `T` must be [MoveInsertable] into `*this`.
-   *
    * **Precondition**: The allocators should allow propagation or should compare equal.
    *
-   * **Exceptions**: Basic exceptions guarantee if not `noexcept`.
+   * **Throws**: Nothing.
    *
    * **Complexity**: Constant.
    */
-   void swap(devector& b)
-      BOOST_NOEXCEPT_IF( allocator_traits_type::propagate_on_container_swap::value
-                                 || allocator_traits_type::is_always_equal::value)
+   void swap(devector& b) BOOST_NOEXCEPT_OR_NOTHROW
    {
       BOOST_CONSTEXPR_OR_CONST bool propagate_alloc = allocator_traits_type::propagate_on_container_swap::value;
-      BOOST_ASSERT(propagate_alloc || static_cast<allocator_type&>(*this) == static_cast<allocator_type&>(b)); // else it's undefined behavior
+      BOOST_ASSERT(propagate_alloc ||
+                   allocator_traits_type::is_always_equal::value ||
+                   static_cast<allocator_type&>(*this) == static_cast<allocator_type&>(b)); // else it's undefined behavior
 
       swap_big_big(*this, b);
 
@@ -2514,13 +2395,13 @@ class devector
    */
    void clear() BOOST_NOEXCEPT
    {
-      destroy_elements(begin(), end());
+      destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       this->m_back_idx = this->m_front_idx;
    }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator==(const devector& x, const devector& y)
-   {   return x.size() == y.size() && ::boost::container::algo_equal(x.begin(), x.end(), y.begin());   }
+   {   return x.size() == y.size() && ::boost::container::algo_equal(x.data(), x.data() + x.size(), y.data());   }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator!=(const devector& x, const devector& y)
@@ -2528,7 +2409,8 @@ class devector
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator< (const devector& x, const devector& y)
-   {   return boost::container::algo_lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());   }
+   {   return boost::container::algo_lexicographical_compare
+         (x.data(), x.data() + x.size(), y.data(), y.data() + y.size());   }
 
    BOOST_CONTAINER_NODISCARD inline
       friend bool operator>(const devector& x, const devector& y)
@@ -2542,9 +2424,7 @@ class devector
       friend bool operator>=(const devector& x, const devector& y)
    {   return !(x < y);   }
 
-   inline friend void swap(devector& x, devector& y)
-      BOOST_NOEXCEPT_IF( allocator_traits_type::propagate_on_container_swap::value
-                                 || allocator_traits_type::is_always_equal::value)
+   inline friend void swap(devector& x, devector& y) BOOST_NOEXCEPT_OR_NOTHROW
    {   x.swap(y);   }
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
@@ -2578,16 +2458,7 @@ class devector
       dtl::bool_<allocator_traits_type::
          propagate_on_container_move_assignment::value> flag;
       dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
-
-      this->m_capacity = x.m_capacity;
-      this->m_buffer = x.m_buffer;
-      this->m_front_idx = x.m_front_idx;
-      this->m_back_idx = x.m_back_idx;
-
-      // leave x in valid state
-      x.m_capacity = 0u;
-      x.m_buffer = pointer();
-      x.m_back_idx = x.m_front_idx = 0;
+      this->priv_steal(x);
    }
 
    void priv_move_assign(BOOST_RV_REF(devector) x, dtl::bool_<false> /*steal_resources*/)
@@ -2598,26 +2469,31 @@ class devector
          this->priv_move_assign(boost::move(x), dtl::true_());
       }
       else {
-         // We can't steal memory.
-         move_iterator<iterator> xbegin = boost::make_move_iterator(x.begin());
-         move_iterator<iterator> xend = boost::make_move_iterator(x.end());
-
-         //Move allocator if needed
-         dtl::bool_<allocator_traits_type::
-            propagate_on_container_move_assignment::value> flag;
-         dtl::move_alloc(static_cast<allocator_type&>(*this), static_cast<allocator_type&>(x), flag);
-
-         if (this->m_capacity >= x.size()) {
-            this->overwrite_buffer(xbegin, xend);
-         }
-         else {
-            this->allocate_and_copy_range(xbegin, xend);
-         }
+         //The allocator is not propagated (else this overload is not called)
+         //and it is different: move the elements
+         this->assign(boost::make_move_iterator(x.begin()), boost::make_move_iterator(x.end()));
       }
    }
 
-   using base_t::pos_to_index;
-   using base_t::should_move_back;
+   //Takes the buffer of x and leaves x empty. The buffer of *this must be deallocated.
+   void priv_steal(devector &x) BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      this->m_buffer = x.m_buffer;
+      this->set_front_idx(x.m_front_idx);
+      this->set_back_idx(x.m_back_idx);
+      this->set_capacity(x.m_capacity);
+      x.priv_reset();
+   }
+
+   //Makes *this empty without a buffer. The buffer must be deallocated.
+   void priv_reset() BOOST_NOEXCEPT_OR_NOTHROW
+   {
+      this->m_buffer = pointer();
+      this->set_front_idx(0u);
+      this->set_back_idx(0u);
+      this->set_capacity(0u);
+   }
+
    using base_t::unconst_iterator;
    using base_t::priv_raw_begin;
    using base_t::priv_raw_end;
@@ -2699,10 +2575,10 @@ class devector
       return p;
    }
 
-   void destroy_elements(pointer b, pointer e)
+   void destroy_elements(T *b, T *const e)
    {
       for (; b != e; ++b) {
-         allocator_traits_type::destroy(static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(b));
+         allocator_traits_type::destroy(static_cast<allocator_type&>(*this), b);
       }
    }
 
@@ -2715,11 +2591,11 @@ class devector
 
    #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
    template <typename... Args>
-   inline void alloc_construct(pointer dst, Args&&... args)
+   inline void alloc_construct(T *dst, Args&&... args)
    {
       allocator_traits_type::construct(
             static_cast<allocator_type&>(*this),
-            boost::movelib::to_raw_pointer(dst),
+            dst,
             boost::forward<Args>(args)...
       );
    }
@@ -2728,65 +2604,16 @@ class devector
 
    #define BOOST_CONTAINER_DEVECTOR_ALLOC_CONSTRUCT(N) \
    BOOST_MOVE_TMPL_LT##N BOOST_MOVE_CLASS##N BOOST_MOVE_GT##N \
-   inline void alloc_construct(pointer dst BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
+   inline void alloc_construct(T *dst BOOST_MOVE_I##N BOOST_MOVE_UREF##N)\
    {\
       allocator_traits_type::construct(\
-            static_cast<allocator_type&>(*this), boost::movelib::to_raw_pointer(dst) BOOST_MOVE_I##N BOOST_MOVE_FWD##N );\
+            static_cast<allocator_type&>(*this), dst BOOST_MOVE_I##N BOOST_MOVE_FWD##N );\
    }
    //
    BOOST_MOVE_ITERATE_0TO9(BOOST_CONTAINER_DEVECTOR_ALLOC_CONSTRUCT)
    #undef BOOST_CONTAINER_DEVECTOR_ALLOC_CONSTRUCT
 
    #endif    //   !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) || defined(BOOST_CONTAINER_DOXYGEN_INVOKED)
-
-   size_type calculate_new_capacity(size_type requested_capacity)
-   {
-      size_type max = allocator_traits_type::max_size(static_cast<allocator_type&>(*this));
-      (clamp_by_stored_size_type)(max, stored_size_type());
-      const size_type remaining_additional_cap = max - size_type(this->m_capacity);
-      const size_type min_additional_cap = requested_capacity - size_type(this->m_capacity);
-      if ( remaining_additional_cap < min_additional_cap )
-            boost::container::throw_length_error("devector: get_next_capacity, max size exceeded");
-
-      return growth_factor_type()( size_type(this->m_capacity), min_additional_cap, max);
-   }
-
-   //The resize members construct the new elements with an insertion proxy: value-initialized,
-   //default-initialized or copies
-   template <class InsertionProxy>
-   void resize_impl(size_type sz, InsertionProxy proxy)
-   {
-      const size_type old_sz = this->size();
-      if (sz > old_sz)
-      {
-         const size_type n = sz - old_sz;
-
-         if (sz <= this->m_capacity)
-         {
-            //Construct at back
-            const size_type bfc = this->back_free_capacity();
-            const size_type b = n < bfc ? n : bfc;
-            proxy.uninitialized_copy_n_and_update(static_cast<allocator_type&>(*this), this->priv_raw_end(), b);
-            this->set_back_idx(this->m_back_idx + b);
-
-            //Construct remaining at front
-            const size_type f = n - b;
-            proxy.uninitialized_copy_n_and_update(static_cast<allocator_type&>(*this), this->priv_raw_begin() - f, f);
-            this->set_front_idx(this->m_front_idx - f);
-         }
-         else
-         {
-            resize_back_slow_path(sz, n, proxy);
-         }
-      }
-      else
-      {
-         const size_type n = old_sz - sz;
-         const size_type new_bidx = this->m_back_idx - n;
-         destroy_elements(this->m_buffer + new_bidx, this->m_buffer + this->m_back_idx);
-         this->set_back_idx(new_bidx);
-      }
-   }
 
    template <class InsertionProxy>
    void resize_front_impl(size_type sz, InsertionProxy proxy)
@@ -2809,7 +2636,7 @@ class devector
       else {
          const size_type n = old_sz - sz;
          const size_type new_fidx = this->m_front_idx + n;
-         destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + new_fidx);
+         destroy_elements(this->priv_raw_begin(), this->priv_raw_begin() + n);
          this->set_front_idx(new_fidx);
       }
    }
@@ -2842,7 +2669,7 @@ class devector
       {
          const size_type n = old_sz - sz;
          const size_type new_bidx = this->m_back_idx - n;
-         destroy_elements(this->m_buffer + new_bidx, this->m_buffer + this->m_back_idx);
+         destroy_elements(this->priv_raw_end() - n, this->priv_raw_end());
          this->set_back_idx(new_bidx);
       }
    }
@@ -2853,87 +2680,80 @@ class devector
    void resize_back_slow_path(size_type, size_type n, InsertionProxy proxy)
    {  this->insert_range_slow_path(this->cend(), n, proxy);  }
 
+   //Moves the elements to a new buffer of new_capacity elements, starting at buffer_offset
    void reallocate_at(size_type new_capacity, size_type buffer_offset)
    {
-      pointer new_buffer = allocate(new_capacity);
-      {
-         allocator_type &al = static_cast<allocator_type&>(*this);
-         allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
-         boost::container::uninitialized_move_alloc(al, this->begin(), this->end(), new_buffer + buffer_offset);
-         new_buffer_guard.release();
-      }
-      this->destroy_elements(this->m_buffer + this->m_front_idx, this->m_buffer + this->m_back_idx);
-      this->deallocate_buffer();
-
-      this->m_buffer = new_buffer;
-      //Safe cast, allocate() will handle stored_size_type overflow
-      this->set_capacity(new_capacity);
-      this->set_back_idx(size_type(this->m_back_idx - this->m_front_idx) + buffer_offset);
-      this->set_front_idx(buffer_offset);
-
+      this->priv_relocate_with_gap(this->allocate(new_capacity), new_capacity, buffer_offset, this->size(), 0u);
       BOOST_ASSERT(invariants_ok());
    }
 
    template <typename ForwardIterator>
-   iterator insert_range(const_iterator position, ForwardIterator first, ForwardIterator last)
+   inline iterator insert_range(const_iterator position, ForwardIterator first, ForwardIterator last)
+   {
+      typedef dtl::insert_range_proxy<allocator_type, ForwardIterator> proxy_t;
+      return this->priv_insert_proxy(position, boost::container::iterator_udistance(first, last), proxy_t(first));
+   }
+
+   template <class InsertionProxy>
+   iterator priv_insert_proxy(const_iterator position, const size_type n, InsertionProxy proxy)
    {
       BOOST_ASSERT(position >= begin());
       BOOST_ASSERT(position <= end());
-      typedef dtl::insert_range_proxy<allocator_type, ForwardIterator> proxy_t;
-
-      size_type const n = boost::container::iterator_udistance(first, last);
       bool prefer_move_back;
       allocator_type &al = static_cast<allocator_type&>(*this);
 
+      T *const raw_beg = this->priv_raw_begin();
+      T *const raw_end = this->priv_raw_end();
+      T *const raw_pos = const_cast<T*>(boost::movelib::to_raw_pointer(position));
+
+      //End and begin fast paths
       if (BOOST_UNLIKELY(!n)) {
-         return begin() + size_type(position - cbegin());
+         return unconst_iterator(position);
       }
-      else if (position == end()) {
+      else if (raw_pos == raw_end) {
          if(back_free_capacity() >= n) // fast path
          {
-            iterator r(this->end());
-            boost::container::uninitialized_copy_alloc(al, first, last, this->priv_raw_end());
+            proxy.uninitialized_copy_n_and_update(al, raw_end, n);
             this->set_back_idx(this->m_back_idx + n);
-            return r;
+            return unconst_iterator(position);
          }
          prefer_move_back = true;
       }
-      else if (position == begin()) {
+      else if (raw_pos == raw_beg) {
          if(front_free_capacity() >= n) {// secondary fast path
-            boost::container::uninitialized_copy_alloc(al, first, last, this->priv_raw_begin() - n);
+            proxy.uninitialized_copy_n_and_update(al, raw_beg - n, n);
             this->set_front_idx(this->m_front_idx - n);
-            return begin();
+            return this->begin();
          }
          prefer_move_back = false;
       }
       else{
-         iterator nonconst_pos = unconst_iterator(position);
-         prefer_move_back = should_move_back(position);
+         //Elements in the middle are moved to the side that has free
+         //capacity, preferring the side with fewer elements to move
+         prefer_move_back = static_cast<size_type>(raw_pos - raw_beg) >= this->size()/2u;
 
          if(prefer_move_back){
             if(back_free_capacity() >= n){
+               //If this throws, the insertion has no effects
+               dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
                boost::container::expand_forward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , this->priv_raw_end()
-                  , n, proxy_t(first));
+                  (al, raw_pos, raw_end, n, value.proxy());
                this->set_back_idx(this->m_back_idx + n);
-               return nonconst_pos;
+               return unconst_iterator(position);
             }
          }
          else{
             if (front_free_capacity() >= n){
+               //If this throws, the insertion has no effects
+               dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
                boost::container::expand_backward_and_insert_nonempty_middle_alloc
-                  ( al
-                  , this->priv_raw_begin()
-                  , boost::movelib::to_raw_pointer(nonconst_pos)
-                  , n, proxy_t(first));
+                  (al, raw_beg, raw_pos, n, value.proxy());
                this->set_front_idx(this->m_front_idx - n);
-               return (nonconst_pos -= n);
+               return unconst_iterator(position) - difference_type(n);
             }
          }
       }
-      return this->insert_range_slow_path(position, n, proxy_t(first));
+      return this->insert_range_slow_path(position, n, proxy);
    }
 
    template <class InsertionProxy>
@@ -2953,27 +2773,17 @@ class devector
       //relocate_never never relocates: then reallocation throws length_error.
       if (!devector_never_relocates && free_cap >= n &&
           ((free_cap - n) >= cap/devector_min_free_fraction || cap >= this->max_size())) {
-         size_type const old_size = this->size();
-         T* const raw_pos = const_cast<T*>(boost::movelib::to_raw_pointer(p));
-         size_type const new_size = old_size + n;
-         size_type const new_front_idx = (cap - new_size) / 2u;
-
-         T* const raw_beg = this->priv_raw_begin();
-         T* const new_raw_beg = raw_beg - std::ptrdiff_t(this->m_front_idx - new_front_idx);
-         this->m_back_idx = 0u;
-         this->m_front_idx = 0u;
-         boost::container::expand_backward_forward_and_insert_alloc
-            (raw_beg, old_size, new_raw_beg, raw_pos, n, proxy, al);
-         this->set_front_idx(new_front_idx);
-         this->set_back_idx(new_front_idx + new_size);
+         this->priv_insert_relocating
+            (index, n, proxy, dtl::bool_<dtl::is_nothrow_relocatable_in_buffer<allocator_type>::value>());
       }
       else {
          // reallocate
-         const size_type new_capacity = calculate_new_capacity(this->m_capacity + n);
-         pointer new_buffer = allocate(new_capacity);
+         const size_type new_capacity = dtl::next_capacity<growth_factor_type>
+            (size_type(this->m_capacity), n, this->max_size());
+         const pointer new_buffer = allocate(new_capacity);
 
          // guard allocation
-         allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
+         allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
          const size_type new_front_index = (new_capacity - this->size() - n) / 2u;
 
          //Construct the new objects first: if this throws, the old buffer is not changed.
@@ -2987,6 +2797,52 @@ class devector
       return begin() + index;
    }
 
+   //Relocates the elements to use all the free memory of the buffer, and inserts n elements.
+   //The moves can not throw: if the insertion throws, all the old elements are at the new beginning
+   template <class InsertionProxy>
+   void priv_insert_relocating(const size_type index, const size_type n, const InsertionProxy &proxy, dtl::true_type)
+   {
+      allocator_type &al = static_cast<allocator_type&>(*this);
+      size_type const old_size = this->size();
+      size_type const new_front_idx = (this->m_capacity - old_size - n) / 2u;
+      T* const raw_beg = this->priv_raw_begin();
+      T* const raw_pos = raw_beg + index;
+      T* const raw_end = raw_beg + old_size;
+
+      this->set_front_idx(new_front_idx);
+      this->set_back_idx(new_front_idx + old_size);
+      T* const new_beg = this->priv_raw_begin();
+      if(new_beg < raw_beg)
+         boost::container::relocate_backward_and_insert(al, raw_beg, raw_pos, raw_end, new_beg, n, proxy);
+      else
+         boost::container::relocate_forward_and_insert(al, raw_beg, raw_pos, raw_end, new_beg, n, proxy);
+      this->set_back_idx(new_front_idx + old_size + n);
+   }
+
+   template <class InsertionProxy>
+   void priv_insert_relocating(const size_type index, const size_type n, const InsertionProxy &proxy, dtl::false_type)
+   {
+      allocator_type &al = static_cast<allocator_type&>(*this);
+      size_type const old_size = this->size();
+      size_type const new_front_idx = (this->m_capacity - old_size - n) / 2u;
+      //If this throws, the insertion has no effects
+      dtl::emplace_constructed_first<allocator_type, InsertionProxy> value(al, proxy);
+      //First move all the elements, and leave the free memory for the new ones at the side that
+      //priv_insert_proxy chooses. If a move throws, the devector still has the old range.
+      bool const insert_front = index ? index < old_size/2u : old_size != 0u;
+      size_type const front_idx = insert_front ? size_type(new_front_idx + n) : new_front_idx;
+      T* const raw_beg = this->priv_raw_begin();
+      T* const new_beg = boost::movelib::to_raw_pointer(this->m_buffer) + front_idx;
+      if(new_beg < raw_beg)
+         boost::container::relocate_backward(al, raw_beg, raw_beg + old_size, new_beg);
+      else
+         boost::container::relocate_forward(al, raw_beg, raw_beg + old_size, new_beg);
+      this->set_front_idx(front_idx);
+      this->set_back_idx(front_idx + old_size);
+      //Now there is enough free memory at that side. If this throws, the devector is still valid
+      (void)this->priv_insert_proxy(this->cbegin() + difference_type(index), n, value.proxy());
+   }
+
    //Moves the elements to new_buffer, leaving before them new_front_index free
    //positions and after the first "index" elements a gap of n already
    //constructed objects. Then destroys the old elements, deallocates the old
@@ -2995,9 +2851,9 @@ class devector
    BOOST_CONTAINER_NOINLINE void priv_relocate_with_gap
       (pointer new_buffer, size_type new_capacity, size_type new_front_index, size_type index, size_type n)
    {
-      typedef typename array_destructor<allocator_type>::type array_destructor_t;
+      typedef dtl::scoped_destructor_range<allocator_type> array_destructor_t;
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard new_buffer_guard(new_buffer, new_capacity, al);
+      allocation_guard new_buffer_guard(new_buffer, al, new_capacity);
       size_type const old_size = this->size();
       T* const raw_new_start = boost::movelib::to_raw_pointer(new_buffer) + new_front_index;
       T* const raw_new_pos = raw_new_start + index;
@@ -3010,7 +2866,7 @@ class devector
       new_buffer_guard.release();
 
       // cleanup
-      destroy_elements(begin(), end());
+      destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       deallocate_buffer();
 
       // rebind members
@@ -3021,24 +2877,28 @@ class devector
    }
 
 
+   //Allocates a buffer of n elements and constructs [b, e), of n elements, in it.
+   //Used by the constructors: the buffer is deallocated if a construction throws.
    template <typename Iterator>
-   void construct_from_range(Iterator b, Iterator e)
+   void priv_construct_from_range(Iterator b, Iterator e, size_type n)
    {
-      allocation_guard buffer_guard(this->m_buffer, this->m_capacity, static_cast<allocator_type&>(*this));
-      boost::container::uninitialized_copy_alloc(static_cast<allocator_type&>(*this), b, e, this->m_buffer);
+      this->priv_reserve(n, 0u, n);
+      allocation_guard buffer_guard(this->m_buffer, static_cast<allocator_type&>(*this), this->m_capacity);
+      boost::container::uninitialized_copy_alloc
+         (static_cast<allocator_type&>(*this), b, e, boost::movelib::to_raw_pointer(this->m_buffer));
       buffer_guard.release();
    }
 
    template <typename ForwardIterator>
    void allocate_and_copy_range(ForwardIterator first, ForwardIterator last)
    {
-      size_type n = boost::container::iterator_udistance(first, last);
+      const size_type n = boost::container::iterator_udistance(first, last);
 
-      pointer new_buffer = n ? allocate(n) : pointer();
+      const pointer new_buffer = n ? allocate(n) : pointer();
       allocator_type &al = static_cast<allocator_type&>(*this);
-      allocation_guard new_buffer_guard(new_buffer, n, al);
-      boost::container::uninitialized_copy_alloc(al, first, last, new_buffer);
-      this->destroy_elements(begin(), end());
+      allocation_guard new_buffer_guard(new_buffer, al, n);
+      boost::container::uninitialized_copy_alloc(al, first, last, boost::movelib::to_raw_pointer(new_buffer));
+      this->destroy_elements(this->priv_raw_begin(), this->priv_raw_end());
       this->deallocate_buffer();
 
       this->set_capacity(n);
@@ -3071,35 +2931,38 @@ class devector
    template <typename InputIterator>
    InputIterator overwrite_buffer_impl(InputIterator first, InputIterator last, dtl::false_)
    {
-      pointer pos = this->m_buffer;
+      T *const raw_buf = boost::movelib::to_raw_pointer(this->m_buffer);
+      T *const raw_beg = this->priv_raw_begin();
+      T *const raw_end = this->priv_raw_end();
+      T *pos = raw_buf;
       allocator_type &al = static_cast<allocator_type&>(*this);
-      detail::construction_guard<allocator_type> front_guard(pos, al);
+      dtl::scoped_destructor_n<allocator_type, T*> front_guard(pos, al, 0u);
 
-      while (first != last && pos != begin()) {
+      while (first != last && pos != raw_beg) {
          this->alloc_construct(pos++, *first++);
-         front_guard.extend();
+         front_guard.increment_size(1u);
       }
 
-      while (first != last && pos != end()) {
+      while (first != last && pos != raw_end) {
          *pos++ = *first++;
       }
 
-      detail::construction_guard<allocator_type> back_guard(pos, al);
+      dtl::scoped_destructor_n<allocator_type, T*> back_guard(pos, al, 0u);
 
-      iterator capacity_end = this->m_buffer + this->m_capacity;
+      T *const capacity_end = raw_buf + this->m_capacity;
       while (first != last && pos != capacity_end) {
          this->alloc_construct(pos++, *first++);
-         back_guard.extend();
+         back_guard.increment_size(1u);
       }
 
-      pointer destroy_after = dtl::min_value(dtl::max_value(begin(), pos), end());
-      destroy_elements(destroy_after, end());
+      T *const destroy_after = dtl::min_value(dtl::max_value(raw_beg, pos), raw_end);
+      destroy_elements(destroy_after, raw_end);
 
       front_guard.release();
       back_guard.release();
 
       this->m_front_idx = 0;
-      this->set_back_idx(pos_to_index(pos));
+      this->set_back_idx(static_cast<size_type>(pos - raw_buf));
       return first;
    }
 
@@ -3127,9 +2990,7 @@ class devector
 template <class T, class A, class O, class U>
 inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U& v)
 {
-   typename devector<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove(c.begin(), c.end(), v), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase)(c, v);
 }
 
 //! <b>Effects</b>: Erases all elements that satisfy the predicate pred from the container c.
@@ -3138,9 +2999,7 @@ inline typename devector<T, A, O>::size_type erase(devector<T, A, O>& c, const U
 template <class T, class A, class O, class Pred>
 inline typename devector<T, A, O>::size_type erase_if(devector<T, A, O>& c, Pred pred)
 {
-   typename devector<T, A, O>::size_type old_size = c.size();
-   c.erase(boost::container::remove_if(c.begin(), c.end(), pred), c.end());
-   return old_size - c.size();
+   return (boost::container::contiguous_container_erase_if)(c, pred);
 }
 
 }} // namespace boost::container

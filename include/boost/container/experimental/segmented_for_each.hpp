@@ -21,56 +21,24 @@
 #include <boost/container/detail/config_begin.hpp>
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
-#include <boost/container/detail/iterator.hpp>
+#include <boost/container/experimental/detail/segmented_apply.hpp>
 #include <boost/move/utility_core.hpp>
 
 namespace boost {
 namespace container {
 
-template <class InpIter, class Sent, class F>
-F segmented_for_each(InpIter first, Sent last, F f);
-
 namespace detail_algo {
 
-template <class InpIter, class Sent, class F, class Tag, class Cat>
-typename algo_enable_if_c<
-   !Tag::value || is_sentinel<Sent, InpIter>::value, F>::type
-BOOST_CONTAINER_FORCEINLINE
-segmented_for_each_dispatch
-   (InpIter first, Sent last, F f, Tag, Cat)
+template <class F>
+struct seg_for_each_op
 {
-   BOOST_CONTAINER_SEGMENTED_UNROLL(4)
-   for(; first != last; ++first)
-      f(*first);
-   return f;
-}
+   //The function object is a local copy: the elements are not part of it
+   typedef F & BOOST_RESTRICT arg_type;
 
-template <class SegIter, class F, class Cat>
-F segmented_for_each_dispatch
-   (SegIter first, SegIter last, F f, segmented_iterator_tag, Cat)
-{
-   typedef segmented_iterator_traits<SegIter> traits;
-   typedef typename traits::local_iterator    local_iterator;
-   typedef typename traits::segment_iterator  segment_iterator;
-   typedef typename segmented_iterator_traits<local_iterator>::is_segmented_iterator is_local_seg_t;
-   typedef typename iterator_traits<local_iterator>::iterator_category local_cat_t;
-
-   segment_iterator sfirst = traits::segment(first);
-   segment_iterator slast  = traits::segment(last);
-
-   local_iterator lb = traits::local(first);
-
-   for(;;) {
-      const bool last_seg = sfirst == slast;
-      const local_iterator le = last_seg ? traits::local(last) : traits::end(sfirst);
-      f = (segmented_for_each_dispatch)(lb, le, boost::move(f), is_local_seg_t(), local_cat_t());
-      if(BOOST_UNLIKELY(last_seg))
-         return boost::move(f);
-      for(++sfirst; sfirst != slast; ++sfirst)
-         f = (segmented_for_each_dispatch)(traits::begin(sfirst), traits::end(sfirst), boost::move(f), is_local_seg_t(), local_cat_t());
-      lb = traits::begin(sfirst);
-   }
-}
+   template <class It>
+   BOOST_CONTAINER_FORCEINLINE static void apply(F &f, It &it)
+   {  f(*it);  }
+};
 
 } // namespace detail_algo
 
@@ -82,9 +50,9 @@ template <class InpIter, class Sent, class F>
 BOOST_CONTAINER_FORCEINLINE
 F segmented_for_each(InpIter first, Sent last, F f)
 {
-   typedef segmented_iterator_traits<InpIter> traits;
-   return detail_algo::segmented_for_each_dispatch
-      (first, last, boost::move(f), typename traits::is_segmented_iterator(), typename iterator_traits<InpIter>::iterator_category());
+   detail_algo::segmented_apply_range
+      (first, last, f, detail_algo::seg_for_each_op<F>(), typename detail_algo::sent_filter<InpIter, Sent>::seg_t());
+   return boost::move(f);
 }
 
 } // namespace container

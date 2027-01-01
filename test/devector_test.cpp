@@ -9,6 +9,12 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include "lightweight_test.hpp"
 #include <cstring> // memcmp
 #ifdef _MSC_VER
@@ -16,13 +22,10 @@
 #endif
 #include <iostream>
 #include <algorithm>
-#include <limits>
 #include <memory>
 #include <boost/container/list.hpp>
 #include <boost/container/allocator.hpp>
 #include <boost/container/vector.hpp>
-#include <boost/type_traits/is_default_constructible.hpp>
-#include <boost/type_traits/is_nothrow_move_constructible.hpp>
 #include "dummy_test_allocator.hpp"
 #include "propagate_allocator_test.hpp"
 #include "allocator_test.hpp"
@@ -35,13 +38,14 @@
 #include <boost/container/devector.hpp>
 #undef BOOST_CONTAINER_DEVECTOR_ALLOC_STATS
 
-#include "test_util.hpp"
-#include "test_elem.hpp"
 #include "input_iterator.hpp"
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "container_noexcept_utils.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
 #include "throwing_utilities.hpp"
 
 using namespace boost::container;
@@ -68,6 +72,125 @@ struct alloc_propagate_base<boost_container_devector>
 };
 
 }}}   //namespace boost::container::test {
+
+template <typename DeVector>
+void get_range(int fbeg, int fend, int bbeg, int bend, DeVector &c)
+{
+   c.clear();
+
+   for (int i = fend; i > fbeg ;)
+   {
+      c.emplace_front(--i);
+   }
+
+   for (int i = bbeg; i < bend; ++i)
+   {
+      c.emplace_back(i);
+   }
+}
+
+template <typename Container>
+void get_range(int count, Container &c)
+{
+   c.clear();
+   c.reserve(static_cast<std::size_t>(count));
+
+   for (int i = 1; i <= count; ++i)
+   {
+      c.emplace_back(i);
+   }
+}
+
+template <typename Container>
+void get_range(Container &c)
+{
+   get_range<Container>(1, 13, 13, 25, c);
+}
+
+template <typename C1>
+void test_equal_range(const C1& a)
+{
+   BOOST_TEST(a.empty());
+}
+
+template <typename Iterator>
+void print_range(std::ostream& out, Iterator b, Iterator e)
+{
+   out << '[';
+   bool first = true;
+
+   for (; b != e; ++b)
+   {
+      if (first) { first = false; }
+      else { out << ','; }
+      out << *b;
+   }
+   out << ']';
+}
+
+template <typename Range>
+void print_range(std::ostream& out, const Range& range)
+{
+   print_range(out, range.begin(), range.end());
+}
+
+template <typename Array, std::size_t N>
+void print_range(std::ostream& out, Array (&range)[N])
+{
+   print_range(out, range, range + N);
+}
+
+template <typename C1, typename C2, unsigned N>
+void test_equal_range(const C1& a, const C2 (&b)[N])
+{
+   bool equals = ::boost::container::algo_equal(a.begin(), a.end(), b, b+N);
+
+   BOOST_TEST(equals);
+
+   if (!equals)
+   {
+      print_range(std::cerr, a);
+      std::cerr << "\n";
+      print_range(std::cerr, b);
+      std::cerr << "\n";
+   }
+}
+
+template <typename C1, typename C2>
+void test_equal_range(const C1& a, const C2&b)
+{
+   bool equals = boost::container::algo_equal
+      (a.begin(), a.end(), b.begin(), b.end());
+
+   BOOST_TEST(equals);
+
+   if (!equals)
+   {
+      print_range(std::cerr, a);
+      std::cerr << "\n";
+      print_range(std::cerr, b);
+      std::cerr << "\n";
+   }
+}
+
+#if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
+
+// support initializer_list
+template <typename C>
+void test_equal_range(const C& a, std::initializer_list<unsigned> il)
+{
+  typedef typename C::value_type T;
+  boost::container::vector<T> b;
+
+  for (auto&& elem : il)
+  {
+    b.emplace_back((int)elem);
+  }
+
+  test_equal_range(a, b);
+}
+
+#endif   //#if !defined(BOOST_NO_CXX11_HDR_INITIALIZER_LIST)
 
 struct different_growth_policy
 {
@@ -334,7 +457,7 @@ template <class Devector> void test_constructor_pointer_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       test_elem_throw::on_copy_after(4);
       BOOST_TEST_THROWS(Devector c(xbeg, xend), test_exception);
@@ -364,7 +487,7 @@ template <class Devector> void test_copy_constructor()
    #ifndef BOOST_NO_EXCEPTIONS
    typedef typename Devector::value_type T;
 
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       Devector a; get_range<Devector>(8, a);
 
@@ -1187,38 +1310,6 @@ template <class Devector> void test_empty()
   BOOST_TEST(! c.empty());
 }
 
-//template <typename ST>
-//using gp_devector = devector<unsigned, different_growth_policy>;
-
-void test_max_size()
-{
-   #if 0
-   gp_devector<unsigned char> a;
-   BOOST_TEST(a.max_size() == (std::numeric_limits<unsigned char>::max)());
-
-   gp_devector<unsigned short> b;
-   BOOST_TEST(b.max_size() == (std::numeric_limits<unsigned short>::max)());
-
-   gp_devector<unsigned int> c;
-   BOOST_TEST(c.max_size() >= b.max_size());
-
-   gp_devector<std::size_t> d;
-   BOOST_TEST(d.max_size() >= c.max_size());
-   #endif
-}
-
-void test_exceeding_max_size()
-{
-   #if 0
-   #ifndef BOOST_NO_EXCEPTIONS
-   using Devector = gp_devector<unsigned char>;
-
-   Devector a((std::numeric_limits<typename Devector::size_type>::max)());
-   BOOST_TEST_THROWS(a.emplace_back(404), std::length_error);
-   #endif   //#ifndef BOOST_NO_EXCEPTIONS
-   #endif
-}
-
 template <class Devector> void test_size()
 {
   typedef typename Devector::value_type T;
@@ -1293,19 +1384,6 @@ template <class Devector> void test_resize_front()
       const int expected [] = {0, 0, 0, 1, 2, 3, 4, 5};
       test_equal_range(b, expected);
    }
-   #if 0
-   // size < required, move would throw
-   if (! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
-   {
-      Devector c; get_range<Devector>(5, c);
-
-      test_elem_throw::on_move_after(3);
-      c.resize_front(8); // shouldn't use the throwing move
-      test_elem_throw::do_not_throw();
-
-      test_equal_range(c, {0, 0, 0, 1, 2, 3, 4, 5});
-   }
-   #endif
 
    test_resize_front_throwing<Devector>
       (dtl::bool_<! boost::move_detail::is_nothrow_default_constructible<T>::value>());
@@ -1472,19 +1550,6 @@ template <class Devector> void test_resize_back()
       const int expected [] = {1, 2, 3, 4, 5, 0, 0, 0};
       test_equal_range(b, expected);
    }
-   #if 0
-   // size < required, move would throw
-   if (! boost::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<T>::value)
-   {
-      Devector c; get_range<Devector>(5, c);
-
-      test_elem_throw::on_move_after(3);
-      c.resize_back(8); // shouldn't use the throwing move
-      test_elem_throw::do_not_throw();
-
-      test_equal_range(c, {1, 2, 3, 4, 5, 0, 0, 0});
-   }
-   #endif
 
    test_resize_back_throwing<Devector>
       (dtl::bool_<! boost::move_detail::is_nothrow_default_constructible<T>::value>());
@@ -1707,12 +1772,51 @@ void test_shrink_to_fit_never()
    BOOST_TEST(a.capacity() == 100u);
 }
 
+//shrink_to_fit() must not reallocate when there is no free space
+void test_shrink_to_fit_no_free_space()
+{
+   typedef devector<int> devector_t;
+   //Free space only at the back
+   {
+      devector_t d;
+      d.reserve_back(10u);
+      d.push_back(1);
+      d.push_back(2);
+      d.push_back(3);
+      devector_t::size_type allocs = d.get_alloc_count();
+      d.shrink_to_fit();
+      BOOST_TEST(d.get_alloc_count() == allocs + 1u);
+      BOOST_TEST(d.front_free_capacity() == 0u && d.back_free_capacity() == 0u);
+      allocs = d.get_alloc_count();
+      const int *const buf = d.data();
+      d.shrink_to_fit();
+      BOOST_TEST(d.get_alloc_count() == allocs);
+      BOOST_TEST(d.data() == buf);
+      BOOST_TEST(d.size() == 3u && d[0] == 1 && d[1] == 2 && d[2] == 3);
+   }
+   //Free space only at the front
+   {
+      devector_t d;
+      d.reserve_front(10u);
+      d.push_front(3);
+      d.push_front(2);
+      d.push_front(1);
+      BOOST_TEST(d.back_free_capacity() == 0u);
+      const devector_t::size_type allocs = d.get_alloc_count();
+      d.shrink_to_fit();
+      BOOST_TEST(d.get_alloc_count() == allocs + 1u);
+      BOOST_TEST(d.front_free_capacity() == 0u && d.back_free_capacity() == 0u);
+      BOOST_TEST(d.size() == 3u && d[0] == 1 && d[1] == 2 && d[2] == 3);
+   }
+}
+
 void shrink_to_fit()
 {
    typedef devector<unsigned> devector_u_shr;
    typedef devector<unsigned> small_devector_u_shr;
    test_shrink_to_fit_always<devector_u_shr>();
    test_shrink_to_fit_always<small_devector_u_shr>();
+   test_shrink_to_fit_no_free_space();
 }
 
 template <class Devector> void test_index_operator()
@@ -1884,7 +1988,7 @@ template <class Devector> void test_push_front()
 
    #ifndef BOOST_NO_EXCEPTIONS
    typedef typename Devector::iterator iterator;
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       Devector b; get_range<Devector>(4, b);
       iterator origi_begin = b.begin();
@@ -1952,7 +2056,7 @@ template <class Devector> void test_push_front_rvalue()
     test_equal_range(a, expected);
   }
 
-  //test_push_front_rvalue_throwing<Devector>(dtl::bool_<! boost::is_nothrow_move_constructible<T>::value>());
+  //test_push_front_rvalue_throwing<Devector>(dtl::bool_<! dtl::is_nothrow_move_constructible<T>::value>());
 }
 
 template <class Devector> void test_pop_front()
@@ -2121,7 +2225,7 @@ template <class Devector> void test_push_back_rvalue()
     test_equal_range(a, expected);
   }
 
-  //test_push_back_rvalue_throwing<Devector>(dtl::bool_<! boost::is_nothrow_move_constructible<T>::value>());
+  //test_push_back_rvalue_throwing<Devector>(dtl::bool_<! dtl::is_nothrow_move_constructible<T>::value>());
 }
 
 template <class Devector> void test_pop_back()
@@ -2900,7 +3004,7 @@ template <class Devector> void test_insert_input_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       // insert at begin
       {
@@ -3145,7 +3249,7 @@ template <class Devector> void test_insert_range()
    }
 
    #ifndef BOOST_NO_EXCEPTIONS
-   if (! boost::move_detail::is_nothrow_copy_constructible<T>::value)
+   BOOST_IF_CONSTEXPR(! boost::move_detail::is_nothrow_copy_constructible<T>::value)
    {
       // insert at begin
       {
@@ -3745,7 +3849,7 @@ void test_devector_copy_constructible(dtl::true_)
 template <class Devector>
 void test_devector()
 {
-   test_devector_default_constructible<Devector>(dtl::bool_<boost::is_default_constructible<typename Devector::value_type>::value>());
+   test_devector_default_constructible<Devector>(dtl::bool_<!dtl::is_same<typename Devector::value_type, no_default_ctor>::value>());
    test_devector_copy_constructible<Devector>(dtl::bool_<boost::move_detail::is_copy_constructible<typename Devector::value_type>::value>());
 
    test_constructor_default<Devector>();
@@ -3844,8 +3948,6 @@ struct GetAllocatorCont
 void test_all()
 {
    test_recursive_devector();
-   test_max_size();
-   //test_exceeding_max_size();
    //shrink_to_fit();
    test_data();
    test_il_assignment< devector<int> >();
@@ -3991,6 +4093,28 @@ void test_resize_uses_free_capacity()
    }
 }
 
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::devector<int> >::value));
+#endif   //#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+
+//The operations that do not allocate memory cannot throw. erase cannot throw
+//if the move assignment of the element cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::devector<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::devector<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((!boost::container::test::container_erase_is_nothrow
+   < boost::container::devector<throwing_copy_and_move> >::value));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::devector<int, propagation_test_allocator<int, 0> > nonpropagating_devector_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_devector_t&>().swap(boost::move_detail::declval<nonpropagating_devector_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_devector_t&>(), boost::move_detail::declval<nonpropagating_devector_t&>())) ));
+#endif
+
 int main()
 {
    if(!test_unqualified_swap())
@@ -4097,6 +4221,5 @@ int main()
    }
 
    test_resize_uses_free_capacity();
-
    return boost::report_errors();
 }

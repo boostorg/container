@@ -18,6 +18,7 @@
 #include "movable_int.hpp"
 #include "throwing_utilities.hpp"
 #include "shared_input_iterator.hpp"
+#include "container_zero_size_test.hpp"
 #include <boost/intrusive/detail/mpl.hpp>
 #include <boost/move/detail/meta_utils.hpp>   //declval
 #include <boost/move/utility_core.hpp>
@@ -98,6 +99,31 @@ int set_test_copyable(boost::container::dtl::true_type)
    }
    if(!CheckEqualContainers(boostset, stdset)) return 1;
    if(!CheckEqualContainers(boostmultiset, stdmultiset)) return 1;
+
+   //emplace with an argument of the key type searches first: when the key
+   //exists, the argument is not moved from. An argument that converts to the
+   //key type constructs the value first.
+   for(int i = 0; i < MaxElem; ++i){
+      IntType k(i);
+      if(boostset.emplace(boost::move(k)).second) return 1;
+      if(!(*boostset.emplace_hint(boostset.end(), boost::move(k)) == i)) return 1;
+      if(!(*boostset.emplace_hint(boostset.begin(), boost::move(k)) == i)) return 1;
+      if(!(k == i)) return 1;
+      if(boostset.emplace(i).second) return 1;
+      if(!(*boostset.emplace_hint(boostset.end(), i) == i)) return 1;
+   }
+   if(!CheckEqualContainers(boostset, stdset)) return 1;
+   for(int i = MaxElem; i < 2*MaxElem; ++i){
+      IntType k(i);
+      switch(i % 4){
+         case 0:  if(!boostset.emplace(boost::move(k)).second) return 1;                    break;
+         case 1:  if(!(*boostset.emplace_hint(boostset.end(), boost::move(k)) == i)) return 1; break;
+         case 2:  if(!boostset.emplace(i).second) return 1;                                 break;
+         default: if(!(*boostset.emplace_hint(boostset.end(), i) == i)) return 1;            break;
+      }
+      stdset.insert(i);
+   }
+   if(!CheckEqualContainers(boostset, stdset)) return 1;
 
    {
       //Now, test copy constructor
@@ -1018,6 +1044,12 @@ int set_test ()
    if(set_single_pass_test<MyBoostSet, MyStdSet, MyBoostMultiSet, MyStdMultiSet>())
       return 1;
 
+   if(!associative_zero_size_test<MyBoostSet, IntType, false>(ordered_unique_range))
+      return 1;
+
+   if(!associative_zero_size_test<MyBoostMultiSet, IntType, false>(ordered_range))
+      return 1;
+
    return 0;
 }
 
@@ -1471,11 +1503,22 @@ bool test_comparator_operations_for()
       compare_t::throw_on_copy = false;
       if(thrown || a.key_comp().tag_ != 2 || b.key_comp().tag_ != 1 || !a.empty() || b.size() != 1u)
          return false;
-      #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+      #if defined(BOOST_MOVE_TT_CXX11_IS_NOTHROW_SWAPPABLE)
       BOOST_CONTAINER_STATIC_ASSERT(( noexcept(a.swap(b)) ));
       #endif
    }
    #endif
+   {
+      //The allocator-extended move constructor copy-constructs the comparator
+      typedef copy_assign_counting_less<int> compare_t;
+      typedef typename rebind_set_compare<SetType, compare_t>::type C;
+      C src;
+      src.insert(typename C::value_type(1));
+      compare_t::copy_assignments = 0;
+      C c(boost::move(src), src.get_allocator());
+      if(c.size() != 1u || compare_t::copy_assignments != 0)
+         return false;
+   }
    #if !defined(BOOST_NO_CXX11_NOEXCEPT)
    {
       using boost::move_detail::declval;

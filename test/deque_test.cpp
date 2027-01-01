@@ -7,6 +7,12 @@
 // See http://www.boost.org/libs/container for documentation.
 //
 //////////////////////////////////////////////////////////////////////////////
+// the tests trigger deprecation warnings when compiled with msvc in C++17 mode
+#if defined(_MSVC_LANG) && _MSVC_LANG > 201402
+// warning STL4009: std::allocator<void> is deprecated in C++17
+# define _SILENCE_CXX17_ALLOCATOR_VOID_DEPRECATION_WARNING
+#endif
+
 #include <memory>
 #include <deque>
 #ifdef _MSC_VER
@@ -34,71 +40,16 @@
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "iterator_noexcept_utils.hpp"
+#include "segmented_test.hpp"
+#include "container_noexcept_utils.hpp"
 
 #include "lightweight_test.hpp"
 #include "unqualified_swap_test.hpp"
+#include "propagation_test_allocator.hpp"
+#include "deduction_guides_test.hpp"
 
 using namespace boost::container;
-
-//Function to check if both sets are equal
-template<class V1, class V2>
-bool deque_copyable_only(V1 &, V2 &, dtl::false_type)
-{
-   return true;
-}
-
-//Function to check if both sets are equal
-template<class V1, class V2>
-bool deque_copyable_only(V1 &cntc, V2 &stdc, dtl::true_type)
-{
-   typedef typename V1::value_type IntType;
-   std::size_t size = cntc.size();
-   stdc.insert(stdc.end(), 50u, 1);
-   cntc.insert(cntc.end(), 50u, IntType(1));
-   if(!test::CheckEqualContainers(cntc, stdc)) return false;
-   {
-      IntType move_me(1);
-      stdc.insert(stdc.begin()+std::ptrdiff_t(size)/2, 50u, 1);
-      cntc.insert(cntc.begin()+std::ptrdiff_t(size/2), 50u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-   }
-   {
-      IntType move_me(2);
-      cntc.assign(cntc.size()/2, boost::move(move_me));
-      stdc.assign(stdc.size()/2, 2);
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-   }
-   {
-      IntType move_me(1);
-      stdc.clear();
-      cntc.clear();
-      stdc.insert(stdc.begin(), 50u, 1);
-      cntc.insert(cntc.begin(), 50u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-      stdc.insert(stdc.begin()+20, 50u, 1);
-      cntc.insert(cntc.begin()+20, 50u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-      stdc.insert(stdc.begin()+20, 20u, 1);
-      cntc.insert(cntc.begin()+20, 20u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-   }
-   {
-      IntType move_me(1);
-      stdc.clear();
-      cntc.clear();
-      stdc.insert(stdc.end(), 50u, 1);
-      cntc.insert(cntc.end(), 50u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-      stdc.insert(stdc.end()-20, 50u, 1);
-      cntc.insert(cntc.end()-20, 50u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-      stdc.insert(stdc.end()-20, 20u, 1);
-      cntc.insert(cntc.end()-20, 20u, boost::move(move_me));
-      if(!test::CheckEqualContainers(cntc, stdc)) return false;
-   }
-
-   return true;
-}
 
 //Test recursive structures
 class recursive_deque
@@ -278,7 +229,7 @@ bool do_test()
          if(!test::CheckEqualContainers(cntc, stdc)) return false;
       }
 
-      if(!deque_copyable_only(cntc, stdc
+      if(!test::segmented_copyable_only(cntc, stdc
                      ,dtl::bool_<boost::container::test::is_copyable<IntType>::value>())){
          return false;
       }
@@ -344,78 +295,6 @@ bool test_ctad()  //Older clang versions suffer from ICE here
 #else
 { return true;  }
 #endif
-
-template<class VoidAllocator, bool Reservable>
-struct GetAllocatorCont
-{
-   template<class ValueType>
-   struct apply
-   {
-      typedef deque< ValueType
-                    , typename allocator_traits<VoidAllocator>
-                        ::template portable_rebind_alloc<ValueType>::type
-                    , typename deque_options<reservable<Reservable> >::type
-                    > type;
-   };
-};
-
-template<class VoidAllocator, bool Reservable>
-int test_cont_variants()
-{
-   typedef typename GetAllocatorCont<VoidAllocator, Reservable>::template apply<int>::type MyCont;
-   typedef typename GetAllocatorCont<VoidAllocator, Reservable>::template apply<test::movable_int>::type MyMoveCont;
-   typedef typename GetAllocatorCont<VoidAllocator, Reservable>::template apply<test::movable_and_copyable_int>::type MyCopyMoveCont;
-   typedef typename GetAllocatorCont<VoidAllocator, Reservable>::template apply<test::copyable_int>::type MyCopyCont;
-   typedef typename GetAllocatorCont<VoidAllocator, Reservable>::template apply<test::moveconstruct_int>::type MyMoveConstructCont;
-
-   if (test::vector_test<MyCont>())
-      return 1;
-   if (test::vector_test<MyMoveCont>())
-      return 1;
-   if (test::vector_test<MyCopyMoveCont>())
-      return 1;
-   if (test::vector_test<MyCopyCont>())
-      return 1;
-   if (test::vector_test<MyMoveConstructCont>())
-      return 1;
-   return 0;
-}
-
-template<std::size_t N>
-struct char_holder
-{
-   char chars[N];
-};
-
-bool do_test_default_block_size()
-{
-   //Check power of two sizes by default
-   BOOST_TEST(deque<char_holder<8>  >::get_block_size() == 16*sizeof(void*));
-   BOOST_TEST(deque<char_holder<12> >::get_block_size() == 16*sizeof(void*));
-   BOOST_TEST(deque<char_holder<16> >::get_block_size() == 8*sizeof(void*));
-   BOOST_TEST(deque<char_holder<20> >::get_block_size() == 8*sizeof(void*));
-   BOOST_TEST(deque<char_holder<24> >::get_block_size() == 8*sizeof(void*));
-   BOOST_TEST(deque<char_holder<28> >::get_block_size() == 8*sizeof(void*));
-   BOOST_TEST(deque<char_holder<32> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<36> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<40> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<44> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<48> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<52> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<56> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<60> >::get_block_size() == 4*sizeof(void*));
-   BOOST_TEST(deque<char_holder<64> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<68> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<72> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<76> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<80> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<84> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<88> >::get_block_size() == 2*sizeof(void*));
-   BOOST_TEST(deque<char_holder<92> >::get_block_size() == 2*sizeof(void*));
-   //Minimal 8 elements
-   BOOST_TEST(deque<char_holder<148> >::get_block_size() == 8u);
-   return 0 == boost::report_errors();
-}
 
 struct boost_container_deque;
 
@@ -500,6 +379,30 @@ bool test_reserve_capacity()
    return d.size() == 2u && d.front() == 1 && d.back() == 2;
 }
 
+//The operations of the iterators cannot throw
+#if !defined(BOOST_NO_CXX11_NOEXCEPT)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::random_access_container_iterators_are_nothrow
+   < boost::container::deque<int> >::value));
+
+//The operations that do not allocate memory or move elements cannot throw
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::reversible_container_ops_are_nothrow
+   < boost::container::deque<int> >::value));
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::container_erase_is_nothrow
+   < boost::container::deque<int> >::value));
+//shrink_to_fit only deallocates memory
+BOOST_CONTAINER_STATIC_ASSERT((noexcept(boost::move_detail::declval< boost::container::deque<int>& >().shrink_to_fit())));
+
+//swap cannot throw, also with an allocator that is not propagated on swap and is not always equal
+typedef boost::container::deque<int, propagation_test_allocator<int, 0> > nonpropagating_deque_t;
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(boost::move_detail::declval<nonpropagating_deque_t&>().swap(boost::move_detail::declval<nonpropagating_deque_t&>())) ));
+BOOST_CONTAINER_STATIC_ASSERT(( noexcept(swap(boost::move_detail::declval<nonpropagating_deque_t&>(), boost::move_detail::declval<nonpropagating_deque_t&>())) ));
+#endif
+
+//Types deduced by the deduction guides
+#if defined(BOOST_CONTAINER_TEST_HAS_CTAD)
+BOOST_CONTAINER_STATIC_ASSERT((boost::container::test::sequence_deduction_guides<boost::container::deque>()));
+#endif
+
 int main ()
 {
    if(!test_huge_size_length_error<false>() || !test_huge_size_length_error<true>())
@@ -528,7 +431,7 @@ int main ()
       return 1;
 
    //Default block size
-   if(!do_test_default_block_size())
+   if(!test::test_segmented_default_block_size<deque>())
       return 1;
 
    //Test non-copy-move operations
@@ -555,13 +458,13 @@ int main ()
    //    Allocator implementations
    ////////////////////////////////////
    //       std:allocator
-   if(test_cont_variants< std::allocator<void>, false >()){
+   if(test::test_segmented_cont_variants< deque, std::allocator<void>, false >()){
       std::cerr << "test_cont_variants< std::allocator<void> > failed" << std::endl;
       return 1;
    }
 
    //       boost::container::allocator
-   if(test_cont_variants< allocator<void>, true >()){
+   if(test::test_segmented_cont_variants< deque, allocator<void>, true >()){
       std::cerr << "test_cont_variants< allocator<void> > failed" << std::endl;
       return 1;
    }
@@ -637,6 +540,15 @@ int main ()
    }
 
    if(!test_reserve_capacity())
+      return 1;
+
+   if(!test::test_segmented_shrink_to_fit<deque, true>())
+      return 1;
+
+   if(!test::test_segmented_erase<deque, true>())
+      return 1;
+
+   if(!test::test_segmented_assign_input<deque, true>())
       return 1;
 
    return 0;

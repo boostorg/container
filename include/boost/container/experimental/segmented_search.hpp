@@ -22,13 +22,11 @@
 #include <boost/container/detail/workaround.hpp>
 #include <boost/container/experimental/detail/segmented_common_algo.hpp>
 #include <boost/container/experimental/segmented_find_if.hpp>
+#include <boost/container/experimental/segmented_find.hpp>
+#include <boost/container/detail/type_traits.hpp>
 
 namespace boost {
 namespace container {
-
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
-FwdIt1 segmented_search
-   (FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last);
 
 namespace detail_algo {
 
@@ -58,11 +56,9 @@ namespace detail_algo {
 // Entered with it != last and s_it != s_last, so the comparison comes first
 // and the two bound tests only run after an element has matched.
 //////////////////////////////////////////////////////////////////////////////
-template <class FwdIt1, class Sent1, class FwdIt2, class Sent2, class NdlTag>
-BOOST_CONTAINER_FORCEINLINE
-typename algo_enable_if_c
-   <!NdlTag::value || is_sentinel<Sent2, FwdIt2>::value, segduo<FwdIt1, bool> >::type
-segmented_search_verify(FwdIt1 it, Sent1 last, FwdIt2 s_it, Sent2 s_last, NdlTag)
+template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
+BOOST_CONTAINER_FORCEINLINE segduo<FwdIt1, bool> segmented_search_verify
+   (FwdIt1 it, Sent1 last, FwdIt2 s_it, Sent2 s_last, non_segmented_iterator_tag)
 {
    for(;;) {
       if(!(*it == *s_it))
@@ -136,24 +132,48 @@ segduo<FwdIt1, bool> segmented_search_verify
    }
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// Candidate scan. When the first element of the needle is an integral value
+// with a real reference, segmented_find searches it, so the leaves of
+// one-byte contiguous ranges use memchr. Otherwise segmented_find_if with
+// equal_to_deref.
+//////////////////////////////////////////////////////////////////////////////
+
+template <class FwdIt2>
+struct seg_search_find_value
+{
+   static const bool value =
+      dtl::is_integral<typename iterator_traits<FwdIt2>::value_type>::value &&
+      ::boost::move_detail::is_reference<typename iterator_traits<FwdIt2>::reference>::value;
+};
+
+template <class FwdIt1, class Sent1, class FwdIt2>
+BOOST_CONTAINER_FORCEINLINE FwdIt1 segmented_search_candidate
+   (FwdIt1 first, Sent1 last, FwdIt2 s_first, dtl::true_)
+{  return boost::container::segmented_find(first, last, *s_first);  }
+
+template <class FwdIt1, class Sent1, class FwdIt2>
+BOOST_CONTAINER_FORCEINLINE FwdIt1 segmented_search_candidate
+   (FwdIt1 first, Sent1 last, FwdIt2 s_first, dtl::false_)
+{  return boost::container::segmented_find_if(first, last, equal_to_deref<FwdIt2>(s_first));  }
+
 template <class FwdIt1, class Sent1, class FwdIt2, class Sent2>
 FwdIt1 segmented_search_dispatch(FwdIt1 first, Sent1 last, FwdIt2 s_first, Sent2 s_last)
 {
-   typedef typename segmented_iterator_traits<FwdIt2>::is_segmented_iterator ndl_tag_t;
+   typedef typename sent_filter<FwdIt2, Sent2>::seg_t ndl_tag_t;
+   typedef dtl::bool_<seg_search_find_value<FwdIt2>::value> find_value_t;
 
    if(BOOST_UNLIKELY(s_first == s_last))
       return first;
-
-   equal_to_deref<FwdIt2> eq(s_first);
 
    //Try one-element needle
    FwdIt2 s_second = s_first;
    ++s_second;
    if(BOOST_UNLIKELY(s_second == s_last))
-      return boost::container::segmented_find_if(first, last, eq);
+      return (segmented_search_candidate)(first, last, s_first, find_value_t());
 
    while(first != last) {
-      first = boost::container::segmented_find_if(first, last, eq);
+      first = (segmented_search_candidate)(first, last, s_first, find_value_t());
       if(BOOST_UNLIKELY(first == last))
          return first;
 

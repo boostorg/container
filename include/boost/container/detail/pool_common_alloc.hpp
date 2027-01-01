@@ -34,10 +34,6 @@ namespace boost{
 namespace container{
 namespace dtl{
 
-struct node_slist_helper
-   : public boost::container::dtl::node_slist<void*>
-{};
-
 //It forwards to the global dlmalloc heap.
 //All its functions are static
 //Options of the pools shared by node_allocator and adaptive_pool (see
@@ -88,7 +84,7 @@ struct dlmalloc_segment_manager
 
    static void *allocate_aligned(std::size_t nbytes, std::size_t alignment)
    {
-      void *ret = dlmalloc_heap().allocate_aligned(alignment, nbytes);
+      void *const ret = dlmalloc_heap().allocate_aligned(alignment, nbytes);
       if(!ret)
          boost::container::throw_bad_alloc();
       return ret;
@@ -96,9 +92,9 @@ struct dlmalloc_segment_manager
 
 };
 
-}  //namespace boost{
-}  //namespace container{
 }  //namespace dtl{
+}  //namespace container{
+}  //namespace boost{
 
 namespace boost {
 namespace container {

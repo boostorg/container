@@ -27,7 +27,6 @@
 
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/type_traits.hpp>
-#include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/std_fwd.hpp>
 #include <boost/container/detail/is_pair.hpp>   //Forward declares boost::tuples::tuple
 #if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
@@ -153,6 +152,8 @@ struct pair
 
    //Default constructor
    pair()
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_default_constructible<T1>::value &&
+                        dtl::is_nothrow_default_constructible<T2>::value)
       : first(), second()
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -163,6 +164,8 @@ struct pair
    pair(const pair& x) = default;
    #else
    pair(const pair& x)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, const T1&>::value &&
+                         dtl::is_nothrow_constructible<T2, const T2&>::value))
       : first(x.first), second(x.second)
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -173,6 +176,8 @@ struct pair
    pair(pair&& p) = default;
    #else
    pair(BOOST_RV_REF(pair) p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, T1>::value &&
+                         dtl::is_nothrow_constructible<T2, T2>::value))
       : first(::boost::move(BOOST_MOVE_TO_LV(p).first)), second(::boost::move(BOOST_MOVE_TO_LV(p).second))
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -181,6 +186,8 @@ struct pair
 
    template <class D, class S>
    pair(const pair<D, S> &p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, const D&>::value &&
+                         dtl::is_nothrow_constructible<T2, const S&>::value))
       : first(p.first), second(p.second)
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -188,6 +195,8 @@ struct pair
 
    template <class D, class S>
    pair(BOOST_RV_REF_BEG pair<D, S> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, D>::value &&
+                         dtl::is_nothrow_constructible<T2, S>::value))
       : first(::boost::move(BOOST_MOVE_TO_LV(p).first)), second(::boost::move(BOOST_MOVE_TO_LV(p).second))
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -195,6 +204,8 @@ struct pair
 
    //pair from two values
    pair(const T1 &t1, const T2 &t2)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, const T1&>::value &&
+                         dtl::is_nothrow_constructible<T2, const T2&>::value))
       : first(t1)
       , second(t2)
    {
@@ -203,6 +214,8 @@ struct pair
 
    template<class U, class V>
    pair(BOOST_FWD_REF(U) u, BOOST_FWD_REF(V) v)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, U>::value &&
+                         dtl::is_nothrow_constructible<T2, V>::value))
       : first(::boost::forward<U>(u))
       , second(::boost::forward<V>(v))
    {
@@ -211,6 +224,8 @@ struct pair
 
    //And now compatibility with std::pair
    pair(const std::pair<T1, T2>& x)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, const T1&>::value &&
+                         dtl::is_nothrow_constructible<T2, const T2&>::value))
       : first(x.first), second(x.second)
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -218,12 +233,16 @@ struct pair
 
    template <class D, class S>
    pair(const std::pair<D, S>& p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, const D&>::value &&
+                         dtl::is_nothrow_constructible<T2, const S&>::value))
       : first(p.first), second(p.second)
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
    }
 
    pair(BOOST_RV_REF_BEG std::pair<T1, T2> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, T1>::value &&
+                         dtl::is_nothrow_constructible<T2, T2>::value))
       : first(::boost::move(BOOST_MOVE_TO_LV(p).first)), second(::boost::move(BOOST_MOVE_TO_LV(p).second))
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -231,6 +250,8 @@ struct pair
 
    template <class D, class S>
    pair(BOOST_RV_REF_BEG std::pair<D, S> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_constructible<T1, D>::value &&
+                         dtl::is_nothrow_constructible<T2, S>::value))
       : first(::boost::move(BOOST_MOVE_TO_LV(p).first)), second(::boost::move(BOOST_MOVE_TO_LV(p).second))
    {
       BOOST_CONTAINER_STATIC_ASSERT((sizeof(std::pair<T1, T2>) == sizeof(pair<T1, T2>)));
@@ -356,7 +377,7 @@ struct pair
       }\
       //
       BOOST_MOVE_ITER2D_0TOMAX(BOOST_PAIR_PIECEWISE_CONSTRUCT_MSVC2012_TUPLE_MAX_IT, BOOST_PAIR_PIECEWISE_CONSTRUCT_MSVC2012_TUPLE_CODE)
-      #undef BOOST_PAIR_PIECEWISE_CONSTRUCT_MSVC2010_TUPLE_CODE
+      #undef BOOST_PAIR_PIECEWISE_CONSTRUCT_MSVC2012_TUPLE_CODE
       #undef BOOST_PAIR_PIECEWISE_CONSTRUCT_MSVC2012_TUPLE_MAX_IT
    #endif
 
@@ -369,7 +390,10 @@ struct pair
 
    pair& operator=(const pair& p) requires(!has_reference_member) = default;
 
-   pair& operator=(const pair& p) requires(has_reference_member)
+   pair& operator=(const pair& p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, const T1&>::value &&
+                         dtl::is_nothrow_assignable<T2&, const T2&>::value))
+      requires(has_reference_member)
    {
       first  = p.first;
       second = p.second;
@@ -379,6 +403,8 @@ struct pair
    pair& operator=(const pair& p) = default;
    #else
    pair& operator=(BOOST_COPY_ASSIGN_REF(pair) p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, const T1&>::value &&
+                         dtl::is_nothrow_assignable<T2&, const T2&>::value))
    {
       first  = p.first;
       second = p.second;
@@ -389,7 +415,10 @@ struct pair
    #if defined(BOOST_CONTAINER_HAS_CONDITIONALLY_TRIVIAL_SPECIAL_MEMBERS)
    pair& operator=(pair&& p) requires(!has_reference_member) = default;
 
-   pair& operator=(pair&& p) requires(has_reference_member)
+   pair& operator=(pair&& p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, T1&&>::value &&
+                         dtl::is_nothrow_assignable<T2&, T2&&>::value))
+      requires(has_reference_member)
    {
       first  = ::boost::forward<T1>(p.first);
       second = ::boost::forward<T2>(p.second);
@@ -399,6 +428,8 @@ struct pair
    pair& operator=(pair&& p) = default;
    #else
    pair& operator=(BOOST_RV_REF(pair) p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, T1>::value &&
+                         dtl::is_nothrow_assignable<T2&, T2>::value))
    {
       first  = ::boost::move(BOOST_MOVE_TO_LV(p).first);
       second = ::boost::move(BOOST_MOVE_TO_LV(p).second);
@@ -414,6 +445,8 @@ struct pair
       , ::boost::container::dtl::is_same<T2, S>
       >::type
       operator=(const pair<D, S>&p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, const D&>::value &&
+                         dtl::is_nothrow_assignable<T2&, const S&>::value))
    {
       first  = p.first;
       second = p.second;
@@ -427,6 +460,8 @@ struct pair
       , ::boost::container::dtl::is_same<T2, S>
       >::type
       operator=(BOOST_RV_REF_BEG pair<D, S> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, D>::value &&
+                         dtl::is_nothrow_assignable<T2&, S>::value))
    {
       first  = ::boost::move(BOOST_MOVE_TO_LV(p).first);
       second = ::boost::move(BOOST_MOVE_TO_LV(p).second);
@@ -434,6 +469,8 @@ struct pair
    }
 //std::pair copy assignment
    pair& operator=(const std::pair<T1, T2> &p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, const T1&>::value &&
+                         dtl::is_nothrow_assignable<T2&, const T2&>::value))
    {
       first  = p.first;
       second = p.second;
@@ -442,6 +479,8 @@ struct pair
 
    template <class D, class S>
    pair& operator=(const std::pair<D, S> &p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, const D&>::value &&
+                         dtl::is_nothrow_assignable<T2&, const S&>::value))
    {
       first  = ::boost::move(p.first);
       second = ::boost::move(p.second);
@@ -450,6 +489,8 @@ struct pair
 
    //std::pair move assignment
    pair& operator=(BOOST_RV_REF_BEG std::pair<T1, T2> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, T1>::value &&
+                         dtl::is_nothrow_assignable<T2&, T2>::value))
    {
       first  = ::boost::move(BOOST_MOVE_TO_LV(p).first);
       second = ::boost::move(BOOST_MOVE_TO_LV(p).second);
@@ -458,6 +499,8 @@ struct pair
 
    template <class D, class S>
    pair& operator=(BOOST_RV_REF_BEG std::pair<D, S> BOOST_RV_REF_END p)
+      BOOST_NOEXCEPT_IF((dtl::is_nothrow_assignable<T1&, D>::value &&
+                         dtl::is_nothrow_assignable<T2&, S>::value))
    {
       first  = ::boost::move(BOOST_MOVE_TO_LV(p).first);
       second = ::boost::move(BOOST_MOVE_TO_LV(p).second);
@@ -466,6 +509,7 @@ struct pair
 
    //swap
    void swap(pair& p)
+      BOOST_NOEXCEPT_IF(dtl::is_nothrow_swappable<T1>::value && dtl::is_nothrow_swappable<T2>::value)
    {
       ::boost::adl_move_swap(this->first, p.first);
       ::boost::adl_move_swap(this->second, p.second);
@@ -503,7 +547,147 @@ inline pair<T1, T2> make_pair(T1 x, T2 y)
 
 template <class T1, class T2>
 inline void swap(pair<T1, T2>& x, pair<T1, T2>& y)
+   BOOST_NOEXCEPT_IF(dtl::is_nothrow_swappable<T1>::value && dtl::is_nothrow_swappable<T2>::value)
 {  x.swap(y);  }
+
+//////////////////////////////////////////////////////////
+//    is_nothrow_uses_allocator_construct for pairs
+//////////////////////////////////////////////////////////
+
+//The primary template is defined in dispatch_uses_allocator.hpp
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+template<class ConstructAlloc, class AllocArg, class T, class ...Args>
+struct is_nothrow_uses_allocator_construct;
+#else
+template<class ConstructAlloc, class AllocArg, class T, class Arg = void>
+struct is_nothrow_uses_allocator_construct;
+#endif
+
+//Types of the arguments that construct each member, if a pair is constructed from the pair Arg
+#if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+template<class Arg>
+struct pair_construct_args
+{
+   typedef typename move_detail::remove_rvalue_reference<Arg>::type pair_type;
+   template<class T> struct member
+      : if_c<move_detail::is_rv<Arg>::value, typename move_detail::move_deduced_type<T>::type, T>
+   {};
+};
+
+#else
+
+template<class Arg>
+struct pair_construct_args
+{
+   typedef typename remove_cvref<Arg>::type pair_type;
+   //The member has the reference and const of the pair. For an rvalue it is T, not T&&
+   template<class T> struct member
+      : move_detail::remove_rvalue_reference<typename move_detail::forward_like_type<Arg, T>::type>
+   {};
+};
+
+#endif
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg
+        , bool = is_pair<typename pair_construct_args<Arg>::pair_type>::value>
+struct is_nothrow_uses_allocator_construct_from_pair
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg, T1, T2, Arg, true>
+{
+   typedef pair_construct_args<Arg>                                              args_t;
+   typedef typename remove_reference<typename args_t::pair_type::first_type>::type  arg1_t;
+   typedef typename remove_reference<typename args_t::pair_type::second_type>::type arg2_t;
+   BOOST_STATIC_CONSTEXPR bool value =
+      is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T1, typename args_t::template member<arg1_t>::type>::value &&
+      is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T2, typename args_t::template member<arg2_t>::type>::value;
+};
+
+#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
+
+//T1 and T2 are the types of the members. dispatch_uses_allocator passes the allocator argument
+//as an lvalue to construct them. The piecewise construction is not checked: the value is false.
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct_pair
+{
+   BOOST_STATIC_CONSTEXPR bool value = false;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, Arg>
+   : is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg &, T1, T2, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class U, class V>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, U, V>
+{
+   BOOST_STATIC_CONSTEXPR bool value = !is_same<typename remove_cvref<U>::type, try_emplace_t>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, U>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2, V>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class KeyType>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, try_emplace_t, KeyType>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, KeyType>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class KeyType, class ...Args>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, try_emplace_t, KeyType, Args...>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T1, KeyType>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg &, T2, Args...>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Args...>
+   : is_nothrow_uses_allocator_construct_pair
+      <ConstructAlloc, AllocArg, typename remove_reference<T1>::type, typename remove_reference<T2>::type, Args...>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class ...Args>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, pair<T1, T2>, Args...>
+   : is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Args...>
+{};
+
+#else
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct_pair
+   : is_nothrow_uses_allocator_construct_from_pair<ConstructAlloc, AllocArg, T1, T2, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2>
+struct is_nothrow_uses_allocator_construct_pair<ConstructAlloc, AllocArg, T1, T2, void>
+{
+   BOOST_STATIC_CONSTEXPR bool value = is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T1>::value &&
+                                       is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, T2>::value;
+};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Arg>
+   : is_nothrow_uses_allocator_construct_pair
+      <ConstructAlloc, AllocArg, typename remove_reference<T1>::type, typename remove_reference<T2>::type, Arg>
+{};
+
+template<class ConstructAlloc, class AllocArg, class T1, class T2, class Arg>
+struct is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, pair<T1, T2>, Arg>
+   : is_nothrow_uses_allocator_construct<ConstructAlloc, AllocArg, std::pair<T1, T2>, Arg>
+{};
+
+#endif   //#if !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 
 }  //namespace dtl {
 }  //namespace container {
@@ -580,6 +764,50 @@ template<class A, class B>
 struct is_trivially_destructible<boost::container::dtl::pair<A,B> >
    : boost::move_detail::is_trivially_destructible<std::pair<A,B> >
 {};
+
+//Nothrow operations of dtl::pair. The copy operations use the std::pair specializations defined
+//in Boost.Move. dtl::pair moves its members also with move emulation, but std::pair does not.
+
+template<class A, class B>
+struct is_nothrow_copy_constructible<container::dtl::pair<A,B> >
+   : is_nothrow_copy_constructible<std::pair<A,B> >
+{};
+
+template<class A, class B>
+struct is_nothrow_copy_assignable<container::dtl::pair<A,B> >
+   : is_nothrow_copy_assignable<std::pair<A,B> >
+{};
+
+#if defined(BOOST_NO_CXX11_RVALUE_REFERENCES)
+
+template<class A, class B>
+struct is_nothrow_move_constructible<container::dtl::pair<A,B> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = pair_member_trait<move_detail::is_nothrow_move_constructible, A, true>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_constructible, B, true>::value;
+};
+
+template<class A, class B>
+struct is_nothrow_move_assignable<container::dtl::pair<A,B> >
+{
+   BOOST_STATIC_CONSTEXPR bool value = !is_const<A>::value && !is_const<B>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_assignable, A, false>::value &&
+                                       pair_member_trait<move_detail::is_nothrow_move_assignable, B, false>::value;
+};
+
+#else
+
+template<class A, class B>
+struct is_nothrow_move_constructible<container::dtl::pair<A,B> >
+   : is_nothrow_move_constructible<std::pair<A,B> >
+{};
+
+template<class A, class B>
+struct is_nothrow_move_assignable<container::dtl::pair<A,B> >
+   : is_nothrow_move_assignable<std::pair<A,B> >
+{};
+
+#endif
 
 }  //namespace move_detail{
 

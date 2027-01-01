@@ -25,14 +25,12 @@
 #include <boost/intrusive/set.hpp>
 #include <boost/container/detail/multiallocation_chain.hpp>
 #include <boost/container/detail/pool_common_alloc.hpp>
-#include <boost/container/detail/mutex.hpp>
+#include <boost/container/detail/pool_common.hpp>
 #include <boost/container/detail/adaptive_node_pool_impl.hpp>
-#include <boost/container/detail/multiallocation_chain.hpp>
 #include <boost/container/detail/type_traits.hpp>
+#include <boost/move/utility_core.hpp>
 
 #include <cstddef>
-#include <cmath>
-#include <cassert>
 
 
 namespace boost {
@@ -74,9 +72,7 @@ class private_adaptive_node_pool
                | ::boost::container::adaptive_pool_flag::address_ordered
             > base_t;
 
-   //Non-copyable
-   private_adaptive_node_pool(const private_adaptive_node_pool &);
-   private_adaptive_node_pool &operator=(const private_adaptive_node_pool &);
+   BOOST_MOVABLE_BUT_NOT_COPYABLE(private_adaptive_node_pool)
 
    public:
    BOOST_STATIC_CONSTEXPR std::size_t nodes_per_block = NodesPerBlock;
@@ -85,12 +81,28 @@ class private_adaptive_node_pool
    private_adaptive_node_pool()
       : base_t(0)
    {}
+
+   //!Move constructor: takes the blocks of other, which is left without blocks.
+   //!Never throws
+   private_adaptive_node_pool(BOOST_RV_REF(private_adaptive_node_pool) other)
+      : base_t(BOOST_MOVE_BASE(base_t, other))
+   {}
+
+   //!Move assignment: deallocates the blocks of *this and takes the blocks of other,
+   //!which is left without blocks. All nodes allocated from *this must be
+   //!deallocated before. Never throws
+   private_adaptive_node_pool &operator=(BOOST_RV_REF(private_adaptive_node_pool) other)
+   {
+      base_t::operator=(BOOST_MOVE_BASE(base_t, other));
+      return *this;
+   }
 };
 
 //!Pooled memory allocator using adaptive pool. Includes
 //!a reference count but the class does not delete itself, this is
 //!responsibility of user classes. Node size (NodeSize) and the number of
 //!nodes allocated per block (NodesPerBlock) are known at compile time
+//The name of this class is part of the key that modules use to share the pool
 template< std::size_t NodeSize
         , std::size_t NodesPerBlock
         , std::size_t MaxFreeBlocks
@@ -98,71 +110,9 @@ template< std::size_t NodeSize
         , std::size_t NodeAlign = 0
         >
 class BOOST_SYMBOL_VISIBLE shared_adaptive_node_pool
-   : public private_adaptive_node_pool
-      <NodeSize, NodesPerBlock, MaxFreeBlocks, OverheadPercent, NodeAlign>
-{
- private:
-   typedef private_adaptive_node_pool
-      <NodeSize, NodesPerBlock, MaxFreeBlocks, OverheadPercent, NodeAlign> private_adaptive_node_pool_t;
- public:
-   typedef typename private_adaptive_node_pool_t::multiallocation_chain multiallocation_chain;
-
-   //!Constructor. Never throws
-   shared_adaptive_node_pool()
-   : private_adaptive_node_pool_t(){}
-
-   //!Destructor. Deallocates all allocated blocks. Never throws
-   ~shared_adaptive_node_pool()
-   {}
-
-   //!Allocates array of count elements. Can throw bad_alloc
-   void *allocate_node()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      return private_adaptive_node_pool_t::allocate_node();
-   }
-
-   //!Deallocates an array pointed by ptr. Never throws
-   void deallocate_node(void *ptr)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_adaptive_node_pool_t::deallocate_node(ptr);
-   }
-
-   //!Allocates a singly linked list of n nodes ending in null pointer.
-   //!can throw bad_alloc
-   void allocate_nodes(const std::size_t n, multiallocation_chain &chain)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      return private_adaptive_node_pool_t::allocate_nodes(n, chain);
-   }
-
-   void deallocate_nodes(multiallocation_chain &chain)
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_adaptive_node_pool_t::deallocate_nodes(chain);
-   }
-
-   //!Deallocates all the free blocks of memory. Never throws
-   void deallocate_free_blocks()
-   {
-      //-----------------------
-      scoped_lock<default_mutex> guard(mutex_);
-      //-----------------------
-      private_adaptive_node_pool_t::deallocate_free_blocks();
-   }
-
-   private:
-   default_mutex mutex_;
-};
+   : public locked_pool
+      < private_adaptive_node_pool<NodeSize, NodesPerBlock, MaxFreeBlocks, OverheadPercent, NodeAlign> >
+{};
 
 }  //namespace dtl {
 }  //namespace container {

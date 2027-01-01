@@ -726,7 +726,7 @@ class basic_dlmalloc
    //!   hand, logarithmic in the number of distinct free sizes when the heap
    //!   has to search for one, and one call to the system when it has to
    //!   grow.
-   void *allocate(size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void *allocate(size_type bytes) BOOST_NOEXCEPT
    {  return this->priv_allocate(bytes);  }
 
    //! <b>Requires</b>: `mem` must be null, or a block this heap returned
@@ -757,7 +757,7 @@ class basic_dlmalloc
    //! <b>Complexity</b>: That of allocate(), plus linear in the size of the
    //!   block to zero it. Memory fresh from the system reads as zero
    //!   already and is not written again.
-   void *allocate_zeroed(size_type n_elements, size_type elem_size) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void *allocate_zeroed(size_type n_elements, size_type elem_size) BOOST_NOEXCEPT
    {  return this->priv_allocate_zeroed(n_elements, elem_size);  }
 
    //! <b>Requires</b>: `mem` must be null, or a block this heap returned
@@ -798,7 +798,7 @@ class basic_dlmalloc
    void *reallocate_in_place(void *mem, size_type newsize) BOOST_NOEXCEPT
    {  return this->priv_reallocate_in_place(mem, newsize);  }
 
-   //! <b>Requires</b>: `alignment` must be a power of two.
+   //! <b>Requires</b>: `alignment` must be a power of two (zero is not one).
    //!
    //! <b>Effects</b>: Takes a block of at least `bytes` usable bytes whose
    //!   address is a multiple of `alignment`. An `alignment` below the
@@ -816,6 +816,7 @@ class basic_dlmalloc
    //!   left over.
    //!
    //! <b>Note</b>: deallocate() takes such a block back like any other.
+   BOOST_CONTAINER_MALLOC_LIKE BOOST_CONTAINER_ALLOC_ALIGN(2)  //implicit "this" is first arg
    void *allocate_aligned(size_type alignment, size_type bytes) BOOST_NOEXCEPT
    {  return this->priv_allocate_aligned(alignment, bytes);  }
 
@@ -1102,7 +1103,7 @@ class basic_dlmalloc
       basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
       mstate m = &self->m_state;
       if(!preaction(m)){
-         if(debug)
+         BOOST_IF_CONSTEXPR(debug)
             self->do_check_malloc_state();
          if(is_initialized(m)){
             //top is always free, and the segment it ends carries top_foot_size
@@ -1254,7 +1255,7 @@ class basic_dlmalloc
    //!   debug is on, and constant when it is off.
    bool check() const BOOST_NOEXCEPT
    {
-      if(debug){
+      BOOST_IF_CONSTEXPR(debug){
          basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
          if(!preaction(&self->m_state)){
             self->do_check_malloc_state();
@@ -1524,16 +1525,7 @@ class basic_dlmalloc
    //!   deallocate(), or all at once with multidealloc().
    bool multialloc_nodes(size_type n_elements, size_type elem_size,
                          size_type contiguous_elements, multiallocation_chain &chain) BOOST_NOEXCEPT
-   {
-      int ret = 0;
-      mstate ms = &m_state;
-      if(!preaction(ms)){
-         ret = internal_node_multialloc
-            (n_elements, elem_size, malloc_alignment, contiguous_elements, chain);
-         postaction(ms);
-      }
-      return 0 != ret;
-   }
+   {  return multialloc_nodes_aligned(n_elements, elem_size, malloc_alignment, contiguous_elements, chain);  }
 
    //! <b>Requires</b>: `sizes` must hold at least `n_elements` entries.
    //!
@@ -1558,14 +1550,8 @@ class basic_dlmalloc
                           size_type element_size, size_type contiguous_elements,
                           multiallocation_chain &chain) BOOST_NOEXCEPT
    {
-      int ret = 0;
-      mstate ms = &m_state;
-      if(!preaction(ms)){
-         ret = internal_multialloc_arrays
-            (n_elements, sizes, element_size, malloc_alignment, contiguous_elements, chain);
-         postaction(ms);
-      }
-      return 0 != ret;
+      return multialloc_arrays_aligned
+         (n_elements, sizes, element_size, malloc_alignment, contiguous_elements, chain);
    }
 
    //! <b>Requires</b>: `alignment` must be a power of two.
@@ -1648,7 +1634,7 @@ class basic_dlmalloc
       basic_dlmalloc *const self = const_cast<basic_dlmalloc *>(this);
       mstate m = &self->m_state;
       if(!preaction(m)){
-         if(debug)
+         BOOST_IF_CONSTEXPR(debug)
             self->do_check_malloc_state();
          if(is_initialized(m)){
             size_type inuse     = 0;
@@ -2210,7 +2196,7 @@ class basic_dlmalloc
       }
 
    // Return segment holding given address
-   msegmentptr segment_holding(char* addr) BOOST_NOEXCEPT
+   msegmentptr segment_holding(const char* addr) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
       msegmentptr sp = &m->seg;
@@ -2584,7 +2570,7 @@ class basic_dlmalloc
    // Check if p has its pinuse bit on
    template<class Chunk>
       BOOST_CONTAINER_FORCEINLINE static bool ok_pinuse(const Chunk *p, dtl::true_) BOOST_NOEXCEPT
-      {  return (pinuse(p));  }
+      {  return pinuse(p) != 0;  }
    template<class Chunk>
       BOOST_CONTAINER_FORCEINLINE static bool ok_pinuse(const Chunk *p, dtl::false_) BOOST_NOEXCEPT
       {  (void)p;  return ((1));  }
@@ -2830,7 +2816,7 @@ class basic_dlmalloc
    void do_check_treebin(bindex_t i) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
-      tbinptr* tb = treebin_at(m, i);
+      const tbinptr* tb = treebin_at(m, i);
       tchunkptr t = *tb;
       int empty = (m->treemap & (1U << i)) == 0;
       if (t == 0)
@@ -3649,7 +3635,7 @@ class basic_dlmalloc
                }
             }
          }
-         if (no_segment_traversal) // scan only first segment
+         BOOST_IF_CONSTEXPR(no_segment_traversal) // scan only first segment
             break;
          pred = sp;
          sp = next;
@@ -4045,7 +4031,7 @@ class basic_dlmalloc
    //follows it. This function once took the lock for each of the two, and
    //needed a repair path to give the block back when the second acquisition
    //failed - which is the leak that path repaired.
-   void* internal_memalign(size_type alignment, size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* internal_memalign(size_type alignment, size_type bytes) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
       if (!ok_magic(m)) {
@@ -4205,7 +4191,7 @@ class basic_dlmalloc
       //The walk itself is worth skipping, not just the checks it makes: with
       //debug off every call in here is an empty function, but the loop
       //around them would still be a loop.
-      if (debug) {
+      BOOST_IF_CONSTEXPR(debug) {
          if (marray != chunks) {
             // final element must have exactly exhausted chunk
             if (element_size != 0) {
@@ -4237,7 +4223,7 @@ class basic_dlmalloc
       size_type unfreed = 0;
       if (!preaction(m)) {
          void** a;
-         void** fence = &(array[nelem]);
+         void* const* const fence = &(array[nelem]);
          for (a = array; a != fence; ++a) {
             void* mem = *a;
             if (BOOST_LIKELY(mem != 0)) {
@@ -4302,7 +4288,7 @@ class basic_dlmalloc
    //Takes the lock, then runs priv_allocate_nolock(), which holds the whole
    //implementation. The magic is read before the lock: a heap that fails that
    //test must not be locked.
-   void* priv_allocate(size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* priv_allocate(size_type bytes) BOOST_NOEXCEPT
    {
       mstate ms = &m_state;
       if (!ok_magic(ms)) {
@@ -4343,7 +4329,7 @@ class basic_dlmalloc
 
 
    // ==== priv_allocate_zeroed ====
-   void* priv_allocate_zeroed(size_type n_elements, size_type elem_size) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* priv_allocate_zeroed(size_type n_elements, size_type elem_size) BOOST_NOEXCEPT
    {
       void* mem;
       size_type req = 0;
@@ -4441,7 +4427,7 @@ class basic_dlmalloc
 
 
    // ==== priv_allocate_aligned ====
-   void* priv_allocate_aligned(size_type alignment, size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* priv_allocate_aligned(size_type alignment, size_type bytes) BOOST_NOEXCEPT
    {
       mstate ms = &m_state;
       if (!ok_magic(ms)) {
@@ -4588,7 +4574,7 @@ class basic_dlmalloc
    //dead "if (!0)" below is where its preaction() sits - kept in place, and
    //with it the indentation and the postaction label, so that the two stay
    //easy to read against the original mspace_malloc().
-   void* priv_allocate_nolock(size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* priv_allocate_nolock(size_type bytes) BOOST_NOEXCEPT
    {
       mstate ms = &m_state;
       if (!ok_magic(ms)) {
@@ -4710,17 +4696,14 @@ class basic_dlmalloc
    //section covers the allocation and the realign that trims it. That is what
    //makes the operation atomic to another thread, and what leaves nothing for
    //a leak-repair path to repair.
-   void* priv_allocate_aligned_nolock(size_type alignment, size_type bytes) BOOST_NOEXCEPT
+   BOOST_CONTAINER_MALLOC_LIKE void* priv_allocate_aligned_nolock(size_type alignment, size_type bytes) BOOST_NOEXCEPT
    {
       mstate m = &m_state;
       void* mem = 0;
       if (alignment <  min_chunk_size) // must be at least a minimum chunk size
          alignment = min_chunk_size;
-      if ((alignment & (alignment-size_t_one)) != 0) {// Ensure a power of 2
-         size_type a = malloc_alignment << 1;
-         while (a < alignment) a <<= 1;
-         alignment = a;
-      }
+      if ((alignment & (alignment-size_t_one)) != 0)  // not a power of 2
+         return 0;
       if (bytes >= max_request - alignment) {
          if (m != 0)  { // Test isn't needed but avoids compiler warning
             malloc_failure();
@@ -5074,15 +5057,6 @@ class basic_dlmalloc
             if(*received_size >= maxbytes)
                return oldmem;
          }
-         //
-         //Should we check this?
-         //if(backwards_multiple &&
-         //   (0 != (minbytes % backwards_multiple) &&
-         //    0 != (maxbytes % backwards_multiple)) ){
-         //   usage_error_action(m, oldp);
-         //   return 0;
-         //}
-         //
          // We reach here only if forward expansion fails.
          //A mmapped chunk has no neighbours: its head has no in-use bits, so
          //pinuse() is 0, and prev_foot is the offset from the start of the
