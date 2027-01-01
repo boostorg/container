@@ -3084,6 +3084,39 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
   Define `BOOST_CONTAINER_HINT_NODE_INSERT_RETURNS_INSERT_RETURN_TYPE` to get the previous behaviour. This macro
   is deprecated and a compilation message is shown when it is used (`BOOST_DISABLE_PRAGMA_MESSAGE` hides it).
 
+* `swap` of [classref boost::container::vector vector], [classref boost::container::devector devector],
+  [classref boost::container::deque deque], [classref boost::container::segtor segtor],
+  [classref boost::container::stable_vector stable_vector], [classref boost::container::list list],
+  [classref boost::container::slist slist], [classref boost::container::basic_string basic_string] and
+  [classref boost::container::hub hub] is always `noexcept`. `swap` of [classref boost::container::map map],
+  [classref boost::container::multimap multimap], [classref boost::container::set set] and
+  [classref boost::container::multiset multiset] is `noexcept` if the swap of the comparator is `noexcept`. Before, it also
+  depended on the allocator. If the allocators are not equal and `propagate_on_container_swap` is false, the behavior is
+  undefined, as in standard containers, and an assertion checks it. `small_vector` and `static_vector` can swap their
+  elements one by one, so their `swap` can throw.
+
+* `construct` of [classref boost::container::allocator_traits allocator_traits],
+  [classref boost::container::pmr::polymorphic_allocator polymorphic_allocator] and
+  [classref boost::container::scoped_allocator_adaptor scoped_allocator_adaptor], and
+  `uninitialized_construct_using_allocator`, are `noexcept` if the function or constructor that they call is `noexcept`.
+  Many other operations that can not throw are now also `noexcept`.
+
+* `shrink_to_fit` of [classref boost::container::deque deque] and [classref boost::container::segtor segtor] reallocates the
+  index of memory blocks and, if the container is reservable, deallocates the blocks without elements. Elements are not
+  moved, but all iterators are invalidated if the memory is reallocated. Before, it only had effects in empty containers.
+
+* Performance improvements:
+   * Flat associative containers with scalar keys use a branchless binary search if the sequence is contiguous and the
+     processor has a conditional move. Searches of random `int` keys are 1.3 to 6 times faster in our tests, but searches with
+     predictable keys can be slower.
+   * `emplace` and `insert` of `map`, `set`, `flat_map` and `flat_set` search before they construct the value, if the key can
+     be read from the arguments without a conversion.
+   * The range insertion of `map` and `set` takes linear time if the range is sorted and its elements go at the end.
+   * `deque` and `segtor` process each memory block as a contiguous range in assignments, insertions, comparisons, `erase`
+     and `erase_if`.
+   * `devector` and `stable_vector` use raw pointers internally, which is faster with fancy pointers such as
+     `boost::interprocess::offset_ptr`.
+
 * Fixed bugs/issues/enhancements:
    * [@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]].
    * Flat associative containers keep their invariants (sorted elements, no moved-from elements) if the construction or a
@@ -3104,6 +3137,11 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * The copy constructor of `deque` copies trivially copyable elements with `std::memmove`, as `vector` does, so it
      no longer calls a user-defined `Allocator::construct` for them. See
      [link container.cpp_conformance.non_standard_memmove_construction Non-standard copy and move construction using `std::memmove`].
+   * The range insertion of `hub` no longer leaves the container in an invalid state if the increment of the source iterator throws.
+   * `basic_string::replace(i1, i2, n, c)` has the strong exception guarantee.
+   * `devector::shrink_to_fit` no longer reallocates if there is no free space, and `small_vector_base::shrink_to_fit` no longer
+     moves the elements from the in-place storage to dynamic memory.
+   * Node allocators and pools work if the `size_type` of the allocator is smaller than `std::size_t`.
 
 [endsect]
 
