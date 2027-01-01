@@ -640,6 +640,108 @@ bool test_splice_exceptions()
    return true;
 }
 
+struct counting_arena
+{
+   counting_arena()
+      : blocks(0), calls_left(-1)
+   {}
+
+   int blocks;       //Blocks that are not deallocated
+   int calls_left;   //allocate throws when it is zero
+};
+
+//Allocator that counts the blocks of its arena. It propagates on copy assignment
+template<class T>
+class arena_allocator
+{
+   public:
+   typedef T value_type;
+   typedef boost::container::dtl::true_type propagate_on_container_copy_assignment;
+
+   template<class U>
+   struct rebind
+   {  typedef arena_allocator<U> other;  };
+
+   explicit arena_allocator(counting_arena &a)
+      : arena(&a)
+   {}
+
+   template<class U>
+   arena_allocator(const arena_allocator<U> &o)
+      : arena(o.arena)
+   {}
+
+   T* allocate(std::size_t n)
+   {
+      if(arena->calls_left == 0)
+         throw std::bad_alloc();
+      if(arena->calls_left > 0)
+         --arena->calls_left;
+      T *const p = static_cast<T*>(::operator new(n*sizeof(T)));
+      ++arena->blocks;
+      return p;
+   }
+
+   void deallocate(T *p, std::size_t)
+   {  --arena->blocks;  ::operator delete(p);  }
+
+   friend bool operator==(const arena_allocator &a, const arena_allocator &b)
+   {  return a.arena == b.arena;  }
+
+   friend bool operator!=(const arena_allocator &a, const arena_allocator &b)
+   {  return a.arena != b.arena;  }
+
+   counting_arena *arena;
+};
+
+//If the allocation of the first node throws, the container is empty and capacity() is zero,
+//but the index has memory. shrink_to_fit and the copy assignment must deallocate it
+bool test_index_without_nodes()
+{
+   typedef arena_allocator<int> allocator_t;
+   typedef stable_vector<int, allocator_t> cont;
+   for(int assign = 0; assign != 2; ++assign){
+      counting_arena a1, a2;
+      {
+         const allocator_t al1(a1), al2(a2);
+         cont a(al1), b(al2);
+         b.push_back(1);
+         b.push_back(2);
+
+         bool thrown = false;
+         a1.calls_left = 1;
+         try{
+            a.push_back(0);
+         }
+         catch(std::bad_alloc &){
+            thrown = true;
+         }
+         a1.calls_left = -1;
+         if(!thrown || !a.empty() || a.capacity() || a1.blocks != 1)
+            return false;
+
+         if(assign){
+            a = b;
+            if(a != b || a.get_allocator() != al2)
+               return false;
+         }
+         else{
+            a.shrink_to_fit();
+         }
+         if(a1.blocks != 0)
+            return false;
+
+         //The container is usable
+         a.push_back(3);
+         if(a.back() != 3 || a.size() != (assign ? 3u : 1u))
+            return false;
+      }
+      if(a1.blocks != 0 || a2.blocks != 0)
+         return false;
+   }
+   return true;
+}
+
 #endif   //BOOST_NO_EXCEPTIONS
 
 //Value with a key and a tag. Only the key is compared: the tag shows the relative order
@@ -1296,6 +1398,9 @@ int main()
 
    #ifndef BOOST_NO_EXCEPTIONS
    if(!test_splice_exceptions())
+      return 1;
+
+   if(!test_index_without_nodes())
       return 1;
    #endif
 
