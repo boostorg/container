@@ -30,6 +30,10 @@ namespace container {
 //! Copies elements from [first, last) to the range beginning at \c result,
 //! skipping elements equal to \c value. Returns the output iterator past
 //! the last element written.
+//!
+//! Note: \c value must not refer to an element of the output range, because that
+//! element can be overwritten: it is unspecified if the later elements are
+//! compared with the original value or with the new one.
 template <class InIter, class Sent, class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& value)
@@ -47,6 +51,8 @@ OutIter segmented_remove_copy(InIter first, Sent last, OutIter result, const T& 
 //! with the returned positions and a new destination continues the copy.
 //!
 //! Note: \c dst_last must have the type of \c dst_first.
+//! \c value must not refer to an element of [dst_first, dst_last), for the same
+//! reason as in the overload with no bound.
 template <class InIter, class Sent, class OutIter, class T>
 BOOST_CONTAINER_FORCEINLINE
 std::pair<InIter, OutIter> segmented_remove_copy

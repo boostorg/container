@@ -27,6 +27,10 @@ namespace boost {
 namespace container {
 
 //! Replaces every occurrence of \c old_val with \c new_val in [first, last).
+//!
+//! Note: \c old_val must not refer to an element of [first, last), because that
+//! element is overwritten: it is unspecified if the later elements are compared
+//! with the original value or with the new one. \c new_val can refer to an element.
 template <class FwdIt, class Sent, class T>
 BOOST_CONTAINER_FORCEINLINE
 void segmented_replace(FwdIt first, Sent last, const T& old_val, const T& new_val)
