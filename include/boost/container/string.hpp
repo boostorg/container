@@ -3236,9 +3236,9 @@ class basic_string
          pointer reuse = 0;
          const pointer new_start = this->allocation_command(allocate_new, n, new_storage, reuse);
 
-         const size_type new_length = priv_uninitialized_copy
-            (addr, addr + difference_type(old_size), new_start);
-         this->priv_set_long_buffer(was_short, new_start, new_length, new_storage);
+         dtl::string_traits_copy<Traits>
+            (boost::movelib::to_raw_pointer(new_start), boost::movelib::to_raw_pointer(addr), old_size);
+         this->priv_set_long_buffer(was_short, new_start, old_size, new_storage);
       }
       return do_alloc;
    }
@@ -3365,6 +3365,12 @@ class basic_string
       const std::size_t n = std::size_t(last - first);
       if (BOOST_LIKELY(n != 0))
          Traits::assign(result, n, *first);
+   }
+
+   static inline size_type priv_uninitialized_copy(const CharT* first, const CharT* last, CharT* dest)
+   {
+      priv_copy(first, last, dest);
+      return size_type(last - first);
    }
 
    static inline size_type priv_uninitialized_copy(const cvalue_iterator &first, const cvalue_iterator &last, CharT* dest)
