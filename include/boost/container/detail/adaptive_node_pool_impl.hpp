@@ -368,6 +368,11 @@ struct candidate_power_of_2_ct
 //       candidate_power_of_2_rt
 //
 /////////////////////////////////////////////
+
+//Increases the alignment until the overhead is less than overhead_percent. The alignment is not
+//increased above max_alignment, even if the overhead is bigger. If initial_alignment, which is the
+//minimum to hold one node, is already bigger than max_alignment, then max_alignment is ignored.
+//So zero means no limit.
 inline void candidate_power_of_2_rt ( std::size_t initial_alignment
                                     , std::size_t real_node_size
                                     , std::size_t payload_per_allocation
@@ -375,16 +380,17 @@ inline void candidate_power_of_2_rt ( std::size_t initial_alignment
                                     , std::size_t hdr_size
                                     , std::size_t hdr_offset_size
                                     , std::size_t overhead_percent
+                                    , std::size_t max_alignment
                                     , std::size_t &alignment
                                     , std::size_t &num_subblocks
                                     , std::size_t &real_num_node)
 {
-
-   bool overhead_satisfied = false;
+   const bool limit_alignment = initial_alignment <= max_alignment;
+   bool alignment_found = false;
    std::size_t num_b_subblock = 0;
    std::size_t total_nodes = 0;
 
-   while(!overhead_satisfied)
+   while(!alignment_found)
    {
       std::size_t hdr_subblock_elements_alone = (initial_alignment - hdr_size - payload_per_allocation)/real_node_size;
       std::size_t hdr_subblock_elements_first = (initial_alignment - hdr_size - payload_per_allocation)/real_node_size;
@@ -411,8 +417,10 @@ inline void candidate_power_of_2_rt ( std::size_t initial_alignment
                                           ;
       std::size_t total_data = total_nodes*real_node_size;
       std::size_t total_size = initial_alignment*(num_b_subblock+1);
-      overhead_satisfied = (total_size - total_data)*100/total_size < overhead_percent;
-      initial_alignment = initial_alignment << std::size_t(!overhead_satisfied);
+      const bool overhead_satisfied = (total_size - total_data)*100/total_size < overhead_percent;
+      const bool limit_reached = limit_alignment && initial_alignment > max_alignment/2u;
+      alignment_found = overhead_satisfied || limit_reached;
+      initial_alignment = initial_alignment << std::size_t(!alignment_found);
    }
    alignment     = initial_alignment;
    num_subblocks = num_b_subblock+1;
@@ -1326,6 +1334,17 @@ struct private_adaptive_node_pool_impl_rt_data
    void set_real_num_node(size_type v)
    {  packed_bits().set_high2_unpacked(v);   }
 
+   //Copies the values that describe the blocks. The other values must be equal
+   void assign_block_layout(const private_adaptive_node_pool_impl_rt_data &other)
+   {
+      BOOST_ASSERT(this->get_max_free_blocks() == other.get_max_free_blocks());
+      BOOST_ASSERT(this->get_real_node_size()  == other.get_real_node_size());
+      BOOST_ASSERT(this->get_node_alignment()  == other.get_node_alignment());
+      this->set_real_block_alignment(other.get_real_block_alignment());
+      this->set_num_subblocks(other.get_num_subblocks());
+      this->set_real_num_node(other.get_real_num_node());
+   }
+
 private:
    packed_bits_t packed_bits()
    {
@@ -1380,7 +1399,10 @@ class private_adaptive_node_pool_impl_rt
    //!Segment manager typedef
    typedef SegmentManagerBase                 segment_manager_base_type;
 
-   //!Constructor from a segment manager. Never throws
+   //!Constructor from a segment manager. The alignment of the blocks is not bigger
+   //!than max_block_alignment (a power of two) if a block with that alignment can hold
+   //!a node, even if the overhead is bigger than overhead_percent. max_block_alignment
+   //!is ignored if it is zero (no limit) or if the pool is "align_only". Never throws
    private_adaptive_node_pool_impl_rt
       ( segment_manager_base_type *segment_mngr_base
       , size_type node_size
@@ -1388,6 +1410,7 @@ class private_adaptive_node_pool_impl_rt
       , size_type max_free_blocks
       , unsigned char overhead_percent
       , size_type node_align
+      , std::size_t max_block_alignment = 0u
       )
    :  data_t(max_free_blocks)
    ,  impl_t(segment_mngr_base)
@@ -1419,6 +1442,7 @@ class private_adaptive_node_pool_impl_rt
                                  , hdr_size
                                  , hdr_off_size
                                  , overhead_percent
+                                 , max_block_alignment
                                  , real_block_alignment
                                  , num_subblocks
                                  , real_num_node);
@@ -1437,17 +1461,24 @@ class private_adaptive_node_pool_impl_rt
 
    //!Move assignment: deallocates the blocks of *this, then takes the blocks of
    //!other and uses the same segment manager. other is left without blocks.
-   //!All nodes allocated from *this must be deallocated before. Both pools
-   //!must have the same sizes. Never throws
+   //!All nodes allocated from *this must be deallocated before. Both pools must have
+   //!the same node size and the same maximum of free blocks. Never throws
    private_adaptive_node_pool_impl_rt &operator=(BOOST_RV_REF(private_adaptive_node_pool_impl_rt) other)
    {
-      BOOST_ASSERT(this->get_max_free_blocks() == other.get_max_free_blocks());
-      BOOST_ASSERT(this->get_real_node_size() == other.get_real_node_size());
-      BOOST_ASSERT(this->get_real_num_node() == other.get_real_num_node());
-      BOOST_ASSERT(this->get_num_subblocks() == other.get_num_subblocks());
-      BOOST_ASSERT(this->get_real_block_alignment() == other.get_real_block_alignment());
       this->impl_t::priv_move_assign(other, this->get_num_subblocks(), this->get_real_block_alignment(), this->get_real_num_node());
+      //The blocks of other can have a different alignment, if it was created with other limit
+      this->data_t::assign_block_layout(other);
       return *this;
+   }
+
+   //!Swaps the blocks and the segment managers. Both pools must have the same
+   //!node size and the same maximum of free blocks. Never throws
+   void swap(private_adaptive_node_pool_impl_rt &other)
+   {
+      this->impl_t::swap(other);
+      const data_t this_data(*this);
+      this->data_t::assign_block_layout(other);
+      other.data_t::assign_block_layout(this_data);
    }
 
    //!Destructor. Deallocates all allocated blocks. Never throws
