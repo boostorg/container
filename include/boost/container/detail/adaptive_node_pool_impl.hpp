@@ -1196,8 +1196,8 @@ class private_adaptive_node_pool_impl_ct
    BOOST_STATIC_CONSTEXPR size_type VoidPtrAlign = alignment_of<void_pointer>::value;
    BOOST_STATIC_CONSTEXPR size_type RealNodeAlign = InitialNodeAlign > VoidPtrAlign ? InitialNodeAlign : VoidPtrAlign;
 
-   BOOST_STATIC_CONSTEXPR size_type RealNodePtrAlign = lcm_ct <NodeSize, VoidPtrAlign>::value;
-   BOOST_STATIC_CONSTEXPR size_type RealNodeSize = lcm_ct< RealNodePtrAlign, RealNodeAlign>::value;
+   //Round up to a multiple of RealNodeAlign
+   BOOST_STATIC_CONSTEXPR size_type RealNodeSize = ((NodeSize - 1u)/RealNodeAlign + 1u)*RealNodeAlign;
    BOOST_STATIC_CONSTEXPR size_type HdrSize  = base_t::template get_hdr_size_ct<RealNodeAlign>::value;
    BOOST_STATIC_CONSTEXPR size_type HdrOffsetSize = base_t::template get_hdr_off_size_ct<RealNodeAlign>::value;
 
@@ -1334,12 +1334,13 @@ struct private_adaptive_node_pool_impl_rt_data
    void set_real_num_node(size_type v)
    {  packed_bits().set_high2_unpacked(v);   }
 
-   //Copies the values that describe the blocks. The other values must be equal
+   //Copies the values that describe the blocks. They can be different in pools that were created
+   //with the same arguments by other version of the library. The other values must be equal.
    void assign_block_layout(const private_adaptive_node_pool_impl_rt_data &other)
    {
       BOOST_ASSERT(this->get_max_free_blocks() == other.get_max_free_blocks());
-      BOOST_ASSERT(this->get_real_node_size()  == other.get_real_node_size());
       BOOST_ASSERT(this->get_node_alignment()  == other.get_node_alignment());
+      this->set_real_node_size(other.get_real_node_size());
       this->set_real_block_alignment(other.get_real_block_alignment());
       this->set_num_subblocks(other.get_num_subblocks());
       this->set_real_num_node(other.get_real_num_node());
@@ -1417,7 +1418,8 @@ class private_adaptive_node_pool_impl_rt
    {
       if (node_align < alignment_of<void_pointer>::value)
          node_align = alignment_of<void_pointer>::value;
-      node_size = lcm(node_size, node_align);
+      //Round up to a multiple of node_align
+      node_size = size_type(((node_size - 1u)/node_align + 1u)*node_align);
       this->data_t::set_real_node_size(node_size);
       this->data_t::set_node_alignment(node_align);
 
@@ -1461,18 +1463,17 @@ class private_adaptive_node_pool_impl_rt
 
    //!Move assignment: deallocates the blocks of *this, then takes the blocks of
    //!other and uses the same segment manager. other is left without blocks.
-   //!All nodes allocated from *this must be deallocated before. Both pools must have
-   //!the same node size and the same maximum of free blocks. Never throws
+   //!All nodes allocated from *this must be deallocated before. Both pools must be
+   //!created with the same node size and the same maximum of free blocks. Never throws
    private_adaptive_node_pool_impl_rt &operator=(BOOST_RV_REF(private_adaptive_node_pool_impl_rt) other)
    {
       this->impl_t::priv_move_assign(other, this->get_num_subblocks(), this->get_real_block_alignment(), this->get_real_num_node());
-      //The blocks of other can have a different alignment, if it was created with other limit
       this->data_t::assign_block_layout(other);
       return *this;
    }
 
-   //!Swaps the blocks and the segment managers. Both pools must have the same
-   //!node size and the same maximum of free blocks. Never throws
+   //!Swaps the blocks and the segment managers. Both pools must be created with the
+   //!same node size and the same maximum of free blocks. Never throws
    void swap(private_adaptive_node_pool_impl_rt &other)
    {
       this->impl_t::swap(other);

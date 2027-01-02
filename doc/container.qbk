@@ -3117,6 +3117,10 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
    * `devector` and `stable_vector` use raw pointers internally, which is faster with fancy pointers such as
      `boost::interprocess::offset_ptr`.
 
+* [classref boost::container::adaptive_pool adaptive_pool] and [classref boost::container::private_adaptive_pool private_adaptive_pool]
+  use less memory if the size of the elements is not a multiple of the pointer alignment. For example, an element of 12 bytes
+  used 24 bytes on 64-bit systems, and now it uses 16 bytes. The nodes of the containers are not affected.
+
 * Fixed bugs/issues/enhancements:
    * [@https://github.com/boostorg/container/pull/349 GitHub #349: ['"stable_vector: add the splice() overloads of std::list"]].
    * Flat associative containers keep their invariants (sorted elements, no moved-from elements) if the construction or a
