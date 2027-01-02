@@ -34,42 +34,6 @@ namespace boost {
 namespace container {
 namespace dtl {
 
-// Greatest common divisor and least common multiple
-
-//
-// gcd is an algorithm that calculates the greatest common divisor of two
-//  integers, using Euclid's algorithm.
-//
-// Pre: A > 0 && B > 0
-// Recommended: A > B
-template <typename Integer>
-inline Integer gcd(Integer A, Integer B)
-{
-   do
-   {
-      const Integer tmp(B);
-      B = A % B;
-      A = tmp;
-   } while (B != 0);
-
-   return A;
-}
-
-//
-// lcm is an algorithm that calculates the least common multiple of two
-//  integers.
-//
-// Pre: A > 0 && B > 0
-// Recommended: A > B
-template <typename Integer>
-inline Integer lcm(const Integer & A, const Integer & B)
-{
-   Integer ret = A;
-   ret /= gcd(A, B);
-   ret *= B;
-   return ret;
-}
-
 template <typename Integer>
 struct max_power_of_2
 {
@@ -136,32 +100,6 @@ struct upper_power_of_2_ct
 {
    BOOST_CONTAINER_STATIC_ASSERT((I <= max_power_of_2<Integer>::value));
    BOOST_STATIC_CONSTEXPR Integer value = upper_power_of_2_loop_ct<Integer, (I > 1u)>::template apply<I, 1u>::value;
-};
-
-template<std::size_t I1, std::size_t I2>
-struct gcd_ct
-{
-   BOOST_STATIC_CONSTEXPR std::size_t Max = I1 > I2 ? I1 : I2;
-   BOOST_STATIC_CONSTEXPR std::size_t Min = I1 < I2 ? I1 : I2;
-   BOOST_STATIC_CONSTEXPR std::size_t value = gcd_ct<Min, Max % Min>::value;
-};
-
-template<std::size_t I1>
-struct gcd_ct<I1, 0>
-{
-   BOOST_STATIC_CONSTEXPR std::size_t value = I1;
-};
-
-template<std::size_t I1>
-struct gcd_ct<0, I1>
-{
-   BOOST_STATIC_CONSTEXPR std::size_t value = I1;
-};
-
-template<std::size_t I1, std::size_t I2>
-struct lcm_ct
-{
-   BOOST_STATIC_CONSTEXPR std::size_t value = I1 * I2 / gcd_ct<I1, I2>::value;
 };
 
 template <std::size_t N, std::size_t Count = 0>
