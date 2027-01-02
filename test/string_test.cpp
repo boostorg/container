@@ -2969,6 +2969,118 @@ BOOST_CONTAINER_STATIC_ASSERT((boost::container::dtl::is_same
    , boost::container::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > >::value));
 #endif
 
+//Only the letter case is different from std::char_traits, so a search must use the traits
+//and can not compare the values of the characters
+struct case_insensitive_traits : std::char_traits<char>
+{
+   static char lower(char c)
+   {  return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;  }
+
+   static bool eq(char a, char b)
+   {  return lower(a) == lower(b);  }
+
+   static bool lt(char a, char b)
+   {  return static_cast<unsigned char>(lower(a)) < static_cast<unsigned char>(lower(b));  }
+
+   static int compare(const char *a, const char *b, std::size_t n)
+   {
+      for (; n; --n, ++a, ++b) {
+         if (!eq(*a, *b))
+            return lt(*a, *b) ? -1 : 1;
+      }
+      return 0;
+   }
+
+   static const char *find(const char *s, std::size_t n, const char &c)
+   {
+      for (; n; --n, ++s) {
+         if (eq(*s, c))
+            return s;
+      }
+      return 0;
+   }
+};
+
+template<class CharT, class Traits>
+void check_searches( const boost::container::basic_string<CharT, Traits> &b, const std::basic_string<CharT, Traits> &s
+                   , const CharT *const p, const std::size_t n, const std::size_t pos)
+{
+   BOOST_TEST(b.find(p, pos, n)              == s.find(p, pos, n));
+   BOOST_TEST(b.rfind(p, pos, n)             == s.rfind(p, pos, n));
+   BOOST_TEST(b.find_first_of(p, pos, n)     == s.find_first_of(p, pos, n));
+   BOOST_TEST(b.find_last_of(p, pos, n)      == s.find_last_of(p, pos, n));
+   BOOST_TEST(b.find_first_not_of(p, pos, n) == s.find_first_not_of(p, pos, n));
+   BOOST_TEST(b.find_last_not_of(p, pos, n)  == s.find_last_not_of(p, pos, n));
+   if (n) {
+      BOOST_TEST(b.find(*p, pos)              == s.find(*p, pos));
+      BOOST_TEST(b.rfind(*p, pos)             == s.rfind(*p, pos));
+      BOOST_TEST(b.find_first_of(*p, pos)     == s.find_first_of(*p, pos));
+      BOOST_TEST(b.find_last_of(*p, pos)      == s.find_last_of(*p, pos));
+      BOOST_TEST(b.find_first_not_of(*p, pos) == s.find_first_not_of(*p, pos));
+      BOOST_TEST(b.find_last_not_of(*p, pos)  == s.find_last_not_of(*p, pos));
+   }
+}
+
+//All the searches must return the same position as std::basic_string
+template<class CharT, class Traits>
+void test_searches_same_as_std()
+{
+   typedef boost::container::basic_string<CharT, Traits> bstring;
+   typedef std::basic_string<CharT, Traits>              sstring;
+
+   //The last character is negative if CharT is signed and has one byte
+   const CharT a = CharT('a'), b = CharT('b'), c = CharT('C'), h = static_cast<CharT>(0xE1);
+   const CharT needles[][4] =
+      { { a, b, c, h }, { b, a, a, a }, { h, b, a, b }, { c, h, b, a }, { a, a, a, b }
+      , { CharT('A'), CharT('c'), CharT('B'), h } };   //Different letter case
+   const std::size_t num_needles = sizeof(needles)/sizeof(needles[0]);
+   //The set searches change the algorithm for long ranges
+   const std::size_t sizes[] = { 0u, 1u, 2u, 3u, 15u, 16u, 17u, 47u, 48u, 49u, 64u, 100u };
+   const std::size_t num_sizes = sizeof(sizes)/sizeof(sizes[0]);
+
+   for (std::size_t is = 0; is != num_sizes; ++is) {
+      const std::size_t size = sizes[is];
+      //One different character in each position
+      for (std::size_t odd = 0; odd <= size; ++odd) {
+         sstring s(size, a);
+         if (odd != size)
+            s[odd] = (odd % 3u) == 0u ? b : ((odd % 3u) == 1u ? c : h);
+         const bstring bs(s.data(), s.size());
+         for (std::size_t in = 0; in != num_needles; ++in) {
+            for (std::size_t n = 0; n <= 4u; ++n) {
+               check_searches<CharT, Traits>(bs, s, needles[in], n, 0u);
+               check_searches<CharT, Traits>(bs, s, needles[in], n, odd);
+               check_searches<CharT, Traits>(bs, s, needles[in], n, size);
+               check_searches<CharT, Traits>(bs, s, needles[in], n, bstring::npos);
+            }
+         }
+      }
+      //A mix of all the characters, from each position
+      sstring s;
+      unsigned seed = 1u;
+      for (std::size_t i = 0; i != size; ++i) {
+         seed = (seed*25173u + 13849u) & 0xFFFFu;
+         const unsigned r = (seed >> 8u) & 7u;
+         s.push_back(r < 4u ? a : (r < 6u ? b : (r == 6u ? c : h)));
+      }
+      const bstring bs(s.data(), s.size());
+      for (std::size_t in = 0; in != num_needles; ++in)
+         for (std::size_t n = 0; n <= 4u; ++n)
+            for (std::size_t pos = 0; pos <= size + 1u; ++pos)
+               check_searches<CharT, Traits>(bs, s, needles[in], n, pos);
+   }
+}
+
+void test_searches()
+{
+   test_searches_same_as_std< char,    std::char_traits<char> >();
+   test_searches_same_as_std< wchar_t, std::char_traits<wchar_t> >();
+   test_searches_same_as_std< char,    case_insensitive_traits >();
+   #if defined(__cpp_char8_t) && defined(__cpp_lib_char8_t)
+   test_searches_same_as_std< char8_t, std::char_traits<char8_t> >();
+   #endif
+}
+
 int main()
 {
    if(!test_unqualified_swap())
@@ -3083,6 +3195,8 @@ int main()
    test_string_search_noexcept_all();
 
    test_volatile_range();
+
+   test_searches();
 
 return boost::report_errors();
 }

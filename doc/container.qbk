@@ -3116,6 +3116,8 @@ collect them containers and build [*Boost.Container], a library targeted to a wi
      and `erase_if`.
    * `devector` and `stable_vector` use raw pointers internally, which is faster with fancy pointers such as
      `boost::interprocess::offset_ptr`.
+   * The searches of `basic_string` (`find`, `rfind`, `find_first_of`...) use `Traits::find` and `Traits::compare`. `rfind` starts
+     at the end of the string, and the searches of a set of characters use a table for long strings of one-byte characters.
 
 * [classref boost::container::adaptive_pool adaptive_pool] and [classref boost::container::private_adaptive_pool private_adaptive_pool]
   use less memory if the size of the elements is not a multiple of the pointer alignment. For example, an element of 12 bytes

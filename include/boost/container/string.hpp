@@ -142,6 +142,153 @@ BOOST_CONTAINER_FORCEINLINE int string_traits_compare(const CharT* a, const Char
 #pragma GCC diagnostic pop
 #endif
 
+//Search helpers for basic_string. All of them return a null pointer if nothing is found.
+
+//Finds the first occurrence of [s, s + n) in [first, last). Requires 0 < n <= last - first.
+template<class Traits, class CharT>
+const CharT *string_traits_search
+   (const CharT *first, const CharT *const last, const CharT *const s, const std::size_t n)
+{
+   BOOST_ASSERT(n != 0 && n <= std::size_t(last - first));
+   //A match can only start in [first, candidates_last)
+   const CharT *const candidates_last = last - std::ptrdiff_t(n - 1u);
+   do {
+      first = Traits::find(first, std::size_t(candidates_last - first), *s);
+      if (!first || Traits::compare(first, s, n) == 0)
+         return first;
+      ++first;
+   } while (first != candidates_last);
+   return 0;
+}
+
+//Finds the last occurrence of [s, s + n) in [first, last). Requires 0 < n <= last - first.
+template<class Traits, class CharT>
+const CharT *string_traits_search_backward
+   (const CharT *const first, const CharT *const last, const CharT *const s, const std::size_t n)
+{
+   BOOST_ASSERT(n != 0 && n <= std::size_t(last - first));
+   const CharT *it = last - std::ptrdiff_t(n - 1u);
+   do {
+      --it;
+      //Test the first character inline, because most of the candidates fail there
+      if (Traits::eq(*it, *s) && Traits::compare(it, s, n) == 0)
+         return it;
+   } while (it != first);
+   return 0;
+}
+
+//A set of characters that compares each character with Traits::eq
+template<class Traits, class CharT>
+class string_char_set
+{
+   const CharT *const m_first;
+   const CharT *const m_last;
+
+   public:
+   inline string_char_set(const CharT *const s, const std::size_t n)
+      : m_first(s), m_last(s + std::ptrdiff_t(n))
+   {}
+
+   BOOST_CONTAINER_FORCEINLINE bool contains(const CharT &c) const
+   {
+      for (const CharT *it = m_first; it != m_last; ++it) {
+         if (Traits::eq(c, *it))
+            return true;
+      }
+      return false;
+   }
+};
+
+//A set of one-byte characters that uses a table with one element for each character value
+template<class CharT>
+class string_char_set_table
+{
+   bool m_table[UCHAR_MAX + 1u];
+
+   public:
+   inline string_char_set_table(const CharT *const s, const std::size_t n)
+      : m_table()
+   {
+      for (std::size_t i = 0; i != n; ++i)
+         m_table[static_cast<unsigned char>(s[i])] = true;
+   }
+
+   BOOST_CONTAINER_FORCEINLINE bool contains(const CharT &c) const
+   {  return m_table[static_cast<unsigned char>(c)];  }
+};
+
+//True if string_char_set_table can replace string_char_set: a character
+//has one byte and Traits::eq is known to compare the character values.
+template<class Traits, class CharT>
+struct string_can_use_char_set_table
+{  BOOST_STATIC_CONSTEXPR bool value = false; };
+
+template<class CharT>
+struct string_can_use_char_set_table<std::char_traits<CharT>, CharT>
+{  BOOST_STATIC_CONSTEXPR bool value = sizeof(CharT) == 1u; };
+
+//Finds the first character of [first, last) that is (AnyOf == true) or is not
+//(AnyOf == false) in the set.
+template<bool AnyOf, class CharT, class CharSet>
+BOOST_CONTAINER_FORCEINLINE const CharT *string_scan
+   (const CharT *first, const CharT *const last, const CharSet &set)
+{
+   for (; first != last; ++first) {
+      if (set.contains(*first) == AnyOf)
+         return first;
+   }
+   return 0;
+}
+
+//Same as string_scan, but finds the last character.
+template<bool AnyOf, class CharT, class CharSet>
+BOOST_CONTAINER_FORCEINLINE const CharT *string_scan_backward
+   (const CharT *const first, const CharT *last, const CharSet &set)
+{
+   while (first != last) {
+      --last;
+      if (set.contains(*last) == AnyOf)
+         return last;
+   }
+   return 0;
+}
+
+//The table makes each test faster, but its initialization has a cost. It is used only
+//for the characters that remain after string_table_prefix characters are tested, if
+//there are string_table_min_chars or more in the range.
+BOOST_STATIC_CONSTEXPR std::size_t string_table_prefix    = 16u;
+BOOST_STATIC_CONSTEXPR std::size_t string_table_min_chars = 48u;
+
+template<class Traits, bool AnyOf, class CharT>
+inline const CharT *string_traits_find_in_set
+   (const CharT *first, const CharT *const last, const CharT *const s, const std::size_t n)
+{
+   const string_char_set<Traits, CharT> set(s, n);
+   BOOST_IF_CONSTEXPR (string_can_use_char_set_table<Traits, CharT>::value) {
+      if (n > 1u && std::size_t(last - first) >= string_table_min_chars) {
+         const CharT *const prefix_last = first + std::ptrdiff_t(string_table_prefix);
+         const CharT *const r = dtl::string_scan<AnyOf>(first, prefix_last, set);
+         return r ? r : dtl::string_scan<AnyOf>(prefix_last, last, string_char_set_table<CharT>(s, n));
+      }
+   }
+   return dtl::string_scan<AnyOf>(first, last, set);
+}
+
+template<class Traits, bool AnyOf, class CharT>
+inline const CharT *string_traits_find_in_set_backward
+   (const CharT *const first, const CharT *const last, const CharT *const s, const std::size_t n)
+{
+   const string_char_set<Traits, CharT> set(s, n);
+   BOOST_IF_CONSTEXPR (string_can_use_char_set_table<Traits, CharT>::value) {
+      if (n > 1u && std::size_t(last - first) >= string_table_min_chars) {
+         const CharT *const prefix_first = last - std::ptrdiff_t(string_table_prefix);
+         const CharT *const r = dtl::string_scan_backward<AnyOf>(prefix_first, last, set);
+         return r ? r : dtl::string_scan_backward<AnyOf>(first, prefix_first, string_char_set_table<CharT>(s, n));
+      }
+   }
+   return dtl::string_scan_backward<AnyOf>(first, last, set);
+}
+
 // ------------------------------------------------------------
 // Class basic_string_base.
 
@@ -725,40 +872,6 @@ class basic_string
 
    BOOST_STATIC_CONSTEXPR typename base_t::size_type InternalBufferChars = base_t::InternalBufferChars;
 
-   private:
-   // Allocator helper class to use a char_traits as a function object.
-
-   template <class Tr>
-   struct Eq_traits
-   {
-      //Compatibility with std::binary_function
-      typedef typename Tr::char_type   first_argument_type;
-      typedef typename Tr::char_type   second_argument_type;
-      typedef bool   result_type;
-
-      bool operator()(const first_argument_type& x, const second_argument_type& y) const
-         { return Tr::eq(x, y); }
-   };
-
-   template <class Tr>
-   struct Not_within_traits
-   {
-      typedef typename Tr::char_type   argument_type;
-      typedef bool                     result_type;
-
-      typedef const typename Tr::char_type* Pointer;
-      const Pointer m_first;
-      const Pointer m_last;
-
-      Not_within_traits(Pointer f, Pointer l)
-         : m_first(f), m_last(l) {}
-
-      bool operator()(const typename Tr::char_type& x) const
-      {
-         return boost::container::find_if(m_first, m_last,
-                        boost::container::bind1st(Eq_traits<Tr>(), x)) == m_last;
-      }
-   };
    #endif   //#ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
 
    public:
@@ -2517,13 +2630,9 @@ class basic_string
       else if (!n)   //An empty string is found at pos
          return pos;
       else {
-         const pointer addr = this->priv_addr();
-         const pointer finish = addr + difference_type(this->priv_size());
-         const const_iterator result =
-            boost::container::search(boost::movelib::to_raw_pointer(addr + difference_type(pos)),
-                   boost::movelib::to_raw_pointer(finish),
-                   s, s + difference_type(n), Eq_traits<Traits>());
-         return result != finish ? size_type(result - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_search<Traits>
+            (addr + difference_type(pos), addr + difference_type(this->size()), s, n));
       }
    }
 
@@ -2549,12 +2658,7 @@ class basic_string
       if (pos >= sz)
          return npos;
       else {
-         const pointer addr    = this->priv_addr();
-         const pointer finish = addr + difference_type(sz);
-         const const_iterator result =
-            boost::container::find_if(addr + difference_type(pos), finish,
-                  boost::container::bind2nd(Eq_traits<Traits>(), c));
-         return result != finish ? size_type(result - begin()) : npos;
+         return this->priv_found_pos(Traits::find(this->data() + difference_type(pos), sz - pos, c));
       }
    }
 
@@ -2600,10 +2704,9 @@ class basic_string
       else if (n == 0)
          return dtl::min_value(len, pos);
       else {
-         const const_iterator last = begin() + difference_type(dtl::min_value(len - n, pos) + n);
-         const const_iterator result = boost::container::find_end
-            (begin(), last, s, s + difference_type(n), Eq_traits<Traits>());
-         return result != last ? size_type(result - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_search_backward<Traits>
+            (addr, addr + difference_type(dtl::min_value(len - n, pos) + n), s, n));
       }
    }
 
@@ -2631,11 +2734,9 @@ class basic_string
       if (len < 1)
          return npos;
       else {
-         const const_iterator last = begin() + dtl::min_value(len - 1, pos) + 1;
-         const const_reverse_iterator rresult =
-            boost::container::find_if(const_reverse_iterator(last), rend(),
-                  boost::container::bind2nd(Eq_traits<Traits>(), c));
-         return rresult != rend() ? size_type((rresult.base() - 1) - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set_backward<Traits, true>
+            (addr, addr + difference_type(dtl::min_value(len - 1, pos) + 1), &c, 1u));
       }
    }
 
@@ -2675,12 +2776,12 @@ class basic_string
       const size_type sz = this->size();
       if (pos >= sz)
          return npos;
+      else if (n == 1u)   //Traits::find is faster than the search in a set
+         return this->find(*s, pos);
       else {
-         const pointer addr    = this->priv_addr();
-         const pointer finish = addr + difference_type(sz);
-         const const_iterator result = boost::container::find_first_of
-            (addr + difference_type(pos), finish, s, s + difference_type(n), Eq_traits<Traits>());
-         return result != finish ? size_type(result - this->begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set<Traits, true>
+            (addr + difference_type(pos), addr + difference_type(sz), s, n));
       }
    }
 
@@ -2743,12 +2844,9 @@ class basic_string
       if (len < 1)
          return npos;
       else {
-         const pointer addr    = this->priv_addr();
-         const const_iterator last = addr + difference_type(dtl::min_value(len - 1, pos) + 1);
-         const const_reverse_iterator rresult =
-            boost::container::find_first_of(const_reverse_iterator(last), rend(),
-                               s, s + difference_type(n), Eq_traits<Traits>());
-         return rresult != rend() ? size_type((rresult.base() - 1) - addr) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set_backward<Traits, true>
+            (addr, addr + difference_type(dtl::min_value(len - 1, pos) + 1), s, n));
       }
    }
 
@@ -2808,11 +2906,9 @@ class basic_string
       if (pos > this->size())
          return npos;
       else {
-         const pointer addr   = this->priv_addr();
-         const pointer finish = addr + difference_type(this->priv_size());
-         const const_iterator result = boost::container::find_if
-            (addr + difference_type(pos), finish, Not_within_traits<Traits>(s, s + difference_type(n)));
-         return result != finish ? size_type(result - addr) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set<Traits, false>
+            (addr + difference_type(pos), addr + difference_type(this->size()), s, n));
       }
    }
 
@@ -2837,12 +2933,9 @@ class basic_string
       if (pos > this->size())
          return npos;
       else {
-         const pointer addr   = this->priv_addr();
-         const pointer finish = addr + difference_type(this->priv_size());
-         const const_iterator result
-            = boost::container::find_if(addr + difference_type(pos), finish,
-                     boost::container::not1(boost::container::bind2nd(Eq_traits<Traits>(), c)));
-         return result != finish ? size_type(result - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set<Traits, false>
+            (addr + difference_type(pos), addr + difference_type(this->size()), &c, 1u));
       }
    }
 
@@ -2884,11 +2977,9 @@ class basic_string
       if (len < 1)
          return npos;
       else {
-         const const_iterator last = begin() + dtl::min_value(len - 1, pos) + 1;
-         const const_reverse_iterator rresult =
-            boost::container::find_if(const_reverse_iterator(last), rend(),
-                    Not_within_traits<Traits>(s, s + difference_type(n)));
-         return rresult != rend() ? size_type((rresult.base() - 1) - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set_backward<Traits, false>
+            (addr, addr + difference_type(dtl::min_value(len - 1, pos) + 1), s, n));
       }
    }
 
@@ -2915,11 +3006,9 @@ class basic_string
       if (len < 1)
          return npos;
       else {
-         const const_iterator last = begin() + dtl::min_value(len - 1, pos) + 1;
-         const const_reverse_iterator rresult =
-            boost::container::find_if(const_reverse_iterator(last), rend(),
-                  boost::container::not1(boost::container::bind2nd(Eq_traits<Traits>(), c)));
-         return rresult != rend() ? size_type((rresult.base() - 1) - begin()) : npos;
+         const CharT *const addr = this->data();
+         return this->priv_found_pos(dtl::string_traits_find_in_set_backward<Traits, false>
+            (addr, addr + difference_type(dtl::min_value(len - 1, pos) + 1), &c, 1u));
       }
    }
 
@@ -3193,6 +3282,10 @@ class basic_string
 
    #ifndef BOOST_CONTAINER_DOXYGEN_INVOKED
    private:
+   //Converts the result of a search to a position. A null pointer means "not found"
+   BOOST_CONTAINER_FORCEINLINE size_type priv_found_pos(const CharT *const p) const
+   {  return p ? size_type(p - this->data()) : npos;  }
+
    void priv_move_assign(BOOST_RV_REF(basic_string) x, dtl::bool_<true> /*steal_resources*/)
    {
       if(!this->is_short()){
