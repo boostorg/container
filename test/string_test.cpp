@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include <boost/container/detail/algorithm.hpp> //equal()
+#include <boost/move/iterator.hpp> //make_move_iterator
 #include <cstring>
 #include <cstdio>
 #include <cstddef>
@@ -2576,6 +2577,64 @@ void test_single_pass_iterator()
    test_single_pass_iterator_n<50u>();
 }
 
+//A range of volatile characters is a valid source, but it can not be read with
+//Traits::copy. The ranges are short and long, so that the operations are done in the
+//internal buffer, in the free capacity and in a new buffer.
+template<class CharT, std::size_t N>
+void test_volatile_range_n()
+{
+   typedef boost::container::basic_string<CharT> bstring;
+   volatile CharT a[N];
+   bstring src;
+   for(std::size_t i = 0; i != N; ++i){
+      const CharT c = CharT('a' + int(i % 26u));
+      a[i] = c;
+      src.push_back(c);
+   }
+   volatile CharT *const f = a;
+   volatile CharT *const l = f + N;
+   const volatile CharT *const cf = a;
+   const volatile CharT *const cl = cf + N;
+
+   bstring s(f, l);
+   BOOST_TEST(s == src);
+
+   s.insert(s.begin() + 1, cf, cl);
+   bstring expected(src);
+   expected.insert(1u, src);
+   BOOST_TEST(s == expected);
+
+   s.append(f, l);
+   expected.append(src);
+   BOOST_TEST(s == expected);
+
+   s.replace(s.begin() + 1, s.begin() + 3, cf, cl);
+   expected.replace(1u, 2u, src);
+   BOOST_TEST(s == expected);
+
+   s.insert(s.end(), boost::make_move_iterator(f), boost::make_move_iterator(l));
+   expected.append(src);
+   BOOST_TEST(s == expected);
+
+   s.assign(f, l);
+   BOOST_TEST(s == src);
+
+   //There is free capacity for this insertion
+   s.reserve(N*8u);
+   s.insert(s.begin() + 1, f, l);
+   expected = src;
+   expected.insert(1u, src);
+   BOOST_TEST(s == expected);
+}
+
+void test_volatile_range()
+{
+   test_volatile_range_n<char, 3u>();
+   test_volatile_range_n<char, 50u>();
+   test_volatile_range_n<wchar_t, 3u>();
+   test_volatile_range_n<wchar_t, 50u>();
+}
+
 //getline of Boost.Container strings with other character types and traits
 struct getline_char_traits : std::char_traits<char> {};
 
@@ -3022,6 +3081,8 @@ int main()
    test_ctad_with_allocator();
 
    test_string_search_noexcept_all();
+
+   test_volatile_range();
 
 return boost::report_errors();
 }

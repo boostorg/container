@@ -40,6 +40,7 @@
 #include <boost/container/detail/allocation_type.hpp>
 #include <boost/container/detail/iterator.hpp>
 #include <boost/container/detail/iterators.hpp>
+#include <boost/container/detail/memtransfer.hpp>   //has_volatile_elements
 #include <boost/container/detail/min_max.hpp>
 #include <boost/container/detail/mpl.hpp>
 #include <boost/container/detail/next_capacity.hpp>
@@ -3344,7 +3345,8 @@ class basic_string
       size_type constructed = 0;
 
       for (; first != last; ++dest, ++first, ++constructed){
-         traits_type::assign(*dest, *first);
+         const CharT c = *first; //*first can be a volatile CharT, which does not bind to const CharT&
+         traits_type::assign(*dest, c);
       }
       return constructed;
    }
@@ -3352,8 +3354,10 @@ class basic_string
    template <class InputIterator, class OutIterator>
    static void priv_copy(InputIterator first, InputIterator last, OutIterator result)
    {
-      for ( ; first != last; ++first, ++result)
-         Traits::assign(*result, *first);
+      for ( ; first != last; ++first, ++result){
+         const CharT c = *first; //*first can be a volatile CharT, which does not bind to const CharT&
+         Traits::assign(*result, c);
+      }
    }
 
    static inline void priv_copy( const CharT* first, const CharT* last, CharT* result)
@@ -3391,15 +3395,17 @@ class basic_string
    static bool priv_is_throwing_or_aliased_source(const CharT *first, size_type n, const CharT *buf, size_type buf_size)
    {  return n && first < buf + difference_type(buf_size + 1u) && buf < first + difference_type(n);  }
 
-   //True if [first, last) can be read through a const CharT pointer: contiguous iterators
-   //(including the allocator's pointer types) whose value type is CharT
+   //True if [first, last) can be read through a const CharT pointer: the iterator is
+   //contiguous (or one of the allocator's pointer types), its value type is CharT and
+   //its elements are not volatile
    template<class ForwardIter>
-   struct is_char_contiguous_iterator
+   struct is_readable_through_const_char_ptr
    {
       BOOST_STATIC_CONSTEXPR bool value =
          ( is_contiguous_iterator<ForwardIter>::value
          || dtl::is_same<ForwardIter, pointer>::value
          || dtl::is_same<ForwardIter, const_pointer>::value )
+         && !dtl::has_volatile_elements<ForwardIter>::value
          && dtl::is_same<typename boost::container::iterator_traits<ForwardIter>::value_type, CharT>::value;
    };
 
@@ -3409,10 +3415,10 @@ class basic_string
    template<class ForwardIter>
    BOOST_CONTAINER_FORCEINLINE void priv_replace_range(size_type pos, size_type n1, ForwardIter first, ForwardIter last, size_type n)
    {
-      this->priv_replace_range(pos, n1, first, last, n, dtl::bool_<is_char_contiguous_iterator<ForwardIter>::value>());
+      this->priv_replace_range(pos, n1, first, last, n, dtl::bool_<is_readable_through_const_char_ptr<ForwardIter>::value>());
    }
 
-   //Contiguous iterators: read the characters through a pointer, which can't throw and
+   //Read the characters through a const CharT pointer, which can't throw and
    //can be checked for aliasing. Only an element (not an end iterator) is converted
    template<class ForwardIter>
    BOOST_CONTAINER_FORCEINLINE void priv_replace_range(size_type pos, size_type n1, ForwardIter first, ForwardIter, size_type n, dtl::true_)
